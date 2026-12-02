@@ -342,11 +342,17 @@ function drain(pipe, sink, onStopped = () => {}) {
 }
 
 // The lines of a readable stream (a file, or the standard input), as an async
-// iterable, without their newlines.
+// iterable, without their newlines. The console of Windows does not end the
+// input of Node.js on Ctrl-Z (PLAN 5.8): from a terminal there, a line of
+// Ctrl-D (\x04) or Ctrl-Z (\x1a) alone ends it.
 async function* lines(readable) {
   const rl = createInterface({ input: readable, crlfDelay: Infinity });
+  const eof = windows && readable.isTTY ? (l) => l === "\x04" || l === "\x1a" : () => false;
   try {
-    for await (const l of rl) yield l;
+    for await (const l of rl) {
+      if (eof(l)) break;
+      yield l;
+    }
   } finally {
     rl.close();
   }
