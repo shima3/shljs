@@ -44,6 +44,11 @@ test("indented, in blocks, after statements", () => {
   assert.ok(isCommand("x = { a: 1 }\n$ ls", 2));
   assert.ok(isCommand("$ ls\n$ pwd", 1));
   assert.ok(isCommand("$ ls\n$ pwd", 2));
+  assert.ok(isCommand("do {\n  i++\n} while (i < 2)\n$ echo after", 4));
+  assert.ok(isCommand("do {\n  $ ls\n} while (c)", 2));
+  assert.ok(isCommand("try {\n  $ false\n} catch {\n  $ echo caught\n}", 4));
+  assert.ok(isCommand("try {\n} catch (e) {\n  $ echo caught\n}", 3));
+  assert.ok(isCommand("while (c) {\n}\n$ ls", 3));
 });
 
 test("not command lines", () => {
@@ -64,6 +69,8 @@ test("a control statement without braces", () => {
   fails("if (a)\n  $ ls", /body of a control statement/);
   fails("while (a)\n$ ls", /body of a control statement/);
   fails("if (a) {} else\n$ ls", /body of a control statement/);
+  fails("if (x) $ echo a", /begins its own line/);
+  fails("for (;;) $ echo a", /begins its own line/);
 });
 
 test("regular expressions and division", () => {

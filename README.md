@@ -30,6 +30,8 @@ bin/shljs.js --emit script.shljs     # print the JavaScript it becomes
 npm test
 ```
 
+Until stage 5, a function that has a command line must be written `async` (an arrow function given to `forEach` too), or Node.js reports a syntax error. On Windows, commands of Git Bash (MSYS) such as `printf` and `sh` parse their command line again, so `*`, quotes and `\` in arguments may not reach them as written (docs/PLAN-ja.md, 6).
+
 ## License
 
 MIT License. See [LICENSE](LICENSE).

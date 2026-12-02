@@ -26,7 +26,7 @@ test("exit status, signals, a missing command, imports and functions", () => {
     "in f 1",
     "",
   ].join("\n"));
-  assert.equal(r.stderr, "shljs: status.shljs:21: false: exit status 1\n");
+  assert.equal(r.stderr, "shljs: status.shljs:26: false: exit status 1\n");
   assert.equal(r.status, 1);
 });
 

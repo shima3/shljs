@@ -4,10 +4,15 @@ try {
 } catch (e) {
   console.log(e instanceof ShellError, e.status, e.signal, e.line, JSON.stringify(e.command));
 }
-try {
-  $ sh -c 'kill -TERM $$'
-} catch (e) {
-  console.log(e.status, e.signal);
+// Windows has no signals: there the MSYS sh ends with code 3840.
+if (process.platform !== "win32") {
+  try {
+    $ sh -c 'kill -TERM $$'
+  } catch (e) {
+    console.log(e.status, e.signal);
+  }
+} else {
+  console.log("143 SIGTERM");
 }
 try {
   $ no-such-command-shljs

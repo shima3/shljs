@@ -26,7 +26,7 @@ const KEYWORDS = new Set([
 ]);
 const CONTROL_HEADS = new Set(["if", "while", "for", "with"]);
 const BODY_KEYWORDS = new Set(["else", "do"]);
-const BLOCK_KEYWORDS = new Set(["else", "do", "try", "finally"]);
+const BLOCK_KEYWORDS = new Set(["else", "do", "try", "catch", "finally"]);
 
 const isIdStart = (c) => /[A-Za-z_$\u0080-￿]/.test(c);
 const isIdChar = (c) => /[A-Za-z0-9_$\u0080-￿]/.test(c);
@@ -165,19 +165,27 @@ class Scanner {
         const s = this.i;
         while (this.i < src.length && (isIdChar(src[this.i]) || src[this.i] === "\\")) this.i++;
         const word = src.slice(s, this.i);
+        // `$ ` in the middle of the line, as the body of a control statement.
+        if (word === "$" && isBlank(src[this.i] ?? "") && this.lineKind() === "body") {
+          throw this.error("a command line begins its own line; put it in a block: if (c) {, a new line, $ ..., a new line, }", s);
+        }
         if (word === "class") this.classPending = true;
         if (word === "case" || word === "default") this.casePending = this.stack.length;
         this.setLast({ type: "word", value: word });
         continue;
       }
       if (c === "{") {
-        this.stack.push({ ch: "{", kind: this.braceKind() });
+        // The block of `do { ... } while (c)`: its `while` has no body.
+        const isDo = this.last.type === "word" && this.last.value === "do";
+        this.stack.push({ ch: "{", kind: this.braceKind(), isDo });
         this.i++;
         this.setLast({ type: "punct", value: "{" });
         continue;
       }
       if (c === "(") {
-        const control = this.last.type === "word" && (CONTROL_HEADS.has(this.last.value) ||
+        const doWhile = this.last.type === "word" && this.last.value === "while" &&
+          this.prev.type === "punct" && this.prev.value === "}" && this.prev.isDo;
+        const control = !doWhile && this.last.type === "word" && (CONTROL_HEADS.has(this.last.value) ||
           (this.last.value === "await" && this.prev.type === "word" && this.prev.value === "for"));
         this.stack.push({ ch: "(", kind: control ? "control" : "paren" });
         this.i++;
@@ -197,7 +205,7 @@ class Scanner {
         if (!open || open.ch !== want) throw this.error(`unexpected '${c}'`, this.i);
         if (open.kind === "template") throw this.error("internal error: template", this.i);
         this.i++;
-        this.setLast({ type: "punct", value: c, kind: open.kind });
+        this.setLast({ type: "punct", value: c, kind: open.kind, isDo: open.isDo });
         continue;
       }
       if (c === ":" && this.casePending === this.stack.length) {
