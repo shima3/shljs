@@ -1,0 +1,137 @@
+// Tests of job control (PLAN 5.7): the helper shljs-job alone, and the
+// interactive mode in a pseudo-terminal made by script(1). They are skipped
+// on Windows and when the helper is not built (`npm run build-helper`).
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const helper = join(root, "helper", "target", "release", "shljs-job");
+const skip = process.platform === "win32" ? "not on Windows" : !existsSync(helper) ? "the helper is not built" : false;
+
+// Runs the helper with args; returns the lines of its channel (fd 3).
+function runHelper(args) {
+  return new Promise((resolve) => {
+    const child = spawn(helper, args, { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+    let channel = "";
+    let stdout = "";
+    child.stdio[3].on("data", (d) => { channel += d; });
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.on("close", (code) => resolve({ code, stdout, lines: channel.trim().split("\n") }));
+  });
+}
+
+test("the helper: statuses of the stages", { skip }, async () => {
+  // yes is killed by SIGPIPE when head ends.
+  let r = await runHelper(["0", "p", "2", "1", "yes", "p", "1", "2", "3", "head", "-n", "1"]);
+  assert.equal(r.code, 0);
+  assert.equal(r.stdout, "y\n");
+  assert.match(r.lines[0], /^started \d+$/);
+  assert.equal(r.lines[1], "exit s13 c0");
+  // A command that cannot start; 2>&1 (o).
+  r = await runHelper(["0", "1", "2", "1", "no-such-command-shljs", "0", "1", "o", "3", "sh", "-c", "echo e >&2; exit 4"]);
+  assert.equal(r.stdout, "e\n");
+  assert.equal(r.lines.at(-1), "exit e2 c4");
+  // Bad arguments.
+  r = await runHelper(["0", "1", "2", "5", "true"]);
+  assert.equal(r.code, 2);
+});
+
+// The interactive mode in a pseudo-terminal. script wants its standard
+// input to be a pipe, not the socket that node gives, hence cat.
+function session() {
+  const command = process.platform === "darwin"
+    ? `cat | script -q /dev/null "${process.execPath}" bin/shljs.js --sh | cat`
+    : `cat | script -qfc '"${process.execPath}" bin/shljs.js --sh' /dev/null | cat`;
+  const home = mkdtempSync(join(tmpdir(), "shljs-jobs-"));
+  const child = spawn("sh", ["-c", command], { cwd: root, env: { ...process.env, HOME: home, SHLJS_JOB_HELPER: helper } });
+  let out = "";
+  let waiting = null;
+  child.stdout.on("data", (d) => {
+    out += String(d).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+    if (waiting && waiting.pattern.test(out)) waiting.resolve();
+  });
+  // Waits until the output has pattern (with a limit).
+  const until = (pattern) => new Promise((resolve, reject) => {
+    if (pattern.test(out)) return resolve();
+    const timer = setTimeout(() => reject(new Error(`no ${pattern} in ${JSON.stringify(out)}`)), 10000);
+    waiting = { pattern, resolve: () => { clearTimeout(timer); waiting = null; resolve(); } };
+  });
+  return {
+    send: (text) => child.stdin.write(text),
+    until,
+    output: () => out,
+    async end() {
+      // Ctrl-D ends shljs; the end of the input ends cat and script.
+      child.stdin.end("\x04");
+      await new Promise((resolve) => child.on("close", resolve));
+      rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+const scriptMissing = spawnSync("sh", ["-c", "command -v script"]).status !== 0;
+
+test("Ctrl-Z, jobs, bg and fg", { skip: skip || (scriptMissing && "no script(1)") }, async () => {
+  const s = session();
+  try {
+    await s.until(/\$ $/);
+    s.send("sleep 30\r");
+    await s.until(/sleep 30\n/);
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x1a");
+    await s.until(/\[1\]\+  Stopped  sleep 30\n\$ $/);
+    s.send("jobs\r");
+    await s.until(/\[1\]\+  Stopped  sleep 30\n\$ $/m);
+    s.send("bg\r");
+    await s.until(/\[1\]\+  sleep 30 &\n\$ $/);
+    s.send("jobs\r");
+    await s.until(/\[1\]\+  Running  sleep 30\n\$ $/);
+    s.send("fg %1\r");
+    await s.until(/fg %1\nsleep 30\n/);
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x03");
+    await s.until(/sleep: interrupted\n\$ $/);
+    s.send("jobs\r");
+    await s.until(/jobs\n\$ $/);
+  } finally {
+    await s.end();
+  }
+});
+
+test("jobs of &: Done, Exit and the current job", { skip: skip || (scriptMissing && "no script(1)") }, async () => {
+  const s = session();
+  try {
+    await s.until(/\$ $/);
+    s.send("sleep 30 | cat &\r");
+    await s.until(/\[1\] sleep 30 \| cat &\n\$ $/);
+    s.send("sh -c 'exit 3' &\r");
+    await s.until(/\[2\]\+  Exit 3  sh -c 'exit 3' &\n/);
+    s.send("echo one && sleep 30\r");
+    await s.until(/one\n/);
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x1a");
+    await s.until(/\[2\]\+  Stopped  sleep 30\n\$ $/);
+    s.send("jobs\r");
+    await s.until(/\[1\]   Running  sleep 30 \| cat &\n\[2\]\+  Stopped  sleep 30\n\$ $/);
+    s.send("fg 1\r");
+    await s.until(/sleep 30 \| cat\n/);
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x03");
+    await s.until(/cat: interrupted\n\$ $/);
+    // The rest of a list stopped by Ctrl-Z was abandoned: fg goes on with
+    // the pipeline.
+    s.send("fg\r");
+    await s.until(/fg\nsleep 30\n/);
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x03");
+    await s.until(/fg\nsleep 30\n.*sleep: interrupted\n\$ $/s);
+  } finally {
+    await s.end();
+  }
+});

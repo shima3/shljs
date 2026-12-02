@@ -5,14 +5,18 @@
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
 import * as runtime from "./runtime.js";
 import { transpile, TranspileError } from "./transpile.js";
 
 const PROMPTS = { js: "> ", sh: "$ " };
+
+// The helper for job control (PLAN 5.7), built by `npm run build-helper`.
+const HELPER = join(dirname(fileURLToPath(import.meta.url)), "..", "helper", "target", "release", "shljs-job");
 
 export function startRepl({ shell = false } = {}) {
   let mode = shell ? "sh" : "js";
@@ -23,6 +27,12 @@ export function startRepl({ shell = false } = {}) {
   // From a terminal, the user waits; else (a pipe, a file) the lines are
   // given to the repl one by one, each when the one before has run.
   const terminal = Boolean(process.stdin.isTTY);
+  // Job control: from a terminal, not on Windows, with the helper built.
+  if (terminal && process.platform !== "win32") {
+    const helper = process.env.SHLJS_JOB_HELPER || HELPER;
+    if (existsSync(helper)) runtime.enableJobControl(helper);
+    else process.stderr.write("shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with `npm run build-helper`\n");
+  }
   const input = terminal ? process.stdin : new PassThrough();
   let ready = () => {};
   let buffering = false;
@@ -108,7 +118,11 @@ export function startRepl({ shell = false } = {}) {
   server._handleError = function (error) {
     leave();
     buffering = false;
-    if (error instanceof runtime.ShellError) {
+    if (error instanceof runtime.JobStopped) {
+      process.stderr.write(`\n${error.message}\n`);
+      this.clearBufferedCommand();
+      this.displayPrompt();
+    } else if (error instanceof runtime.ShellError) {
       process.stderr.write(`shljs: ${error.message}\n`);
       this.clearBufferedCommand();
       this.displayPrompt();

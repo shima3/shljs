@@ -189,3 +189,10 @@ test("the interactive mode, in the shell mode", () => {
   assert.equal(r.stdout, "$ 4\n$ > 2\n> ");
   assert.equal(r.status, 0);
 });
+
+test("jobs, fg and bg without job control", () => {
+  const r = run("nojobs.shljs");
+  const why = "no job control (the interactive mode from a terminal, with the helper built)";
+  assert.equal(r.stdout, `1 jobs: ${why}\n1 fg: ${why}\n1 bg: ${why}\n`);
+  assert.equal(r.status, 0);
+});

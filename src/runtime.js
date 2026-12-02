@@ -3,6 +3,7 @@
 // redirections and exit status, data streams, lists of pipelines (&&, ||, ;,
 // &) and the built-in commands cd, export, exit and wait.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { closeSync, createReadStream, createWriteStream, openSync } from "node:fs";
 import { constants, homedir } from "node:os";
@@ -461,6 +462,11 @@ async function execute({ stages, fds, file, line }) {
   const owned = new Set(); // the data streams the runtime made
   const kept = new Set(); // the descriptors that streams of functions close
   const started = [];
+  // With job control (PLAN 5.7), the external commands run through the
+  // helper, in a process group of their own.
+  const plan = jobControl && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
+  const background = jobStore.getStore();
+  let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
   // group, and stops the command functions where they read or write; shljs
   // waits for the pipeline to end instead of ending at once (PLAN 3.9).
@@ -495,6 +501,8 @@ async function execute({ stages, fds, file, line }) {
         let s;
         if (stage.fn) {
           s = startFunction(stage, input, out, owned, kept);
+        } else if (plan) {
+          s = planExternal(plan, stage, input, out, err, owned);
         } else {
           s = startExternal(stage, input, out, err, owned);
         }
@@ -511,9 +519,37 @@ async function execute({ stages, fds, file, line }) {
           }
         }
       });
+      if (plan) {
+        // Ctrl-C goes to the job's process group, not to shljs: a stage
+        // that SIGINT killed stops the command functions.
+        plan.onInterrupt = onInt;
+        job = background ?? new Job(stages.map((s) => s.where.command.join(" ")).join(" | "));
+        startPlan(plan, job, !background);
+      }
     } finally {
       for (const fd of fds) if (!kept.has(fd)) closeSync(fd);
     }
+    const finish = settle(started, statusOf, file, line, () => interrupted);
+    if (job && !background) {
+      // Ctrl-Z: the job goes on without shljs waiting; the input ends.
+      const stop = job.nextStop().then(() => STOPPED);
+      if ((await Promise.race([finish.then(() => null, () => null), stop])) === STOPPED) {
+        job.done = finish;
+        job.add();
+        job.watch();
+        throw new JobStopped(job);
+      }
+    }
+    return await finish;
+  } finally {
+    process.off("SIGINT", onInt);
+  }
+}
+
+// After a pipeline has started: waits for its commands, and throws as the
+// last command that failed tells (PLAN 3.8).
+async function settle(started, statusOf, file, line, interrupted) {
+  {
     const results = await Promise.all(started.map((s) => s.done));
     // An error thrown by a command function goes on as it is (PLAN 3.3).
     const thrown = results.find((r) => r.thrown);
@@ -537,11 +573,9 @@ async function execute({ stages, fds, file, line }) {
       throw new ShellError(`${name}: ${r.error.message}`, where(126));
     }
     if (r.inputError) throw r.inputError;
-    if (r.signal === "SIGINT" && interrupted) throw new ShellError(`${name}: interrupted`, where(130, "SIGINT"));
+    if (r.signal === "SIGINT" && interrupted()) throw new ShellError(`${name}: interrupted`, where(130, "SIGINT"));
     if (r.signal) throw new ShellError(`${name}: killed by ${r.signal}`, where(statuses[failed], r.signal));
     throw new ShellError(`${name}: exit status ${statuses[failed]}`, where(statuses[failed]));
-  } finally {
-    process.off("SIGINT", onInt);
   }
 }
 
@@ -630,11 +664,15 @@ async function runBuiltin(file, line, b, words) {
     await new Promise((resolve) => process.stderr.write("", resolve));
     process.exit(status & 255);
   }
+  if (name === "jobs" || name === "fg" || name === "bg") return runJobBuiltin(name, args, fail);
   if (name === "wait") {
     if (args.length > 0) throw fail("arguments are not supported yet; wait waits for all", 2, args);
     // The first failure is thrown; the others go to the standard error.
     const waited = jobs.splice(0);
+    // A job of job control that wait waits for is not told as Done.
+    for (const j of waited) if (j.job) j.job.waited = true;
     await Promise.all(waited.map((j) => j.done));
+    for (const j of waited) if (j.job) table.delete(j.job.id);
     const failed = waited.filter((j) => j.error);
     for (const j of failed.slice(1)) report(j.error);
     if (failed.length > 0) throw failed[0].error;
@@ -684,8 +722,223 @@ export async function list(file, line, items, sink = null) {
 }
 
 // Starts a list with `&` and goes on at once (PLAN 3.8, 5.4).
-export function background(file, line, items) {
-  const job = { error: null };
-  job.done = list(file, line, items).then(() => {}, (e) => { job.error = e; });
-  jobs.push(job);
+export function background(file, line, items, text = "") {
+  const entry = { error: null };
+  if (!jobControl) {
+    entry.done = list(file, line, items).then(() => {}, (e) => { entry.error = e; });
+    jobs.push(entry);
+    return;
+  }
+  // With job control, the list is a job, which jobs, fg and bg know.
+  const job = new Job(`${text} &`, entry);
+  entry.job = job;
+  job.add();
+  process.stderr.write(`[${job.id}] ${job.text}\n`);
+  job.done = jobStore.run(job, () => list(file, line, items));
+  entry.done = job.done.then(() => {}, (e) => { entry.error = e; });
+  job.watch();
+  jobs.push(entry);
+}
+
+// Job control (PLAN 4.4, 5.7): in the interactive mode from a terminal, the
+// external commands of each pipeline run through the helper shljs-job, in
+// a process group that gets the terminal.
+
+let jobControl = null;
+// The job of a `&` list, while it runs.
+const jobStore = new AsyncLocalStorage();
+const STOPPED = Symbol("stopped");
+
+export function enableJobControl(helper) {
+  jobControl = { helper };
+  // shljs does not stop with the jobs, nor when it uses the terminal from
+  // the background.
+  for (const s of ["SIGTSTP", "SIGTTIN", "SIGTTOU"]) process.on(s, () => {});
+}
+
+// What a pipeline throws when Ctrl-Z stops it: the input ends; fg goes on.
+export class JobStopped extends Error {
+  constructor(job) {
+    super(`[${job.id}]+  Stopped  ${job.text}`);
+    this.name = "JobStopped";
+    this.job = job;
+  }
+}
+
+const table = new Map(); // id -> Job
+// The current job (`+` in jobs, the one of fg and bg without %N): the one
+// that started or stopped last.
+let clock = 0;
+const current = () => [...table.values()].reduce((a, j) => (a && a.touched > j.touched ? a : j), null);
+
+class Job {
+  constructor(text, entry = null) {
+    this.text = text;
+    this.entry = entry; // in jobs, for wait (a `&` list)
+    this.id = null;
+    this.state = "running";
+    this.front = entry === null;
+    this.controls = new Set(); // the channels to the helpers that run
+    this.waiters = [];
+    this.waited = false;
+    this.done = null;
+    this.touched = 0;
+  }
+
+  add() {
+    if (this.id === null) {
+      this.id = Math.max(0, ...table.keys()) + 1;
+      table.set(this.id, this);
+    }
+    this.touched = ++clock;
+  }
+
+  stopped() {
+    this.state = "stopped";
+    this.touched = ++clock;
+    // A job behind stops when it reads the terminal (SIGTTIN).
+    if (!this.front && this.id !== null) process.stderr.write(`\n[${this.id}]+  Stopped  ${this.text}\n`);
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const f of waiters) f();
+  }
+
+  nextStop() {
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+
+  cont(front) {
+    this.state = "running";
+    this.front = front;
+    for (const c of this.controls) c.write(front ? "fg\n" : "bg\n");
+  }
+
+  // When the job ends and fg does not wait for it: tell, and forget it.
+  watch() {
+    this.done.then(() => "Done", (e) => (e instanceof ShellError ? `Exit ${e.status}` : "Failed")).then((how) => {
+      if (this.waited) return;
+      table.delete(this.id);
+      // Told here, so not again when shljs ends.
+      if (this.entry) {
+        const k = jobs.indexOf(this.entry);
+        if (k >= 0) jobs.splice(k, 1);
+      }
+      process.stderr.write(`[${this.id}]+  ${how}  ${this.text}\n`);
+    });
+  }
+}
+
+// Plans an external command of a pipeline for the helper: its descriptors
+// as the helper's arguments, a pipe of the helper's stdio for a data
+// stream or an iterable.
+function planExternal(plan, stage, input, out, err, owned) {
+  const slot = (x, k) => {
+    if (x === "inherit") return String(k);
+    if (x.os || x.pipe) return "p";
+    plan.stdio.push(x.fd !== undefined ? x.fd : "pipe");
+    return String(plan.stdio.length - 1);
+  };
+  const io = [slot(input, 0), slot(out, 1)];
+  io.push(err === out || (err.sink && err.sink === out.sink) ? "o" : slot(err, 2));
+  let resolve;
+  const done = new Promise((r) => { resolve = r; });
+  plan.stages.push({ stage, io, input, out, err, owned, resolve });
+  return { child: { stdout: { destroy() {} } }, done };
+}
+
+const ERRNO = { 2: "ENOENT", 13: "EACCES" };
+const SIGNALS = Object.fromEntries(Object.entries(constants.signals).map(([name, n]) => [n, name]));
+
+// What the helper tells of a stage: cN, sN or eN.
+function decode(status) {
+  if (!status) return { error: new Error("the job control helper failed") };
+  const n = Number(status.slice(1));
+  if (status[0] === "c") return { code: n, signal: null };
+  if (status[0] === "s") return { code: null, signal: SIGNALS[n] ?? `signal ${n}` };
+  const error = new Error(`errno ${n}`);
+  error.code = ERRNO[n];
+  return { error };
+}
+
+// Starts the helper for the planned stages.
+function startPlan(plan, job, front) {
+  const args = front || job.front ? ["--fg"] : [];
+  for (const e of plan.stages) args.push(...e.io, String(1 + e.stage.args.length), e.stage.name, ...e.stage.args);
+  const child = spawn(jobControl.helper, args, { stdio: plan.stdio });
+  const channel = child.stdio[3];
+  job.controls.add(channel);
+  let statuses = null;
+  createInterface({ input: channel }).on("line", (l) => {
+    if (l === "stopped") job.stopped();
+    else if (l.startsWith("exit ")) {
+      statuses = l.slice(5).split(" ");
+      if (statuses.includes(`s${constants.signals.SIGINT}`)) plan.onInterrupt?.();
+    }
+  });
+  const exited = new Promise((resolve) => {
+    child.on("error", () => resolve(null));
+    child.on("close", () => {
+      job.controls.delete(channel);
+      resolve(statuses);
+    });
+  });
+  plan.stages.forEach((e, k) => {
+    const work = [];
+    let inputError = null;
+    if (e.input.source) {
+      const pipe = child.stdio[Number(e.io[0])];
+      work.push(feed(pipe, e.input.source).catch((error) => { inputError = error; pipe.destroy(); }));
+    }
+    // A data stream ends when the pipe does (the command and those that
+    // share the pipe have ended).
+    if (e.out.sink) {
+      work.push(drain(child.stdio[Number(e.io[1])], e.out.sink).then(() => { if (e.out.close) e.out.sink.close(); }));
+    }
+    if (e.err.sink && e.io[2] !== "o") work.push(drain(child.stdio[Number(e.io[2])], e.err.sink));
+    e.resolve((async () => {
+      const all = await exited;
+      await Promise.all(work);
+      if (e.input.source instanceof DataStream && e.owned.has(e.input.source)) e.input.source.cancel();
+      return { ...decode(all?.[k]), inputError };
+    })());
+  });
+}
+
+async function runJobBuiltin(name, args, fail) {
+  // Without job control, the three fail alike (shima3/shljs#7).
+  if (!jobControl) throw fail("no job control (the interactive mode from a terminal, with the helper built)", 1, args);
+  if (name === "jobs") {
+    if (args.length > 0) throw fail("arguments are not supported", 2, args);
+    const last = current();
+    for (const [id, job] of [...table].sort((a, b) => a[0] - b[0])) {
+      process.stdout.write(`[${id}]${job === last ? "+" : " "}  ${job.state === "stopped" ? "Stopped" : "Running"}  ${job.text}\n`);
+    }
+    return;
+  }
+  if (args.length > 1) throw fail("too many arguments", 2, args);
+  const m = args.length === 0 ? null : /^%?(\d+)$/.exec(args[0]);
+  if (args.length === 1 && !m) throw fail(`${args[0]}: write %N, the number of a job`, 2, args);
+  const job = m ? table.get(Number(m[1])) : current();
+  if (!job) throw fail(`${args[0] ?? "current"}: no such job`, 1, args);
+  if (name === "bg") {
+    if (job.state !== "stopped") throw fail(`job ${job.id} already runs`, 1, args);
+    job.cont(false);
+    process.stderr.write(`[${job.id}]+  ${job.text}${job.text.endsWith("&") ? "" : " &"}\n`);
+    return;
+  }
+  // fg: in front, and wait for it.
+  process.stderr.write(`${job.text.replace(/ &$/, "")}\n`);
+  job.waited = true;
+  if (job.entry) {
+    const k = jobs.indexOf(job.entry);
+    if (k >= 0) jobs.splice(k, 1);
+  }
+  job.cont(true);
+  const stop = job.nextStop().then(() => STOPPED);
+  if ((await Promise.race([job.done.then(() => null, () => null), stop])) === STOPPED) {
+    job.waited = false;
+    throw new JobStopped(job);
+  }
+  table.delete(job.id);
+  await job.done;
 }
