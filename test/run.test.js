@@ -103,3 +103,32 @@ test("pipelines and command functions", () => {
   ].join("\n").replaceAll("/NODE/", process.execPath));
   assert.equal(r.status, 0);
 });
+
+test("lists, background commands and built-in commands", () => {
+  const r = run("list.shljs");
+  assert.equal(r.stdout, [
+    "or-ran", "a", "b", "c", "a", "caught 3", "caught 4", "semi", "caught 5", "TypeError",
+    "1", "i 1",
+    "started", "bg", "wait caught 6",
+    "test",
+    "caught 1 cd: no-such-dir.tmp: No such file or directory",
+    "cd-failed",
+    "1,2 b c1",
+    "caught 1 export: '1A': not a valid identifier",
+    "not-in-x", "x1 in-x", "x1 closed",
+    "x2 closed",
+    "x3 in-x", "x3 caught 9",
+    "x4 started", "x4 late", "x4 closed",
+    "end",
+    "",
+  ].join("\n"));
+  const exec = process.execPath;
+  assert.equal(r.stderr, `shljs: list.shljs:42: ${exec}: exit status 7\nshljs: list.shljs:88: ${exec}: exit status 8\n`);
+  assert.equal(r.status, 0);
+});
+
+test("exit", () => {
+  const r = run("exit.shljs");
+  assert.equal(r.stdout, "before\n");
+  assert.equal(r.status, 3);
+});

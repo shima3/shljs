@@ -1,0 +1,89 @@
+// Lists of pipelines and the built-in commands (PLAN 5.4).
+import { basename } from "node:path";
+const node = process.execPath;
+const fail = (n) => `process.exit(${n})`;
+command function say(args, input, out) {
+  out.put(args.join(" "));
+}
+
+$ ${node} -e ${fail(1)} && ${say} no
+$ ${node} -e ${fail(1)} || ${say} or-ran
+$ ${say} a && ${say} b || ${say} no
+$ ${node} -e ${fail(1)} && ${say} no || ${say} c
+try {
+  $ ${say} a && ${node} -e ${fail(3)}
+} catch (e) {
+  console.log(`caught ${e.status}`);
+}
+try {
+  $ ${node} -e ${fail(1)} || ${node} -e ${fail(4)}
+} catch (e) {
+  console.log(`caught ${e.status}`);
+}
+$ ${node} -e ${fail(1)} && ${say} no; ${say} semi
+try {
+  $ ${node} -e ${fail(5)}; ${say} no
+} catch (e) {
+  console.log(`caught ${e.status}`);
+}
+// Only a ShellError counts as a failure.
+try {
+  $ ${1} || ${say} no
+} catch (e) {
+  console.log(e.constructor.name);
+}
+// The words of a pipeline are worked out only when it runs.
+let i = 0;
+$ ${say} ${++i} || ${say} ${++i}
+console.log(`i ${i}`);
+
+$ ${node} -e "setTimeout(() => console.log('bg'), 300)" &
+$ ${node} -e "setTimeout(() => process.exit(6), 100)" &
+$ ${node} -e "setTimeout(() => process.exit(7), 200)" &
+console.log("started");
+try {
+  $ wait
+} catch (e) {
+  console.log(`wait caught ${e.status}`);
+}
+$ wait
+
+const here = process.cwd();
+$ cd .. && ${say} ${basename(process.cwd())}
+$ cd ${here}
+try {
+  $ cd no-such-dir.tmp
+} catch (e) {
+  console.log(`caught ${e.status} ${e.message}`);
+}
+$ cd no-such-dir.tmp || ${say} cd-failed
+$ export A=${[1, 2]} B=b C=`c${i}`
+$ ${node} -e "console.log(process.env.A, process.env.B, process.env.C)"
+try {
+  $ export 1A=x
+} catch (e) {
+  console.log(`caught ${e.status} ${e.message}`);
+}
+// >$ in a list: only that pipeline's output goes into the stream, which is
+// closed when the list ends; a failure goes to its reader.
+async function show(name, s) {
+  try {
+    for await (const l of s) console.log(`${name} ${l}`);
+    console.log(`${name} closed`);
+  } catch (e) {
+    console.log(`${name} caught ${e.status}`);
+  }
+}
+$ ${say} not-in-x && ${say} in-x >$ x1
+await show("x1", x1);
+$ ${node} -e ${fail(1)} && ${say} skipped >$ x2
+await show("x2", x2);
+$ ${say} in-x >$ x3; ${node} -e ${fail(9)}
+await show("x3", x3);
+$ ${node} -e "setTimeout(() => console.log('late'), 100)" >$ x4 &
+console.log("x4 started");
+await show("x4", x4);
+
+// Not waited for: its failure goes to the standard error at the end.
+$ ${node} -e "setTimeout(() => process.exit(8), 100)" &
+console.log("end");

@@ -111,9 +111,8 @@ test("comments in a command line", () => {
   assert.equal(body("$ echo a#b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a#b"], []);');
 });
 
-test("what stage 3 does not support", () => {
-  fails("$ ls || wc", /'\|\|' in a command line is not supported yet/);
-  fails("$ ls && pwd", /'&' in a command line/);
+test("what stage 4 does not support", () => {
+  fails("$ (ls)", /'\(' in a command line is not supported/);
   fails("$ cat << EOF", /here document/);
   fails("$ ls >& x", /only 2>&1/);
   fails("$ ls *.js", /glob/);
@@ -210,4 +209,50 @@ test("command functions", () => {
   fails("export command function f(a, i, o) {}", /export command function is not supported yet/);
   fails("x = command function f() {}", /statement of its own/);
   fails("switch (a) {\ncase 1:\n  command function f(a, i, o) {}\n}", /^t\.shljs:3: .*switch/);
+});
+
+test("lists of pipelines", () => {
+  assert.equal(body("$ a && b || c ${x}"),
+    'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], []]], ["&&", () => [["b"], []]], ["||", () => [["c", __shljs.v((x))], []]]]);');
+  assert.equal(body("$ a; b;"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], []]], [";", () => [["b"], []]]]);');
+  assert.equal(body("$ a | b && c &"),
+    '__shljs.background(__shljs_file, 1, [[null, () => [["a"], [], [[["b"], []]]]], ["&&", () => [["c"], []]]]);');
+  assert.equal(body("$ a & # c"), '__shljs.background(__shljs_file, 1, [[null, () => [["a"], []]]]);');
+  assert.equal(body("$ echo a&&b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["echo", "a"], []]], ["&&", () => [["b"], []]]]);');
+  assert.equal(body("$ a 2>&1 && b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], ["&&", () => [["b"], []]]]);');
+  assert.equal(body("$ echo 'a;b' \\&"), 'await __shljs.run(__shljs_file, 1, ["echo", "a;b", "&"], []);');
+  // `2>&1` followed at once by ; | && (shima3/shljs#4).
+  assert.equal(body("$ a 2>&1;b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], [";", () => [["b"], []]]]);');
+  assert.equal(body("$ a 2>&1|b"), 'await __shljs.run(__shljs_file, 1, ["a"], [{ fd: 2, op: ">&", target: 1 }], [[["b"], []]]);');
+  assert.equal(body("$ a 2>&1&&b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], ["&&", () => [["b"], []]]]);');
+  fails("$ a 2>&12", /only 2>&1/);
+  fails("$ a & b", /'&' can stand only at the end/);
+  fails("$ a &&", /missing after '&&'/);
+  fails("$ && a", /missing before '&&'/);
+  fails("$ a ||| b", /missing before '\|'/);
+  fails("$ ;", /missing before ';'/);
+  fails("$ a | && b", /missing after '\|'/);
+  fails("$ a > && b", /needs a file/);
+  assert.equal(body("$ a && b >$ x"),
+    'let x = __shljs.captureList(__shljs_file, 1, [[null, () => [["a"], []]], ["&&", () => [["b"], [{ fd: 1, op: ">$" }]]]]);');
+  assert.equal(body("$ a >$ x &"), 'let x = __shljs.captureList(__shljs_file, 1, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]]]);');
+  assert.equal(body("$ a >$ x;b"), 'let x = __shljs.captureList(__shljs_file, 1, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]], [";", () => [["b"], []]]]);');
+  fails("$ a >$ x; b >$ y", /only one '>\$'/);
+});
+
+test("built-in commands", () => {
+  assert.equal(body("$ cd ${d} && ls"),
+    'await __shljs.list(__shljs_file, 1, [[null, () => [[__shljs.builtin("cd"), __shljs.v((d))], []]], ["&&", () => [["ls"], []]]]);');
+  assert.equal(body("$ export A=${x} B=1 C=`t${y}`"),
+    'await __shljs.run(__shljs_file, 1, [__shljs.builtin("export"), __shljs.assign("A", __shljs.v((x))), "B=1", __shljs.assign("C", (`t${y}`))], []);');
+  assert.equal(body("$ wait"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("wait")], []);');
+  assert.equal(body("$ exit 3"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("exit"), "3"], []);');
+  // A command named by ${...} is not a built-in one.
+  assert.equal(body('$ ${"cd"} x'), 'await __shljs.run(__shljs_file, 1, [__shljs.v(("cd")), "x"], []);');
+  fails("$ echo A=${x}", /template literal/);
+  fails("$ export A=${x}b", /template literal/);
+  fails("$ cd x | cat", /cd cannot be in a pipeline/);
+  fails("$ cd x > y", /cd cannot take redirections/);
+  fails("$ cd x &", /cd cannot run in the background/);
+  fails("$ wait &", /wait cannot run in the background/);
 });
