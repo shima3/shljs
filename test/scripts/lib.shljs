@@ -1,2 +1,2 @@
-export { ShellError } from "../../src/runtime.js";
+export { ShellError } from "shljs";
 $ echo lib loaded

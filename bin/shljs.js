@@ -41,6 +41,11 @@ try {
     process.exit(0);
   }
   registerHooks({
+    // `import { DataStream, ShellError } from "shljs"` gives the runtime.
+    resolve(specifier, context, nextResolve) {
+      if (specifier === "shljs") return { url: runtimeUrl, shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
     load(url, context, nextLoad) {
       if (url === entryUrl || url.endsWith(".shljs")) {
         return { format: "module", source: transpileFile(fileURLToPath(url)), shortCircuit: true };

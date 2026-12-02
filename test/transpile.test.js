@@ -13,24 +13,24 @@ const fails = (src, re) => assert.throws(() => t(src), (e) => e instanceof Trans
 
 test("a command line at the top level, with words", () => {
   assert.equal(body("$ echo a 'b c' \"d\\\"e\" f\\ g"),
-    'await __shljs.run(__shljs_file, 1, ["echo", "a", "b c", "d\\"e", "f g"]);');
+    'await __shljs.run(__shljs_file, 1, ["echo", "a", "b c", "d\\"e", "f g"], []);');
 });
 
 test("${...} and template literals", () => {
   assert.equal(body("$ echo ${x + 1} `a${y}b`"),
-    'await __shljs.run(__shljs_file, 1, ["echo", __shljs.v((x + 1)), (`a${y}b`)]);');
-  assert.equal(body('$ echo ${ "}" }'), 'await __shljs.run(__shljs_file, 1, ["echo", __shljs.v(( "}" ))]);');
-  assert.equal(body("$ ${cmd} x"), 'await __shljs.run(__shljs_file, 1, [__shljs.v((cmd)), "x"]);');
+    'await __shljs.run(__shljs_file, 1, ["echo", __shljs.v((x + 1)), (`a${y}b`)], []);');
+  assert.equal(body('$ echo ${ "}" }'), 'await __shljs.run(__shljs_file, 1, ["echo", __shljs.v(( "}" ))], []);');
+  assert.equal(body("$ ${cmd} x"), 'await __shljs.run(__shljs_file, 1, [__shljs.v((cmd)), "x"], []);');
 });
 
 test("backslashes in double quotes, as in bash", () => {
   assert.equal(body('$ printf "%s\\n" "a\\$b" "c\\\\d"'),
-    'await __shljs.run(__shljs_file, 1, ["printf", "%s\\\\n", "a$b", "c\\\\d"]);');
+    'await __shljs.run(__shljs_file, 1, ["printf", "%s\\\\n", "a$b", "c\\\\d"], []);');
 });
 
 test("quotes join into one word", () => {
-  assert.equal(body("$ echo a'b'\"c\""), 'await __shljs.run(__shljs_file, 1, ["echo", "abc"]);');
-  assert.equal(body("$ echo ''"), 'await __shljs.run(__shljs_file, 1, ["echo", ""]);');
+  assert.equal(body("$ echo a'b'\"c\""), 'await __shljs.run(__shljs_file, 1, ["echo", "abc"], []);');
+  assert.equal(body("$ echo ''"), 'await __shljs.run(__shljs_file, 1, ["echo", ""], []);');
 });
 
 test("indented, in blocks, after statements", () => {
@@ -107,17 +107,61 @@ test("a shebang line is replaced by the prelude", () => {
 });
 
 test("comments in a command line", () => {
-  assert.equal(body("$ echo a # b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a"]);');
-  assert.equal(body("$ echo a#b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a#b"]);');
+  assert.equal(body("$ echo a # b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a"], []);');
+  assert.equal(body("$ echo a#b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a#b"], []);');
 });
 
-test("what stage 1 does not support", () => {
+test("what stage 2 does not support", () => {
   fails("$ ls | wc", /'\|' in a command line is not supported yet/);
-  fails("$ ls > x", /'>' in a command line/);
   fails("$ ls && pwd", /'&' in a command line/);
+  fails("$ cat << EOF", /here document/);
+  fails("$ ls >& x", /only 2>&1/);
   fails("$ ls *.js", /glob/);
   fails("$ echo a${x}", /template literal/);
   fails("$ echo ${x}b", /template literal/);
   fails("$ echo 'a", /unterminated/);
   fails("$ echo ${}", /empty/);
+});
+
+test("redirections", () => {
+  assert.equal(body("$ cat < in.txt > out.txt 2>> err.txt"),
+    'await __shljs.run(__shljs_file, 1, ["cat"], [{ fd: 0, op: "<", target: "in.txt" }, { fd: 1, op: ">", target: "out.txt" }, { fd: 2, op: ">>", target: "err.txt" }]);');
+  assert.equal(body("$ cat <${xs} >`${d}/o` 2>&1"),
+    'await __shljs.run(__shljs_file, 1, ["cat"], [{ fd: 0, op: "<", target: __shljs.v((xs)) }, { fd: 1, op: ">", target: (`${d}/o`) }, { fd: 2, op: ">&", target: 1 }]);');
+  assert.equal(body("$ cat <$ xs"), 'await __shljs.run(__shljs_file, 1, ["cat"], [{ fd: 0, op: "<$", target: __shljs.v(xs) }]);');
+  assert.equal(body("$ echo a>b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a"], [{ fd: 1, op: ">", target: "b" }]);');
+  // Only a bare 2 names the standard error: '2'>b and 12>c are words.
+  assert.equal(body("$ echo '2'>b"), 'await __shljs.run(__shljs_file, 1, ["echo", "2"], [{ fd: 1, op: ">", target: "b" }]);');
+  assert.equal(body("$ echo 12>c"), 'await __shljs.run(__shljs_file, 1, ["echo", "12"], [{ fd: 1, op: ">", target: "c" }]);');
+});
+
+test("redirection errors", () => {
+  fails("$ ls >$HOME", /put a blank between '>\$' and the name/);
+  fails("$ ls >$ 1x", /needs the name of a variable/);
+  fails("$ ls >", /needs a file/);
+  fails("$ ls > > x", /needs a file/);
+  fails("$ ls > a > b", /more than one redirection of the output/);
+  fails("$ ls < a <$ b", /more than one redirection of the input/);
+  fails("$ ls 2>$ e", /'2>\$' is not supported/);
+});
+
+test(">$ declares the variable or assigns to a visible one", () => {
+  const line = (src, n) => body(src).split("\n")[n - 1].trim();
+  assert.match(line("$ ls >$ xs", 1), /^let xs = __shljs\.capture\(__shljs_file, 1, \["ls"\], \[\{ fd: 1, op: ">\$" \}\]\);$/);
+  assert.match(line("let xs;\n$ ls >$ xs", 2), /^xs = __shljs\.capture/);
+  assert.match(line("let xs;\nif (a) {\n  $ ls >$ xs\n}", 3), /^xs = __shljs\.capture/);
+  // A later declaration in an outer block is visible too, as in JavaScript.
+  assert.match(line("if (a) {\n  $ ls >$ xs\n}\nlet xs;", 2), /^xs = /);
+  assert.match(line("function f(xs) {\n  $ ls >$ xs\n}", 2), /^xs = /);
+  assert.match(line("async function f() {\n  $ ls >$ xs\n}\nvar xs;", 2), /^xs = /);
+  assert.match(line("{\n  var xs;\n}\n$ ls >$ xs", 4), /^xs = /);
+  assert.match(line("for (let xs of a) {\n  $ ls >$ xs\n}", 2), /^xs = /);
+  assert.match(line("const {a: [xs]} = o;\n{\n  let ys;\n}\n$ ls >$ ys", 5), /^let ys = /);
+  assert.match(line("try {\n} catch (xs) {\n  $ ls >$ xs\n}", 3), /^xs = /);
+  fails("const xs = 1;\n$ ls >$ xs", /xs is a constant/);
+  fails("import xs from 'y';\n$ ls >$ xs", /binding of an import/);
+});
+
+test("a JavaScript syntax error with >$ is reported with its line", () => {
+  fails("$ ls >$ xs\nlet = = 1;", /^t\.shljs:2: /);
 });

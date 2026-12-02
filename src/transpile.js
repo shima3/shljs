@@ -1,8 +1,10 @@
 // The transpiler of shljs: it finds the command lines in a source and turns
 // each into a call of the runtime, keeping every other character as it is.
-// The plan is in docs/PLAN-ja.md (3.1 and 4.2). Stage 1: a command line is
-// one external command with arguments; redirections, pipes and operators
-// are errors until their stages.
+// The plan is in docs/PLAN-ja.md (3.1, 3.6 and 4.2). Stage 2: a command line
+// is one external command with arguments and redirections; pipes and
+// operators are errors until their stages.
+
+import { analyze } from "./scope.js";
 
 export class TranspileError extends Error {
   constructor(message, line) {
@@ -120,7 +122,7 @@ class Scanner {
       throw this.error("a command line cannot be the body of a control statement without braces; put it in a block { ... }", j);
     }
     const cmd = parseCommandLine(this, j);
-    this.edits.push({ start: j, end: cmd.end, text: generate(this, cmd, j) });
+    this.edits.push({ start: j, end: cmd.end, cmd, line: this.lineAt(j) });
     this.i = cmd.end;
     this.setLast({ type: "punct", value: ";" });
     return true;
@@ -322,27 +324,34 @@ class Scanner {
   }
 }
 
-// Parses the command line whose `$` is at pos. Returns {words, end}, where
-// end is the index of the newline that ends it (or the end of the source).
-// A word is {type: "literal", text}, {type: "expr", text} or
-// {type: "template", text}.
+// Parses the command line whose `$` is at pos. Returns {words, redirs, end},
+// where end is the index of the newline that ends it (or the end of the
+// source). A word is {type: "literal", text}, {type: "expr", text} or
+// {type: "template", text}. A redirection is {fd, op, target, at}: op is "<",
+// ">", ">>", "<$", ">$" or ">&" (2>&1, with target 1); target is a word, or
+// the name of the variable for "<$" and ">$".
 function parseCommandLine(sc, pos) {
   const src = sc.src;
   let i = pos + 1;
   const words = [];
-  let word = null; // {parts: [...], hasLiteral, special}
+  const redirs = [];
+  let word = null; // {value, quoted}
+  let pending = null; // a redirection waiting for its word
   const finish = () => {
-    if (word) words.push(word.value);
+    if (!word) return;
+    if (pending) { pending.target = word.value; redirs.push(pending); pending = null; }
+    else words.push(word.value);
     word = null;
   };
-  const addLiteral = (text, at) => {
+  const addLiteral = (text, at, quoted = false) => {
     if (word && word.value.type !== "literal") throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
-    if (!word) word = { value: { type: "literal", text: "" } };
+    if (!word) word = { value: { type: "literal", text: "" }, quoted: false };
     word.value.text += text;
+    if (quoted) word.quoted = true;
   };
   const addSpecial = (value, at) => {
     if (word) throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
-    word = { value };
+    word = { value, quoted: true };
   };
   while (i < src.length) {
     const c = src[i];
@@ -352,7 +361,7 @@ function parseCommandLine(sc, pos) {
       if (src[i + 1] === "\n") { finish(); i += 2; continue; }
       if (src[i + 1] === "\r" && src[i + 2] === "\n") { finish(); i += 3; continue; }
       if (i + 1 >= src.length) throw sc.error("'\\' at the end of the source", i);
-      addLiteral(src[i + 1], i);
+      addLiteral(src[i + 1], i, true);
       i += 2;
       continue;
     }
@@ -360,7 +369,7 @@ function parseCommandLine(sc, pos) {
       const e = src.indexOf("'", i + 1);
       const nl = src.indexOf("\n", i + 1);
       if (e < 0 || (nl >= 0 && nl < e)) throw sc.error("unterminated '...'", i);
-      addLiteral(src.slice(i + 1, e), i);
+      addLiteral(src.slice(i + 1, e), i, true);
       i = e + 1;
       continue;
     }
@@ -375,7 +384,7 @@ function parseCommandLine(sc, pos) {
         text += src[j++];
       }
       if (j >= src.length) throw sc.error('unterminated "..."', i);
-      addLiteral(text, i);
+      addLiteral(text, i, true);
       i = j + 1;
       continue;
     }
@@ -399,8 +408,50 @@ function parseCommandLine(sc, pos) {
       while (i < src.length && src[i] !== "\n") i++;
       break;
     }
-    if ("|&;<>()".includes(c)) {
-      throw sc.error(`'${c}' in a command line is not supported yet (stage 1 runs one command); quote it to pass it as text`, i);
+    if (c === "<" || c === ">") {
+      // `2>` and `2>>`: a bare 2 just before the operator is the descriptor.
+      let fd = c === "<" ? 0 : 1;
+      if (word && word.value.type === "literal" && word.value.text === "2" && !word.quoted && c === ">") {
+        fd = 2;
+        word = null;
+      }
+      finish();
+      if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
+      const at = i;
+      let op = c;
+      i++;
+      if (c === ">" && src[i] === ">") { op = ">>"; i++; }
+      else if (src[i] === "$" && src[i + 1] !== "{") { op = c + "$"; i++; }
+      else if (c === ">" && src[i] === "&") {
+        if (fd === 2 && src[i + 1] === "1" && !/[^\s]/.test(src[i + 2] ?? " ")) {
+          redirs.push({ fd: 2, op: ">&", target: 1, at });
+          i += 2;
+          continue;
+        }
+        throw sc.error("only 2>&1 is supported of the '>&' redirections", at);
+      } else if (c === "<" && src[i] === "<") {
+        throw sc.error("'<<' (a here document) is not supported", at);
+      }
+      if (op === "<$" || op === ">$") {
+        if (fd === 2) throw sc.error(`'2${op}' is not supported; use 2>&1 with ${op}`, at);
+        if (!isBlank(src[i] ?? "")) {
+          throw sc.error(`put a blank between '${op}' and the name of the variable; for a file named by an environment variable, write ${c} \`\${env.NAME}/x\``, at);
+        }
+        while (isBlank(src[i] ?? "")) i++;
+        const m = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(src.slice(i));
+        const after = src[i + (m ? m[0].length : 0)];
+        if (!m || (after !== undefined && !/[ \t\r\n]/.test(after))) {
+          throw sc.error(`'${op}' needs the name of a variable`, at);
+        }
+        redirs.push({ fd, op, target: m[0], at });
+        i += m[0].length;
+        continue;
+      }
+      pending = { fd, op, at };
+      continue;
+    }
+    if ("|&;()".includes(c)) {
+      throw sc.error(`'${c}' in a command line is not supported yet (stage 2 runs one command); quote it to pass it as text`, i);
     }
     if (c === "*" || c === "?") {
       throw sc.error(`'${c}' (glob) in a command line is not supported yet; quote it to pass it as text`, i);
@@ -409,23 +460,53 @@ function parseCommandLine(sc, pos) {
     i++;
   }
   finish();
+  if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
   if (words.length === 0) throw sc.error("empty command line", pos);
-  return { words, end: i };
+  const count = (fd, ops) => redirs.filter((r) => r.fd === fd && ops.includes(r.op)).length;
+  if (count(0, ["<", "<$"]) > 1) throw sc.error("more than one redirection of the input", pos);
+  if (count(1, [">", ">>", ">$"]) > 1) throw sc.error("more than one redirection of the output", pos);
+  if (count(2, [">", ">>", ">&"]) > 1) throw sc.error("more than one redirection of the standard error", pos);
+  return { words, redirs, end: i };
 }
 
-function generate(sc, cmd, pos) {
-  const line = sc.lineAt(pos);
-  const words = cmd.words.map((w) => {
-    if (w.type === "literal") return JSON.stringify(w.text);
-    if (w.type === "expr") return `__shljs.v((${w.text}))`;
-    return `(${w.text})`;
+const wordCode = (w) => {
+  if (w.type === "literal") return JSON.stringify(w.text);
+  if (w.type === "expr") return `__shljs.v((${w.text}))`;
+  return `(${w.text})`;
+};
+
+// The JavaScript for a command line. how(name) tells how a name is declared
+// where it stands (see scope.js).
+function generate(sc, edit, how) {
+  const { cmd, line } = edit;
+  const words = cmd.words.map(wordCode);
+  let capture = null;
+  const redirs = cmd.redirs.map((r) => {
+    if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
+    if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;
+    if (r.op === ">&") return `{ fd: 2, op: ">&", target: 1 }`;
+    return `{ fd: ${r.fd}, op: ${JSON.stringify(r.op)}, target: ${wordCode(r.target)} }`;
   });
-  let text = `await __shljs.run(__shljs_file, ${line}, [${words.join(", ")}]);`;
-  // Keep the lines of the source where they were.
+  const args = `__shljs_file, ${line}, [${words.join(", ")}], [${redirs.join(", ")}]`;
+  let text;
+  if (capture) {
+    // `>$ name`: the command runs while the script goes on (PLAN 3.6).
+    const kind = how(capture.target);
+    if (kind === "const" || kind === "import") {
+      throw sc.error(`'>$ ${capture.target}': ${capture.target} is a ${kind === "import" ? "binding of an import" : "constant"}`, capture.at);
+    }
+    text = `${kind ? "" : "let "}${capture.target} = __shljs.capture(${args});`;
+  } else {
+    text = `await __shljs.run(${args});`;
+  }
+  return keepLines(sc.src.slice(edit.start, edit.end), text);
+}
+
+// Adds the newlines that text lacks against the source it replaces, so that
+// the lines that follow stay where they were.
+function keepLines(original, text) {
   const count = (s) => (s.match(/\n/g) || []).length;
-  const missing = count(sc.src.slice(pos, cmd.end)) - count(text);
-  text += "\n".repeat(Math.max(0, missing));
-  return text;
+  return text + "\n".repeat(Math.max(0, count(original) - count(text)));
 }
 
 // Transpiles a shljs source to an ES module. runtimeUrl is the URL of
@@ -433,13 +514,28 @@ function generate(sc, cmd, pos) {
 export function transpile(src, { file = "<input>", runtimeUrl }) {
   const sc = new Scanner(src, file);
   const edits = sc.run();
-  let out = "";
-  let at = 0;
-  for (const e of edits) {
-    out += src.slice(at, e.start) + e.text;
-    at = e.end;
+  const join = (texts) => {
+    let out = "";
+    let at = 0;
+    edits.forEach((e, k) => {
+      out += src.slice(at, e.start) + texts[k];
+      at = e.end;
+    });
+    return out + src.slice(at);
+  };
+  // Read the source with each command line as a call, to find out where
+  // names are declared (only when a `>$` needs it).
+  let found = new Map();
+  if (edits.some((e) => e.cmd.redirs.some((r) => r.op === ">$"))) {
+    const shape = join(edits.map((e, k) => keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
+    try {
+      found = analyze(shape);
+    } catch (e) {
+      if (e instanceof SyntaxError && e.loc) throw new TranspileError(`${file}:${e.loc.line}: ${e.message.replace(/ \(\d+:\d+\)$/, "")}`, e.loc.line);
+      throw e;
+    }
   }
-  out += src.slice(at);
+  const out = join(edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null))));
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; `;
   if (out.startsWith("#!")) {
