@@ -905,6 +905,8 @@ function startPlan(plan, job, front) {
 }
 
 async function runJobBuiltin(name, args, fail) {
+  // Without job control, the three fail alike (shima3/shljs#7).
+  if (!jobControl) throw fail("no job control (the interactive mode from a terminal, with the helper built)", 1, args);
   if (name === "jobs") {
     if (args.length > 0) throw fail("arguments are not supported", 2, args);
     const last = current();
@@ -913,7 +915,6 @@ async function runJobBuiltin(name, args, fail) {
     }
     return;
   }
-  if (!jobControl) throw fail("no job control (the interactive mode from a terminal, with the helper built)", 1, args);
   if (args.length > 1) throw fail("too many arguments", 2, args);
   const m = args.length === 0 ? null : /^%?(\d+)$/.exec(args[0]);
   if (args.length === 1 && !m) throw fail(`${args[0]}: write %N, the number of a job`, 2, args);

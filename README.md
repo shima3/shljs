@@ -36,7 +36,7 @@ npm test
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 
-Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS (and Linux, not tried yet), with the helper built (it needs Rust's cargo):
+Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS (and Linux, not tried yet), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only):
 
 ```sh
 npm run build-helper

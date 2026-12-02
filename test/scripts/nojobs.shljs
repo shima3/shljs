@@ -1,0 +1,17 @@
+// Without job control (a script), jobs, fg and bg fail alike.
+async function jobs() {
+  $ jobs
+}
+async function fg() {
+  $ fg
+}
+async function bg() {
+  $ bg %1
+}
+for (const f of [jobs, fg, bg]) {
+  try {
+    await f();
+  } catch (e) {
+    console.log(`${e.status} ${e.message}`);
+  }
+}
