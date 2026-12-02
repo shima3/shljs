@@ -90,6 +90,33 @@ function setParents(node) {
   }
 }
 
+// Whether an identifier is used as a value: not a name that is declared, a
+// property name, a label, an export, the callee of a call, the left side of
+// an assignment or the operand of typeof.
+function isValueUse(node) {
+  const p = node.parent;
+  if (!p) return false;
+  switch (p.type) {
+    case "CallExpression": case "NewExpression": return p.callee !== node;
+    case "MemberExpression": return p.object === node || p.computed;
+    case "Property": return p.value === node && (p.shorthand || p.key !== node || p.computed) && p.parent.type !== "ObjectPattern";
+    case "MethodDefinition": case "PropertyDefinition": return p.computed && p.key === node;
+    case "FunctionDeclaration": case "FunctionExpression": case "ArrowFunctionExpression":
+    case "ClassDeclaration": case "ClassExpression":
+      return p.body === node;
+    case "VariableDeclarator": return p.init === node;
+    case "AssignmentExpression": return p.right === node;
+    case "AssignmentPattern": return p.right === node;
+    case "UnaryExpression": return p.operator !== "typeof";
+    case "LabeledStatement": case "BreakStatement": case "ContinueStatement":
+    case "ExportSpecifier": case "ExportDefaultDeclaration":
+    case "ImportSpecifier": case "ImportDefaultSpecifier": case "ImportNamespaceSpecifier":
+    case "ArrayPattern": case "RestElement": case "CatchClause": case "MetaProperty":
+      return false;
+    default: return true;
+  }
+}
+
 // What a function is, for making it async: "constructor", "get", "set",
 // "method" or its node type.
 function kindOf(node) {
@@ -227,10 +254,14 @@ export function analyze(src, fnStarts = new Set()) {
           calls.push({ call: node, target: node.callee, info: cur, inParams });
         }
         for (const a of node.arguments) {
-          if (a.type === "Identifier") passed.push({ node: a, target: resolveFn(scope, a.name), name: a.name });
-          else if (a.type === "FunctionExpression" || a.type === "ArrowFunctionExpression") passed.push({ node: a, target: a, name: a.id?.name ?? null });
+          if (a.type === "FunctionExpression" || a.type === "ArrowFunctionExpression") passed.push({ node: a, target: a, name: a.id?.name ?? null });
         }
         break;
+      }
+      case "Identifier": {
+        // A name of a function used as a value, not called (PLAN 5.5).
+        if (isValueUse(node)) passed.push({ node, target: resolveFn(scope, node.name), name: node.name });
+        return;
       }
       case "SwitchStatement": {
         visit(node.discriminant, scope);
@@ -297,6 +328,15 @@ export function analyze(src, fnStarts = new Set()) {
   return { found, hoisted, commands, ...makeAsync(src, infos, others, calls, passed) };
 }
 
+// Whether node is where an expression statement begins.
+function startsStatement(node) {
+  for (let n = node; n.parent; n = n.parent) {
+    if (n.parent.start !== node.start) return false;
+    if (n.parent.type === "ExpressionStatement") return true;
+  }
+  return false;
+}
+
 const canBeAsync = (info) => ["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression", "method"].includes(info.kind) && !info.node.generator;
 const what = (info) => {
   if (info.node.generator) return "generator";
@@ -335,17 +375,22 @@ function makeAsync(src, infos, others, calls, passed) {
     if (!t || !isAsync(t)) continue;
     const p = c.call.parent;
     if (p.type === "AwaitExpression") continue;
-    // `f().then(...)` and `f()()` use what f returns: it stays a promise.
-    if ((p.type === "MemberExpression" && p.object === c.call) || (p.type === "CallExpression" && p.callee === c.call)) continue;
+    // `f().then(...)`, `.catch` and `.finally`, and `f()()` use the promise
+    // that f returns; `f().length` and `f()[0]` use its value.
+    const member = p.type === "MemberExpression" && p.object === c.call;
+    if (member && !p.computed && ["then", "catch", "finally"].includes(p.property.name)) continue;
+    if (p.type === "CallExpression" && p.callee === c.call) continue;
     const line = c.call.loc.start.line;
     if (c.inParams) { warnings.push([line, `${nameOf(c)} is async, but a parameter cannot wait for it; it gives a promise`]); continue; }
     if (c.info && !isAsync(c.info)) {
       warnings.push([line, `${nameOf(c)} is async, but a ${what(c.info)} cannot wait for it; it gives a promise`]);
       continue;
     }
-    // `await x ** 2` is a syntax error.
-    if (p.type === "BinaryExpression" && p.operator === "**" && p.left === c.call) {
-      inserts.push([c.call.start, "(await "], [c.call.end, ")"]);
+    // `await x ** 2` is a syntax error, and `await f().length` reads the
+    // length of the promise: these need parentheses. A line that begins with
+    // `(` would continue the line before it, so then `;` goes first.
+    if (member || (p.type === "BinaryExpression" && p.operator === "**" && p.left === c.call)) {
+      inserts.push([c.call.start, `${startsStatement(c.call) ? ";" : ""}(await `], [c.call.end, ")"]);
     } else {
       inserts.push([c.call.start, "await "]);
     }
@@ -368,7 +413,24 @@ function makeAsync(src, infos, others, calls, passed) {
     const t = u.target ? infos.get(u.target) : undefined;
     if (!t || !made.has(t)) continue;
     const name = u.name ? `${u.name} ` : "this function ";
-    warnings.push([u.node.loc.start.line, `${name}becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns`]);
+    const p = u.node.parent;
+    if ((p.type === "CallExpression" || p.type === "NewExpression") && p.arguments.includes(u.node)) {
+      warnings.push([u.node.loc.start.line, `${name}becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns`]);
+    } else {
+      warnings.push([u.node.loc.start.line, `${name}becomes async (it runs commands), and is used here as a value: where it is called by another name, write await`]);
+    }
+  }
+  // A method (or a function kept in a property) made async: its calls
+  // (obj.m()) get no await.
+  for (const info of made) {
+    const p = info.node.parent;
+    let name = null;
+    if ((p.type === "MethodDefinition" || p.type === "Property" || p.type === "PropertyDefinition") && p.value === info.node) {
+      name = p.computed ? "this method" : `the method ${p.key.name ?? p.key.value}`;
+    } else if (p.type === "AssignmentExpression" && p.right === info.node && p.left.type === "MemberExpression") {
+      name = "this function";
+    }
+    if (name) warnings.push([info.node.loc.start.line, `${name} becomes async (it runs commands): calls of it as a method (obj.m()) get no await, so write await where it is called`]);
   }
   return { inserts, warnings, errors };
 }

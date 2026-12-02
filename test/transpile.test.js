@@ -285,6 +285,10 @@ test("where await goes and where it does not", () => {
   // A function written async gets await too; f().then and awaited calls do not.
   assert.equal(body("async function f() {}\nx = f();\nf().then(g);\nawait f();\ny = f() ** 2;"),
     "async function f() {}\nx = await f();\nf().then(g);\nawait f();\ny = (await f()) ** 2;");
+  // A property of the value (shima3/shljs#5): in parentheses, after `;`
+  // where the statement begins.
+  assert.equal(body("async function f() {}\nx = 1\nf().length\ny = f()[0] + -f().n + f()?.n;"),
+    "async function f() {}\nx = 1\n;(await f()).length\ny = (await f())[0] + -(await f()).n + (await f())?.n;");
   // A parameter that shadows the name.
   assert.equal(body("function f() {\n$ ls\n}\nfunction g(f) { f(); }"), `async function f() {\n${R(2)}\n}\nfunction g(f) { f(); }`);
   // Plain functions stay as they are.
@@ -313,6 +317,13 @@ test("warnings about async functions", () => {
     ["t.shljs:4: f is async, but a parameter cannot wait for it; it gives a promise"]);
   assert.deepEqual(warnings("function f() {\n$ ls\n}\nclass C {\n  get x() { return f(); }\n}"),
     ["t.shljs:5: f is async, but a getter cannot wait for it; it gives a promise"]);
+  // Methods made async, and functions used as values (shima3/shljs#5).
+  const M = (n, line) => `t.shljs:${line}: the method ${n} becomes async (it runs commands): calls of it as a method (obj.m()) get no await, so write await where it is called`;
+  assert.deepEqual(warnings("class C {\n  m() {\n$ ls\n  }\n}\no = { k() {\n$ ls\n} };"), [M("m", 2), M("k", 6)]);
+  const V = (line) => `t.shljs:${line}: f becomes async (it runs commands), and is used here as a value: where it is called by another name, write await`;
+  assert.deepEqual(warnings("function f() {\n$ ls\n}\nvar v = f;\nlet r;\nr = f;\nx = [f];"), [V(4), V(6), V(7)]);
+  // Not values: export, typeof, a key, a declaration.
+  assert.deepEqual(warnings("function f() {\n$ ls\n}\nexport { f };\ntypeof f;\no = { f: 1 };\nconst { f: g } = o;"), []);
   // A command function given as ${...} is not a function call.
   assert.deepEqual(warnings("command function c() {}\n$ ls | ${c}"), []);
 });
