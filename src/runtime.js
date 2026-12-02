@@ -290,8 +290,10 @@ async function feed(pipe, source) {
 // the command gets SIGPIPE when it writes again. Resolves to "stopped" then.
 function drain(pipe, sink, onStopped = () => {}) {
   return new Promise((resolve) => {
-    // The bytes after the last newline. Each line is decoded by itself, so
-    // that a line in the code page of Windows can be told from UTF-8.
+    // The bytes after the last newline. The whole lines of a chunk are
+    // decoded at once as UTF-8; only if that fails is each line decoded by
+    // itself, so that a line in the code page of Windows can be told from
+    // UTF-8 (shima3/shljs#8: decoding each line made drain 27% slower).
     let rest = Buffer.alloc(0);
     let stopped = false;
     const stop = () => { stopped = true; onStopped(); pipe.destroy(); resolve("stopped"); };
@@ -307,12 +309,26 @@ function drain(pipe, sink, onStopped = () => {}) {
     };
     pipe.on("data", (chunk) => {
       const buf = rest.length > 0 ? Buffer.concat([rest, chunk]) : chunk;
+      const last = buf.lastIndexOf(10);
+      if (last < 0) { rest = buf; return; }
+      const whole = buf.subarray(0, last);
+      rest = buf.subarray(last + 1);
+      let text = null;
+      try {
+        text = utf8.decode(whole);
+      } catch {
+        // Not all UTF-8: decode line by line below.
+      }
+      if (text !== null) {
+        for (const l of text.split("\n")) put(l);
+        return;
+      }
       let start = 0;
-      for (let nl = buf.indexOf(10); nl >= 0; nl = buf.indexOf(10, start)) {
-        put(decodeLine(buf.subarray(start, nl)));
+      for (let nl = whole.indexOf(10); nl >= 0; nl = whole.indexOf(10, start)) {
+        put(decodeLine(whole.subarray(start, nl)));
         start = nl + 1;
       }
-      rest = buf.subarray(start);
+      put(decodeLine(whole.subarray(start)));
     });
     pipe.on("end", () => {
       if (rest.length > 0) put(decodeLine(rest));
