@@ -626,8 +626,9 @@ function keepLines(original, text) {
 }
 
 // Transpiles a shljs source to an ES module. runtimeUrl is the URL of
-// src/runtime.js; file is the name used in messages.
-export function transpile(src, { file = "<input>", runtimeUrl }) {
+// src/runtime.js; file is the name used in messages; warn(message) gets the
+// warnings ("file:line: ...").
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {} }) {
   const sc = new Scanner(src, file);
   const edits = sc.run();
   // Joins the source with texts in place of the edits, and inserts the
@@ -646,27 +647,27 @@ export function transpile(src, { file = "<input>", runtimeUrl }) {
     return out + src.slice(at);
   };
   // Read the source with each command line as a call, to find out where
-  // names are declared (only when a `>$` needs it).
-  let found = new Map();
-  let hoisted = () => [];
-  let shapes = [];
-  let commands = [];
+  // names are declared, which functions become async and where `await` goes.
   const fnEdits = edits.filter((e) => e.fn);
-  if (fnEdits.length > 0 || edits.some((e) => e.cmd && e.cmd.items.some((it) => it.stages.some((st) => st.redirs.some((r) => r.op === ">$"))))) {
-    shapes = edits.map((e, k) => (e.fn ? "async function " : keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
-    // A position in src as one in the shape.
-    const toShape = (pos) => {
-      let delta = 0;
-      edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
-      return pos + delta;
-    };
-    try {
-      ({ found, hoisted, commands } = analyze(join(shapes), new Set(fnEdits.map((e) => toShape(e.start)))));
-    } catch (e) {
-      if (e instanceof SyntaxError && e.loc) throw new TranspileError(`${file}:${e.loc.line}: ${e.message.replace(/ \(\d+:\d+\)$/, "")}`, e.loc.line);
-      throw e;
-    }
+  const shapes = edits.map((e, k) => (e.fn ? "async function " : keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
+  // A position in src as one in the shape.
+  const toShape = (pos) => {
+    let delta = 0;
+    edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
+    return pos + delta;
+  };
+  let found, hoisted, commands, asyncInserts, warnings, errors;
+  try {
+    ({ found, hoisted, commands, inserts: asyncInserts, warnings, errors } = analyze(join(shapes), new Set(fnEdits.map((e) => toShape(e.start)))));
+  } catch (e) {
+    if (e instanceof SyntaxError && e.loc) throw new TranspileError(`${file}:${e.loc.line}: ${e.message.replace(/ \(\d+:\d+\)$/, "")}`, e.loc.line);
+    throw e;
   }
+  if (errors.length > 0) {
+    const [line, message] = errors.sort((a, b) => a[0] - b[0])[0];
+    throw new TranspileError(`${file}:${line}: ${message}`, line);
+  }
+  for (const [line, message] of warnings.sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null)));
   // A position in the shape (the source with the calls) as one in src.
   const toSource = (pos) => {
@@ -682,6 +683,7 @@ export function transpile(src, { file = "<input>", runtimeUrl }) {
     [toSource(start), `{ let ${names.join(", ")}; `],
     [toSource(end), " }"],
   ]);
+  for (const [pos, text] of asyncInserts) inserts.push([toSource(pos), text]);
   // The mark of each command function, at the head of the scope where it is
   // declared (it is hoisted there), or in the prelude at the top level.
   let marks = "";

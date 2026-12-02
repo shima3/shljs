@@ -32,7 +32,9 @@ function shown(file) {
 }
 
 function transpileFile(file) {
-  return transpile(readFileSync(file, "utf8"), { file: shown(file), runtimeUrl });
+  return transpile(readFileSync(file, "utf8"), {
+    file: shown(file), runtimeUrl, warn: (message) => process.stderr.write(`shljs: warning: ${message}\n`),
+  });
 }
 
 try {
