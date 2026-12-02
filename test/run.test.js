@@ -140,3 +140,52 @@ test("async and await are added", () => {
     "shljs: warning: async.shljs:26: this function becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns\n");
   assert.equal(r.status, 0);
 });
+
+// The interactive mode, with its input from a pipe (PLAN 5.6).
+const repl = (input, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", input });
+
+test("the interactive mode", () => {
+  const node = JSON.stringify(process.execPath);
+  const r = repl([
+    "let x = 2",
+    "const node = " + node,
+    "$ ${node} -e \"console.log(process.argv[1])\" `hi${x}`",
+    "function f() {",
+    "  $ ${node} -e \"console.log('in f')\"",
+    "",
+    "  return 7",
+    "}",
+    "const y = f()",
+    "y + 1",
+    "$",
+    "${node} -e \"process.exit(3)\"",
+    "${node} -e \"console.log(1)\" && ${node} -e \"console.log(2)\"",
+    "$",
+    "noSuch",
+    "x = `a",
+    "b`",
+    "$ ${node} -e \"process.exit(0)\" | |",
+    "$ exit 5",
+    "console.log('never')",
+    "",
+  ].join("\n"));
+  assert.equal(r.stdout, [
+    "> > > hi2",
+    "> | | | | > in f",
+    "> 8",
+    "> $ $ 1",
+    "2",
+    "$ > Uncaught ReferenceError: noSuch is not defined",
+    "> | 'a\\nb'",
+    "> > ",
+  ].join("\n"));
+  assert.equal(r.stderr, `shljs: ${process.execPath}: exit status 3\nshljs: repl:1: a command is missing before '|'\n`);
+  assert.equal(r.status, 5);
+});
+
+test("the interactive mode, in the shell mode", () => {
+  // (process.execPath in ${...}: a path of Windows has \\ and blanks.)
+  const r = repl('${process.execPath} -e "console.log(4)"\n$\n1 + 1\n', "--sh");
+  assert.equal(r.stdout, "$ 4\n$ > 2\n> ");
+  assert.equal(r.status, 0);
+});

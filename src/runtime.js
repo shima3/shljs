@@ -134,9 +134,9 @@ export class DataStream {
 // Command functions (`command function f(args, input, out)`) carry this mark,
 // which the transpiled code puts on them (PLAN 3.3).
 const COMMAND = Symbol("shljs.command");
+// (It returns nothing, so that the interactive mode does not show f.)
 export function command(f) {
   f[COMMAND] = true;
-  return f;
 }
 const isCommand = (f) => typeof f === "function" && f[COMMAND] === true;
 

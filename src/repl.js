@@ -1,0 +1,129 @@
+// The interactive mode of shljs (PLAN 3.12, 5.6): Node.js's repl, with each
+// input transpiled before it is evaluated. A line of `$` alone switches
+// between the JavaScript mode (prompt "> ") and the shell mode (prompt "$ "),
+// where a command line needs no `$ `.
+
+import repl from "node:repl";
+import { createInterface } from "node:readline";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import * as runtime from "./runtime.js";
+import { transpile, TranspileError } from "./transpile.js";
+
+const PROMPTS = { js: "> ", sh: "$ " };
+
+export function startRepl({ shell = false } = {}) {
+  let mode = shell ? "sh" : "js";
+  // The async functions that earlier inputs declared at the top level: their
+  // calls in later inputs get await.
+  const known = new Set();
+  // The repl reads the next line without waiting for an input that awaits.
+  // From a terminal, the user waits; else (a pipe, a file) the lines are
+  // given to the repl one by one, each when the one before has run.
+  const terminal = Boolean(process.stdin.isTTY);
+  const input = terminal ? process.stdin : new PassThrough();
+  let ready = () => {};
+  let buffering = false;
+  const server = repl.start({ prompt: PROMPTS[mode], ignoreUndefined: true, input, output: process.stdout, terminal });
+  server.context.__shljs = runtime;
+  server.context.__shljs_file = "repl";
+  const evaluate = server.eval;
+  const warn = (message) => process.stderr.write(`shljs: warning: ${message}\n`);
+
+  // While an input runs, the terminal leaves raw mode and the repl stops
+  // reading it: Ctrl-C then sends SIGINT to the commands (and to shljs, which
+  // ignores it here; the runtime stops its command functions, PLAN 3.9), and
+  // a command can read the terminal.
+  const ignore = () => {};
+  let running = false;
+  const enter = () => {
+    if (!terminal || running) return;
+    running = true;
+    process.on("SIGINT", ignore);
+    server.pause();
+    process.stdin.setRawMode(false);
+  };
+  const leave = () => {
+    if (!terminal || !running) return;
+    running = false;
+    process.stdin.setRawMode(true);
+    server.resume();
+    process.off("SIGINT", ignore);
+  };
+
+  server.eval = (text, context, file, answer) => {
+    const done = (...args) => {
+      leave();
+      buffering = args[0] instanceof repl.Recoverable;
+      answer(...args);
+      ready();
+    };
+    if (text.trim() === "$") {
+      mode = mode === "js" ? "sh" : "js";
+      server.setPrompt(PROMPTS[mode]);
+      return done(null);
+    }
+    if (text.trim() === "") return done(null);
+    let src = text;
+    // In the shell mode, the first line is a command line (later lines are
+    // its continuation after a `\`).
+    if (mode === "sh" && !/^\s*\$\s/.test(src)) src = `$ ${src}`;
+    let result;
+    try {
+      result = transpile(src, { file: "repl", repl: true, known, warn });
+    } catch (e) {
+      if (!(e instanceof TranspileError)) return done(e);
+      if (e.incomplete) return done(new repl.Recoverable(e));
+      process.stderr.write(`shljs: ${e.message}\n`);
+      return done(null);
+    }
+    for (const [name, isAsync] of result.top) {
+      if (isAsync) known.add(name);
+      else known.delete(name);
+    }
+    enter();
+    evaluate.call(server, result.code, context, file, done);
+  };
+
+  if (process.stdin.isTTY) {
+    server.setupHistory(join(homedir(), ".shljs_history"), (error) => {
+      if (error) process.stderr.write(`shljs: history: ${error.message}\n`);
+    });
+  }
+  // An error thrown by an input does not reach the callback of eval: the
+  // repl shows it with _handleError (not a documented API; Node.js 26). A
+  // command that failed is shown by its message, without a stack.
+  const handleError = server._handleError;
+  server._handleError = function (error) {
+    leave();
+    buffering = false;
+    if (error instanceof runtime.ShellError) {
+      process.stderr.write(`shljs: ${error.message}\n`);
+      this.clearBufferedCommand();
+      this.displayPrompt();
+    } else {
+      handleError.call(this, error);
+    }
+    ready();
+  };
+  server.on("exit", () => process.exit(0));
+  if (!terminal) feed(input, () => buffering, (f) => { ready = f; });
+  return server;
+}
+
+// Gives the lines of the standard input to the repl one by one: each when
+// the repl has answered the one before. A blank line outside a statement
+// that goes on, and a line of a repl command (`.help`), get no answer.
+async function feed(input, buffering, setReady) {
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (line.trim() === "" && !buffering()) continue;
+    await new Promise((resolve) => {
+      if (/^\s*\./.test(line) && !buffering()) setImmediate(resolve);
+      else setReady(() => { setReady(() => {}); resolve(); });
+      input.write(`${line}\n`);
+    });
+  }
+  input.end();
+}
