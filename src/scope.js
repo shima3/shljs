@@ -53,16 +53,33 @@ function lexicalDecls(body, scope) {
   }
 }
 
-const newScope = (parent) => ({ names: new Map(), parent });
+const newScope = (parent) => ({ names: new Map(), captured: new Set(), parent });
 
+// How name is declared where scope is: by the source, or by an earlier
+// `>$ name` (in `captured`, filled as the command lines are generated in
+// order). Returns null if it is not declared.
 function lookup(scope, name) {
-  for (let s = scope; s; s = s.parent) if (s.names.has(name)) return s.names.get(name);
+  for (let s = scope; s; s = s.parent) {
+    if (s.names.has(name)) return s.names.get(name);
+    if (s.captured.has(name)) return "let";
+  }
   return null;
 }
 
+// For `>$ name` at a command line in scope: how name is declared, or null,
+// and then the line declares it with let. Called for the command lines in
+// the order of the source, so that the first `>$ name` of a scope declares
+// it and the later ones assign to it.
+function declare(scope, name) {
+  const kind = lookup(scope, name);
+  if (kind === null) scope.captured.add(name);
+  return kind;
+}
+
 // Parses `src` and returns, for each command line N, a function that tells
-// how `name` is declared there: null if it is not, else "let", "const", "var",
-// "function", "class", "import" or "param".
+// how `name` is declared there for a `>$ name`: null if it is not (the line
+// then declares it), else "let", "const", "var", "function", "class",
+// "import" or "param".
 export function analyze(src) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
@@ -138,7 +155,7 @@ export function analyze(src) {
       case "ExpressionStatement": {
         const e = node.expression;
         if (e.type === "CallExpression" && e.callee.type === "Identifier" && e.callee.name === "__shljs_cmd") {
-          found.set(e.arguments[0].value, (name) => lookup(scope, name));
+          found.set(e.arguments[0].value, (name) => declare(scope, name));
           return;
         }
         break;

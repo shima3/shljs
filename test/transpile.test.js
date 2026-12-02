@@ -158,6 +158,13 @@ test(">$ declares the variable or assigns to a visible one", () => {
   assert.match(line("for (let xs of a) {\n  $ ls >$ xs\n}", 2), /^xs = /);
   assert.match(line("const {a: [xs]} = o;\n{\n  let ys;\n}\n$ ls >$ ys", 5), /^let ys = /);
   assert.match(line("try {\n} catch (xs) {\n  $ ls >$ xs\n}", 3), /^xs = /);
+  // The first >$ of a scope declares the name; the later ones assign.
+  assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 1), /^let xs = /);
+  assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 2), /^xs = /);
+  assert.match(line("$ ls >$ xs\n{\n  $ pwd >$ xs\n}", 3), /^xs = /);
+  assert.match(line("switch (a) {\ncase 1:\n  $ ls >$ xs\n  break\ncase 2:\n  $ pwd >$ xs\n}", 3), /^let xs = /);
+  assert.match(line("switch (a) {\ncase 1:\n  $ ls >$ xs\n  break\ncase 2:\n  $ pwd >$ xs\n}", 6), /^xs = /);
+  assert.match(line("{\n  $ ls >$ xs\n}\n$ pwd >$ xs", 4), /^let xs = /);
   fails("const xs = 1;\n$ ls >$ xs", /xs is a constant/);
   fails("import xs from 'y';\n$ ls >$ xs", /binding of an import/);
 });
