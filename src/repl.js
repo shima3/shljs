@@ -5,6 +5,7 @@
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
+import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -26,6 +27,13 @@ export function startRepl({ shell = false } = {}) {
   let ready = () => {};
   let buffering = false;
   const server = repl.start({ prompt: PROMPTS[mode], ignoreUndefined: true, input, output: process.stdout, terminal });
+  // In the shell mode, Tab completes file names, not JavaScript (which made
+  // `cat` into `catch`, shima3/shljs#6).
+  const completeJs = server.completer;
+  server.completer = (line, callback) => {
+    if (mode === "sh" || /^\s*\$\s/.test(line)) callback(null, completeFile(line));
+    else completeJs.call(server, line, callback);
+  };
   server.context.__shljs = runtime;
   server.context.__shljs_file = "repl";
   const evaluate = server.eval;
@@ -126,4 +134,23 @@ async function feed(input, buffering, setReady) {
     });
   }
   input.end();
+}
+
+// The file names that complete the last word of line: [names, word].
+export function completeFile(line) {
+  const word = /[^\s'"]*$/.exec(line)[0];
+  const slash = word.lastIndexOf("/");
+  const dir = slash < 0 ? "" : word.slice(0, slash + 1);
+  const start = word.slice(slash + 1);
+  let entries;
+  try {
+    entries = readdirSync(dir === "" ? "." : dir, { withFileTypes: true });
+  } catch {
+    return [[], word];
+  }
+  const names = entries
+    .filter((e) => e.name.startsWith(start) && (start.startsWith(".") || !e.name.startsWith(".")))
+    .map((e) => `${dir}${e.name}${e.isDirectory() ? "/" : ""}`)
+    .sort();
+  return [names, word];
 }
