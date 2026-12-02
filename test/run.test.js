@@ -132,3 +132,10 @@ test("exit", () => {
   assert.equal(r.stdout, "before\n");
   assert.equal(r.status, 3);
 });
+
+test("async and await are added", () => {
+  const r = run("async.shljs");
+  assert.equal(r.stdout, ["hello a", "hello a!", "9", "undefined", "X", "Y", "method", "end", ""].join("\n"));
+  assert.equal(r.stderr, "shljs: warning: async.shljs:26: this function becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns\n");
+  assert.equal(r.status, 0);
+});

@@ -22,15 +22,26 @@ function patternNames(p, out = []) {
 const isNode = (x) => x && typeof x === "object" && typeof x.type === "string";
 const isFunction = (n) => n.type === "FunctionDeclaration" || n.type === "FunctionExpression" || n.type === "ArrowFunctionExpression";
 
+// `name = function ...` or `name = (...) => ...` in a declaration: the
+// function that the name holds (PLAN 5.5).
+function declaredFunction(d, scope) {
+  if (d.id.type === "Identifier" && d.init && (d.init.type === "FunctionExpression" || d.init.type === "ArrowFunctionExpression")) {
+    scope.fns.set(d.id.name, d.init);
+  }
+}
+
 // The `var` declarations of a function or the program, through its blocks
 // but not into nested functions.
 function hoistedVars(node, scope) {
   for (const [key, v] of Object.entries(node)) {
-    if (key === "type" || key === "start" || key === "end") continue;
+    if (key === "type" || key === "start" || key === "end" || key === "parent") continue;
     for (const c of Array.isArray(v) ? v : [v]) {
       if (!isNode(c) || isFunction(c) || c.type === "ClassBody") continue;
       if (c.type === "VariableDeclaration" && c.kind === "var") {
-        for (const d of c.declarations) for (const n of patternNames(d.id)) scope.names.set(n, "var");
+        for (const d of c.declarations) {
+          for (const n of patternNames(d.id)) scope.names.set(n, "var");
+          declaredFunction(d, scope);
+        }
       }
       hoistedVars(c, scope);
     }
@@ -44,16 +55,49 @@ function lexicalDecls(body, scope) {
     if (s.type === "ExportNamedDeclaration" || s.type === "ExportDefaultDeclaration") s = s.declaration ?? s;
     if (!s) continue;
     if (s.type === "VariableDeclaration" && s.kind !== "var") {
-      for (const d of s.declarations) for (const n of patternNames(d.id)) scope.names.set(n, s.kind);
+      for (const d of s.declarations) {
+        for (const n of patternNames(d.id)) scope.names.set(n, s.kind);
+        declaredFunction(d, scope);
+      }
     } else if ((s.type === "FunctionDeclaration" || s.type === "ClassDeclaration") && s.id) {
       scope.names.set(s.id.name, s.type === "ClassDeclaration" ? "class" : "function");
+      if (s.type === "FunctionDeclaration") scope.fns.set(s.id.name, s);
     } else if (s.type === "ImportDeclaration") {
       for (const sp of s.specifiers) scope.names.set(sp.local.name, "import");
     }
   }
 }
 
-const newScope = (parent) => ({ names: new Map(), captured: new Set(), parent });
+const newScope = (parent) => ({ names: new Map(), fns: new Map(), captured: new Set(), parent });
+
+// The function that name holds where scope is, if it is declared as one
+// (function f, const f = () => ...); else null.
+function resolveFn(scope, name) {
+  for (let s = scope; s; s = s.parent) {
+    if (s.names.has(name)) return s.fns.get(name) ?? null;
+    if (s.captured.has(name)) return null;
+  }
+  return null;
+}
+
+// Sets node.parent through the tree.
+function setParents(node) {
+  for (const [key, v] of Object.entries(node)) {
+    if (key === "parent" || key === "loc") continue;
+    for (const c of Array.isArray(v) ? v : [v]) {
+      if (isNode(c)) { c.parent = node; setParents(c); }
+    }
+  }
+}
+
+// What a function is, for making it async: "constructor", "get", "set",
+// "method" or its node type.
+function kindOf(node) {
+  const p = node.parent;
+  if (p && p.type === "MethodDefinition" && p.value === node) return p.kind;
+  if (p && p.type === "Property" && p.value === node && (p.method || p.kind !== "init")) return p.kind === "init" ? "method" : p.kind;
+  return node.type;
+}
 
 // How name is declared where scope is: by the source, or by an earlier
 // `>$ name` (in `captured`, filled as the command lines are generated in
@@ -99,9 +143,18 @@ export function analyze(src, fnStarts = new Set()) {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
     allowAwaitOutsideFunction: true, locations: true,
   });
+  setParents(ast);
   const found = new Map();
   const switches = [];
   const commands = [];
+  // For await (PLAN 3.11, 5.5): the function that the visit is in (null at
+  // the top level), whether it is in parameters, and what it found.
+  let cur = null;
+  let inParams = false;
+  const infos = new Map(); // function node -> info
+  const calls = []; // {call, target, info, inParams}
+  const passed = []; // {node, target, name}: a function given to a call
+  const others = []; // static blocks and class fields
 
   function visit(node, scope) {
     if (!isNode(node)) return;
@@ -117,14 +170,24 @@ export function analyze(src, fnStarts = new Set()) {
       case "FunctionDeclaration":
       case "FunctionExpression":
       case "ArrowFunctionExpression": {
-        if (node.type === "FunctionDeclaration" && fnStarts.has(node.start)) {
+        const command = node.type === "FunctionDeclaration" && fnStarts.has(node.start);
+        if (command) {
           commands.push({ name: node.id.name, line: node.loc.start.line, at: scope.insertAt ?? null });
         }
+        const info = { node, kind: kindOf(node), command, cmdLine: null, forOfs: [] };
+        infos.set(node, info);
         const s = newScope(scope);
         if (node.body.type === "BlockStatement") s.insertAt = node.body.start + 1;
-        if (node.type === "FunctionExpression" && node.id) s.names.set(node.id.name, "function");
+        if (node.type === "FunctionExpression" && node.id) {
+          s.names.set(node.id.name, "function");
+          s.fns.set(node.id.name, node);
+        }
         for (const p of node.params) for (const n of patternNames(p)) s.names.set(n, "param");
+        const [outer, outerParams] = [cur, inParams];
+        cur = info;
+        inParams = true;
         for (const p of node.params) visit(p, s);
+        inParams = false;
         if (node.body.type === "BlockStatement") {
           hoistedVars(node.body, s);
           lexicalDecls(node.body.body, s);
@@ -132,6 +195,7 @@ export function analyze(src, fnStarts = new Set()) {
         } else {
           visit(node.body, s);
         }
+        [cur, inParams] = [outer, outerParams];
         return;
       }
       case "BlockStatement":
@@ -139,8 +203,34 @@ export function analyze(src, fnStarts = new Set()) {
         const s = newScope(scope);
         s.insertAt = src.indexOf("{", node.start) + 1;
         lexicalDecls(node.body, s);
+        // A static block cannot await, nor be made async.
+        const outer = cur;
+        if (node.type === "StaticBlock") { cur = { node, kind: "static block", cmdLine: null, forOfs: [] }; others.push(cur); }
         for (const c of node.body) visit(c, s);
+        cur = outer;
         return;
+      }
+      case "PropertyDefinition": {
+        // Nor can the value of a class field.
+        if (node.computed) visit(node.key, scope);
+        const outer = cur;
+        cur = { node, kind: "class field", cmdLine: null, forOfs: [] };
+        others.push(cur);
+        visit(node.value, scope);
+        cur = outer;
+        return;
+      }
+      case "CallExpression": {
+        if (node.callee.type === "Identifier" && !node.optional) {
+          calls.push({ call: node, target: resolveFn(scope, node.callee.name), info: cur, inParams });
+        } else if (node.callee.type === "FunctionExpression" || node.callee.type === "ArrowFunctionExpression") {
+          calls.push({ call: node, target: node.callee, info: cur, inParams });
+        }
+        for (const a of node.arguments) {
+          if (a.type === "Identifier") passed.push({ node: a, target: resolveFn(scope, a.name), name: a.name });
+          else if (a.type === "FunctionExpression" || a.type === "ArrowFunctionExpression") passed.push({ node: a, target: a, name: a.id?.name ?? null });
+        }
+        break;
       }
       case "SwitchStatement": {
         visit(node.discriminant, scope);
@@ -157,12 +247,13 @@ export function analyze(src, fnStarts = new Set()) {
       case "ForStatement":
       case "ForInStatement":
       case "ForOfStatement": {
+        if (node.type === "ForOfStatement" && !node.await && cur && cur.command) cur.forOfs.push(node);
         const s = newScope(scope);
         const init = node.type === "ForStatement" ? node.init : node.left;
         if (init && init.type === "VariableDeclaration" && init.kind !== "var") {
           for (const d of init.declarations) for (const n of patternNames(d.id)) s.names.set(n, init.kind);
         }
-        for (const [key, v] of Object.entries(node)) if (key !== "type") visitAll(v, s);
+        for (const [key, v] of Object.entries(node)) if (key !== "type" && key !== "parent" && key !== "loc") visitAll(v, s);
         return;
       }
       case "CatchClause": {
@@ -183,13 +274,14 @@ export function analyze(src, fnStarts = new Set()) {
         const e = node.expression;
         if (e.type === "CallExpression" && e.callee.type === "Identifier" && e.callee.name === "__shljs_cmd") {
           found.set(e.arguments[0].value, (name) => declare(scope, name));
+          if (cur && cur.cmdLine === null) cur.cmdLine = node.loc.start.line;
           return;
         }
         break;
       }
     }
     for (const [key, v] of Object.entries(node)) {
-      if (key === "type" || key === "start" || key === "end" || key === "loc") continue;
+      if (key === "type" || key === "start" || key === "end" || key === "loc" || key === "parent") continue;
       visitAll(v, scope);
     }
   }
@@ -202,5 +294,81 @@ export function analyze(src, fnStarts = new Set()) {
   // After the command lines have been generated: the switches whose cases
   // declare names with `>$`, as [start, end, names] (positions in src).
   const hoisted = () => switches.filter((s) => s.hoist.size > 0).map((s) => [s.start, s.end, [...s.hoist]]);
-  return { found, hoisted, commands };
+  return { found, hoisted, commands, ...makeAsync(src, infos, others, calls, passed) };
+}
+
+const canBeAsync = (info) => ["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression", "method"].includes(info.kind) && !info.node.generator;
+const what = (info) => {
+  if (info.node.generator) return "generator";
+  return { get: "getter", set: "setter", constructor: "constructor" }[info.kind] ?? (canBeAsync(info) ? "function" : info.kind);
+};
+
+// Which functions become async and where `await` goes (PLAN 3.11, 5.5).
+// Returns {inserts, warnings, errors}: inserts are [position, text] in src,
+// warnings and errors [line, message].
+function makeAsync(src, infos, others, calls, passed) {
+  const inserts = [];
+  const warnings = [];
+  const errors = [];
+  // A function with a command line is made async; so is one that calls an
+  // async function of this file by its name, until nothing changes.
+  const made = new Set();
+  const isAsync = (info) => Boolean(info.node.async) || made.has(info);
+  for (const info of [...infos.values(), ...others]) {
+    if (info.cmdLine === null || info.node.async) continue;
+    if (infos.has(info.node) && canBeAsync(info)) made.add(info);
+    else errors.push([info.cmdLine, `a command line cannot be in a ${what(info)}, which cannot be async`]);
+  }
+  const calleeOf = (c) => (c.target ? infos.get(c.target) : undefined);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const c of calls) {
+      const t = calleeOf(c);
+      if (!t || !isAsync(t) || c.inParams || !c.info || isAsync(c.info) || !infos.has(c.info.node) || !canBeAsync(c.info)) continue;
+      made.add(c.info);
+      changed = true;
+    }
+  }
+  const nameOf = (c) => (c.call.callee.type === "Identifier" ? c.call.callee.name : "the function");
+  for (const c of calls) {
+    const t = calleeOf(c);
+    if (!t || !isAsync(t)) continue;
+    const p = c.call.parent;
+    if (p.type === "AwaitExpression") continue;
+    // `f().then(...)` and `f()()` use what f returns: it stays a promise.
+    if ((p.type === "MemberExpression" && p.object === c.call) || (p.type === "CallExpression" && p.callee === c.call)) continue;
+    const line = c.call.loc.start.line;
+    if (c.inParams) { warnings.push([line, `${nameOf(c)} is async, but a parameter cannot wait for it; it gives a promise`]); continue; }
+    if (c.info && !isAsync(c.info)) {
+      warnings.push([line, `${nameOf(c)} is async, but a ${what(c.info)} cannot wait for it; it gives a promise`]);
+      continue;
+    }
+    // `await x ** 2` is a syntax error.
+    if (p.type === "BinaryExpression" && p.operator === "**" && p.left === c.call) {
+      inserts.push([c.call.start, "(await "], [c.call.end, ")"]);
+    } else {
+      inserts.push([c.call.start, "await "]);
+    }
+  }
+  for (const info of made) {
+    const p = info.node.parent;
+    let at = info.node.start;
+    if ((p.type === "MethodDefinition" || p.type === "Property") && p.value === info.node) {
+      at = p.computed ? src.lastIndexOf("[", p.key.start) : p.key.start;
+    }
+    inserts.push([at, "async "]);
+  }
+  // In a command function, `for (x of input)` reads a data stream.
+  for (const info of infos.values()) {
+    if (info.command) for (const f of info.forOfs) inserts.push([f.start + 3, " await"]);
+  }
+  // A function made async and given to another function: nobody waits for
+  // it (forEach, setTimeout, ...).
+  for (const u of passed) {
+    const t = u.target ? infos.get(u.target) : undefined;
+    if (!t || !made.has(t)) continue;
+    const name = u.name ? `${u.name} ` : "this function ";
+    warnings.push([u.node.loc.start.line, `${name}becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns`]);
+  }
+  return { inserts, warnings, errors };
 }

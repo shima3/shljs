@@ -61,11 +61,12 @@ test("not command lines", () => {
   const same = (src) => assert.equal(body(src), src);
   same("const s = `\n$ ls\n`;");
   same("/*\n$ ls\n*/");
-  same("x = a +\n$ ls");
-  same("f(a,\n$ ls)");
-  same("x = {\n$ ls\n}");
-  same("class A {\n$ x() {}\n}");
-  same("x = `${\n$ ls\n}`");
+  // (Valid JavaScript: acorn reads every file since stage 5.)
+  same("x = a +\n$ in ls");
+  same("f(a,\n$ in ls)");
+  same("x = {\n$ : ls\n}");
+  same("class A {\n$ () {}\n}");
+  same("x = `${\n$ in ls\n}`");
   same("$.ajax()");
   same("$(x)");
   same("x = $ + 1");
@@ -255,4 +256,63 @@ test("built-in commands", () => {
   fails("$ cd x > y", /cd cannot take redirections/);
   fails("$ cd x &", /cd cannot run in the background/);
   fails("$ wait &", /wait cannot run in the background/);
+});
+
+// Stage 5: async and await (PLAN 3.11, 5.5).
+const warnings = (src) => {
+  const out = [];
+  transpile(src, { file: "t.shljs", runtimeUrl: "rt", warn: (m) => out.push(m) });
+  return out;
+};
+const R = (line) => `await __shljs.run(__shljs_file, ${line}, ["ls"], []);`;
+
+test("functions with command lines become async, and their calls await", () => {
+  assert.equal(body("function f() {\n$ ls\n}\nfunction g() { f(); }\ng();"),
+    `async function f() {\n${R(2)}\n}\nasync function g() { await f(); }\nawait g();`);
+  // Declared later, and through a chain.
+  assert.equal(body("function a() { b(); }\nfunction b() {\n$ ls\n}"),
+    `async function a() { await b(); }\nasync function b() {\n${R(3)}\n}`);
+  assert.equal(body("const f = () => {\n$ ls\n};\nconst g = function () { return f(); };"),
+    `const f = async () => {\n${R(2)}\n};\nconst g = async function () { return await f(); };`);
+  assert.equal(body("class C {\n  static [k]() {\n$ ls\n  }\n  m() { this.n(); }\n}"),
+    `class C {\n  static async [k]() {\n${R(3)}\n  }\n  m() { this.n(); }\n}`);
+  assert.equal(body("o = { m() {\n$ ls\n} };"), `o = { async m() {\n${R(2)}\n} };`);
+  // An immediately called function.
+  assert.equal(body("(() => {\n$ ls\n})();"), `await (async () => {\n${R(2)}\n})();`);
+});
+
+test("where await goes and where it does not", () => {
+  // A function written async gets await too; f().then and awaited calls do not.
+  assert.equal(body("async function f() {}\nx = f();\nf().then(g);\nawait f();\ny = f() ** 2;"),
+    "async function f() {}\nx = await f();\nf().then(g);\nawait f();\ny = (await f()) ** 2;");
+  // A parameter that shadows the name.
+  assert.equal(body("function f() {\n$ ls\n}\nfunction g(f) { f(); }"), `async function f() {\n${R(2)}\n}\nfunction g(f) { f(); }`);
+  // Plain functions stay as they are.
+  assert.equal(body("function f() { return 1; }\nx = f();"), "function f() { return 1; }\nx = f();");
+});
+
+test("for of in a command function becomes for await", () => {
+  assert.equal(body("command function c(a, input, out) {\n  for (const x of input) out.put(x);\n  [1].map((y) => { for (const z of y) z; });\n}"),
+    "__shljs.command(c); async function c(a, input, out) {\n  for await (const x of input) out.put(x);\n  [1].map((y) => { for (const z of y) z; });\n}");
+});
+
+test("command lines where a function cannot be async", () => {
+  fails("class C {\n  constructor() {\n$ ls\n  }\n}", /t.shljs:3: a command line cannot be in a constructor/);
+  fails("class C {\n  get x() {\n$ ls\n  }\n}", /cannot be in a getter/);
+  fails("function* g() {\n$ ls\n}", /cannot be in a generator/);
+  // The scanner does not take `static {` for a block: a syntax error.
+  fails("class C {\n  static {\n$ ls\n  }\n}", /t.shljs:3: Unexpected token/);
+});
+
+test("warnings about async functions", () => {
+  assert.deepEqual(warnings("[1].forEach((y) => {\n$ ls\n});"),
+    ["t.shljs:1: this function becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns"]);
+  assert.deepEqual(warnings("function f() {\n$ ls\n}\nsetTimeout(f, 1);"),
+    ["t.shljs:4: f becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns"]);
+  assert.deepEqual(warnings("function f() {\n$ ls\n}\nfunction g(a = f()) {}"),
+    ["t.shljs:4: f is async, but a parameter cannot wait for it; it gives a promise"]);
+  assert.deepEqual(warnings("function f() {\n$ ls\n}\nclass C {\n  get x() { return f(); }\n}"),
+    ["t.shljs:5: f is async, but a getter cannot wait for it; it gives a promise"]);
+  // A command function given as ${...} is not a function call.
+  assert.deepEqual(warnings("command function c() {}\n$ ls | ${c}"), []);
 });

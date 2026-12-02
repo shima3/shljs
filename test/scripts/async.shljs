@@ -1,0 +1,29 @@
+// Functions with command lines, without async and await (PLAN 5.5).
+const node = process.execPath;
+function hello(name) {
+  $ ${node} -e "console.log('hello ' + process.argv[1])" ${name}
+}
+function twice(name) {
+  hello(name);
+  hello(`${name}!`);
+}
+const square = (n) => {
+  $ ${node} -e `console.log(${n * n})`
+};
+command function upper(args, input, out) {
+  for (const x of input) out.put(x.toUpperCase());
+}
+class C {
+  greet() {
+    $ ${node} -e "console.log('method')"
+  }
+}
+twice("a");
+console.log(`${square(3)}`);
+$ ${node} -e "console.log('x'); console.log('y')" | ${upper}
+await new C().greet();
+// Nobody waits for these (a warning): their order is not known.
+[1, 2].forEach((y) => {
+  $ ${node} -e `process.exit(${y - y})`
+});
+console.log("end");
