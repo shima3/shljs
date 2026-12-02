@@ -1,6 +1,6 @@
 # shljs
 
-shljs (Shell-like JavaScript) is JavaScript with shell command lines. A line that begins with `$ ` at the start of a statement runs a command:
+shljs (Shell-like JavaScript) is JavaScript with shell command lines. A line that begins with `$ ` (after any indentation) at the start of a statement runs a command:
 
 ```js
 command function upper(args, input, out) {
@@ -8,7 +8,7 @@ command function upper(args, input, out) {
 }
 
 for (const f of ["a.txt", "b.txt"]) {
-$ wc -l ${f} >> counts.txt
+  $ wc -l ${f} >> counts.txt
 }
 $ ls | ${upper} >$ names
 ```
