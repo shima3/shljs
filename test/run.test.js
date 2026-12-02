@@ -91,6 +91,7 @@ test("pipelines and command functions", () => {
     "F:1", "F:2",
     "3 lines",
     "true 3 [0,3] status: exit status 3",
+    process.platform === "win32" ? "no error" : '5 [5,0] /' + 'NODE/: exit status 5',
     '5 [5,0] /' + 'NODE/: exit status 5',
     "RangeError boom",
     "plain is not a command function; define it with command function",
@@ -98,6 +99,6 @@ test("pipelines and command functions", () => {
     "the command function status returned a string, not an exit status (an integer)",
     "'2>' works only for an external command; count is a command function",
     "",
-  ].join("\n").replace("/NODE/", process.execPath));
+  ].join("\n").replaceAll("/NODE/", process.execPath));
   assert.equal(r.status, 0);
 });

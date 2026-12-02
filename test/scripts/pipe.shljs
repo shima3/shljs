@@ -59,8 +59,17 @@ try {
 } catch (e) {
   console.log(`${e instanceof ShellError} ${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
 }
+// status does not read: node fails by itself (5) on macOS and Linux, but
+// on Windows a command whose reader stopped is never a failure (PLAN 5.3).
 try {
   $ ${node} -e "process.exit(5)" | ${status} ${0}
+  console.log("no error");
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// take reads to the end: a failure everywhere.
+try {
+  $ ${node} -e "process.exit(5)" | ${take} 1
 } catch (e) {
   console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
 }

@@ -287,12 +287,12 @@ async function feed(pipe, source) {
 // Puts the lines of a pipe into a data stream, without the newline at their
 // end (PLAN 3.7). If the reader of the stream stops, closes the pipe, so that
 // the command gets SIGPIPE when it writes again. Resolves to "stopped" then.
-function drain(pipe, sink) {
+function drain(pipe, sink, onStopped = () => {}) {
   return new Promise((resolve) => {
     const decoder = new StringDecoder("utf8");
     let rest = "";
     let stopped = false;
-    const stop = () => { stopped = true; pipe.destroy(); resolve("stopped"); };
+    const stop = () => { stopped = true; onStopped(); pipe.destroy(); resolve("stopped"); };
     sink.onStop(stop);
     const put = (line) => {
       if (stopped) return;
@@ -340,10 +340,19 @@ async function write(stream, writable) {
   }
 }
 
-// Starts an external command. input is "inherit", {fd}, {source} or {os}
-// (the stdout of the command before); out and err as in prepareStage, with
-// {pipe: true} for an OS pipe to the next. Returns {child, done}, where done
-// resolves to {code, signal, error, stopped}.
+const windows = process.platform === "win32";
+
+// Starts an external command. input is "inherit", {fd}, {source}, {os} (the
+// stdout of the command before, joined by an OS pipe) or {bytes, writer} (on
+// Windows, the stdout of the command before, which the parent relays as it
+// is); out and err as in prepareStage, with {pipe: true} for a pipe to the
+// next. Returns {child, state, done}, where done resolves to {code, signal,
+// error, stopped, inputError}.
+//
+// On Windows a command does not end by SIGPIPE when its reader has ended:
+// commands of MSYS end with the status 13 << 8, node with 143 or another.
+// There a command whose reader stopped while it ran is not a failure,
+// whatever its status (PLAN 5.3); state.readerStopped tells that.
 function startExternal(stage, input, out, err, owned) {
   const fdOf = (x) => {
     if (x === "inherit") return "inherit";
@@ -355,27 +364,41 @@ function startExternal(stage, input, out, err, owned) {
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
+  const state = { running: true, readerStopped: false };
+  const readerStopped = () => { if (state.running) state.readerStopped = true; };
   const exited = new Promise((resolve) => {
     child.on("error", (error) => resolve({ error }));
     child.on("close", (code, signal) => resolve({ code, signal }));
-  });
+  }).finally(() => { state.running = false; });
+  if (input.bytes) {
+    // On Windows a program of MSYS misreads the pipe that node gives the
+    // writer (shima3/shljs#3), so the parent relays the bytes. When this
+    // command ends, the writer loses its reader.
+    child.stdin.on("error", () => {});
+    input.bytes.pipe(child.stdin);
+    exited.then(() => {
+      if (input.writer.state.running) input.writer.state.readerStopped = true;
+      input.bytes.destroy();
+    });
+  }
   const work = [];
   let inputError = null;
   if (input.source) {
     work.push(feed(child.stdin, input.source).catch((e) => { inputError = e; child.stdin.destroy(); }));
   }
-  if (out.sink) work.push(drain(child.stdout, out.sink));
-  if (err.sink) work.push(drain(child.stderr, err.sink));
+  if (out.sink) work.push(drain(child.stdout, out.sink, readerStopped));
+  if (err.sink) work.push(drain(child.stderr, err.sink, readerStopped));
   const done = (async () => {
     const r = await exited;
     const results = await Promise.all(work);
     if (out.sink && out.close) out.sink.close();
     if (input.source instanceof DataStream && owned.has(input.source)) input.source.cancel();
     // A command whose reader stopped fails only as it ends: by SIGPIPE it does
-    // not fail, by an exit status it does, as in bash with pipefail.
-    return { ...r, inputError };
+    // not fail, by an exit status it does, as in bash with pipefail. Windows
+    // has no SIGPIPE (above).
+    return { ...r, inputError, stopped: windows && state.readerStopped };
   })();
-  return { child, done };
+  return { child, state, done };
 }
 
 // Starts a command function. input is "inherit", {fd} or {source}; out is
@@ -449,11 +472,13 @@ async function execute({ stages, fds, file, line }) {
         let out = stage.io[1];
         let err = stage.io[2];
         let link = null;
+        let relay = false;
         if (out === NEXT) {
           // External commands are joined by an OS pipe, unless the standard
           // error goes into it too; a command function by a data stream.
           if (!stage.fn && !next.fn && err !== NEXT) {
             out = { pipe: true };
+            relay = windows;
           } else {
             link = new DataStream();
             owned.add(link);
@@ -469,7 +494,9 @@ async function execute({ stages, fds, file, line }) {
         }
         started.push({ stage, ...s });
         if (next) {
-          input = link ? { source: link } : { os: s.child.stdout };
+          if (link) input = { source: link };
+          else if (relay) input = { bytes: s.child.stdout, writer: s };
+          else input = { os: s.child.stdout };
           // A redirection of the input of a later command wins over the pipe.
           if (next.io[0] !== "inherit") {
             if (link) link.cancel();
