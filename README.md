@@ -24,7 +24,7 @@ shljs is a transpiler to Node.js JavaScript, with a helper written in Rust for j
 
 ## Running
 
-Stage 3 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`). It needs Node.js 22.15 or later and the package acorn (`npm install`):
+Stage 4 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`), lists of them (`&&`, `||`, `;`, `&` at the end), and the built-in commands `cd`, `export`, `exit` and `wait`. It needs Node.js 22.15 or later and the package acorn (`npm install`):
 
 ```
 bin/shljs.js script.shljs [ARG ...]

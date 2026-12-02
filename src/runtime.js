@@ -1,10 +1,11 @@
 // The runtime of shljs: what the transpiled code calls. docs/PLAN-ja.md 3 and
-// 4.3. Stage 3: a pipeline of external commands and command functions, its
-// redirections and its exit status, and data streams.
+// 4.3. Stage 4: pipelines of external commands and command functions, their
+// redirections and exit status, data streams, lists of pipelines (&&, ||, ;,
+// &) and the built-in commands cd, export, exit and wait.
 
 import { spawn } from "node:child_process";
 import { closeSync, createReadStream, createWriteStream, openSync } from "node:fs";
-import { constants } from "node:os";
+import { constants, homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { StringDecoder } from "node:string_decoder";
 
@@ -548,6 +549,7 @@ async function execute({ stages, fds, file, line }) {
 // template literals) and Values (`${...}`); redirs are {fd, op, target}; rest
 // has the later commands of a pipeline, as [words, redirs] each.
 export async function run(file, line, words, redirs = [], rest = []) {
+  if (words[0] instanceof Builtin) return runBuiltin(file, line, words[0], words.slice(1));
   await execute(prepare(file, line, [[words, redirs], ...rest], null));
 }
 
@@ -560,4 +562,130 @@ export function capture(file, line, words, redirs = [], rest = []) {
   const prep = prepare(file, line, [[words, redirs], ...rest], s);
   execute(prep).then(() => s.close(), (e) => s.close(e));
   return s;
+}
+
+// The built-in commands (PLAN 3.10, 5.4): the transpiler puts builtin(name)
+// in place of the first word, and `NAME=${...}` of export as assign().
+class Builtin {
+  constructor(name) { this.name = name; }
+}
+export const builtin = (name) => new Builtin(name);
+class Assign {
+  constructor(name, value) { this.name = name; this.value = value; }
+}
+export const assign = (name, value) => new Assign(name, value instanceof Value ? value.value : value);
+
+// The commands started with `&` that wait has not waited for: {done, error,
+// file, line}.
+const jobs = [];
+
+const report = (e) => {
+  const where = e instanceof ShellError ? `${e.file}:${e.line}: ` : "";
+  process.stderr.write(`shljs: ${where}${e.message}\n`);
+};
+
+// When the program ends, the failures of the commands that nobody waited for
+// go to the standard error; they do not change the exit status (PLAN 3.8).
+process.on("exit", () => {
+  for (const j of jobs) if (j.error) report(j.error);
+});
+
+async function runBuiltin(file, line, b, words) {
+  const name = b.name;
+  const fail = (message, status, args) => new ShellError(`${name}: ${message}`, { status, command: [name, ...args], file, line });
+  if (name === "export") {
+    const shown = words.map((w) => (w instanceof Assign ? `${w.name}=${String(w.value)}` : externalArgs([w])[0]));
+    if (words.length === 0) throw fail("write NAME=value", 2, shown);
+    const pairs = words.map((w) => {
+      if (w instanceof Assign) return [w.name, String(w.value)];
+      const s = externalArgs([w]);
+      if (s.length !== 1 || !s[0].includes("=")) throw fail(`${s.join(" ")}: write NAME=value`, 2, shown);
+      return [s[0].slice(0, s[0].indexOf("=")), s[0].slice(s[0].indexOf("=") + 1)];
+    });
+    for (const [n] of pairs) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) throw fail(`'${n}': not a valid identifier`, 1, shown);
+    }
+    for (const [n, value] of pairs) process.env[n] = value;
+    return;
+  }
+  if (words.some((w) => w instanceof Assign)) throw fail("NAME=${...} is for export", 2, []);
+  const args = externalArgs(words);
+  if (name === "cd") {
+    if (args.length > 1) throw fail("too many arguments", 1, args);
+    const dir = args[0] ?? process.env.HOME ?? homedir();
+    try {
+      process.chdir(dir);
+    } catch (e) {
+      const why = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied" }[e.code] ?? e.message;
+      throw fail(`${dir}: ${why}`, 1, args);
+    }
+    return;
+  }
+  if (name === "exit") {
+    if (args.length > 1) throw fail("too many arguments", 2, args);
+    const status = args.length === 0 ? 0 : Number(args[0]);
+    if (args.length === 1 && !/^[0-9]+$/.test(args[0].trim())) throw fail(`${args[0]}: numeric argument required`, 2, args);
+    // What has been written goes out before the process ends.
+    await new Promise((resolve) => process.stdout.write("", resolve));
+    await new Promise((resolve) => process.stderr.write("", resolve));
+    process.exit(status & 255);
+  }
+  if (name === "wait") {
+    if (args.length > 0) throw fail("arguments are not supported yet; wait waits for all", 2, args);
+    // The first failure is thrown; the others go to the standard error.
+    const waited = jobs.splice(0);
+    await Promise.all(waited.map((j) => j.done));
+    const failed = waited.filter((j) => j.error);
+    for (const j of failed.slice(1)) report(j.error);
+    if (failed.length > 0) throw failed[0].error;
+  }
+}
+
+// Runs one pipeline of a list: [words, redirs, rest] as run takes them.
+// With sink, the `>$` of the pipeline (if it has one) goes into it.
+function runPipeline(file, line, [words, redirs = [], rest = []], sink = null) {
+  if (words[0] instanceof Builtin) return runBuiltin(file, line, words[0], words.slice(1));
+  return execute(prepare(file, line, [[words, redirs], ...rest], sink));
+}
+
+// A list with `>$ name` (PLAN 5.4): returns the stream at once, and runs the
+// list while the script goes on, with or without `&`. The output of the
+// pipeline that has `>$` goes into the stream, which is closed when the whole
+// list ends (empty if that pipeline did not run), with the error of the list
+// if it failed. wait does not wait for it.
+export function captureList(file, line, items) {
+  const s = new DataStream();
+  list(file, line, items, s).then(() => s.close(), (e) => s.close(e));
+  return s;
+}
+
+// Runs a list of pipelines (PLAN 5.4): items are [op, pipeline], op being
+// null, "&&", "||" or ";" before it, and pipeline a function that gives the
+// arguments of the pipeline. As in bash with `set -e`: in an and-or list
+// (between `;`), `a && b` runs b only if a succeeded, and `a || b` only if a
+// failed; a failure throws only if it is the last pipeline of the and-or
+// list. Only a ShellError counts as a failure; other errors go on.
+export async function list(file, line, items, sink = null) {
+  let failed = false;
+  for (let k = 0; k < items.length; k++) {
+    const [op, pipeline] = items[k];
+    if (op === ";") failed = false;
+    else if (op === "&&" && failed) continue;
+    else if (op === "||" && !failed) continue;
+    const lastOfAndOr = k === items.length - 1 || items[k + 1][0] === ";";
+    try {
+      await runPipeline(file, line, pipeline(), sink);
+      failed = false;
+    } catch (e) {
+      if (!(e instanceof ShellError) || lastOfAndOr) throw e;
+      failed = true;
+    }
+  }
+}
+
+// Starts a list with `&` and goes on at once (PLAN 3.8, 5.4).
+export function background(file, line, items) {
+  const job = { error: null };
+  job.done = list(file, line, items).then(() => {}, (e) => { job.error = e; });
+  jobs.push(job);
 }

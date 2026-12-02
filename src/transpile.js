@@ -344,16 +344,25 @@ class Scanner {
   }
 }
 
-// Parses the command line whose `$` is at pos. Returns {words, redirs, end},
-// where end is the index of the newline that ends it (or the end of the
-// source). A word is {type: "literal", text}, {type: "expr", text} or
-// {type: "template", text}. A redirection is {fd, op, target, at}: op is "<",
+const BUILTINS = new Set(["cd", "export", "exit", "wait"]);
+const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
+
+// Parses the command line whose `$` is at pos. Returns {items, background,
+// end}, where end is the index of the newline that ends it (or the end of the
+// source). items is a list of {op, stages}: op is null for the first, else
+// "&&", "||" or ";" before it; stages is the pipeline, as {words, redirs}
+// each. background is true for a `&` at the end. A word is {type:
+// "literal", text}, {type: "expr", text}, {type: "template", text} or, in
+// `export NAME=${...}`, {type: "assign", name, value}. A redirection is {fd, op, target, at}: op is "<",
 // ">", ">>", "<$", ">$" or ">&" (2>&1, with target 1); target is a word, or
 // the name of the variable for "<$" and ">$".
 function parseCommandLine(sc, pos) {
   const src = sc.src;
   let i = pos + 1;
-  const stages = [];
+  const items = [];
+  let op = null;
+  let background = false;
+  let stages = [];
   let words = [];
   let redirs = [];
   let word = null; // {value, quoted}
@@ -371,6 +380,12 @@ function parseCommandLine(sc, pos) {
     if (quoted) word.quoted = true;
   };
   const addSpecial = (value, at) => {
+    // `export NAME=${...}` (PLAN 5.4).
+    const m = word && !word.quoted && word.value.type === "literal" && /^([A-Za-z_][A-Za-z0-9_]*)=$/.exec(word.value.text);
+    if (m && words.length > 0 && words[0].type === "literal" && words[0].text === "export" && !pending) {
+      word = { value: { type: "assign", name: m[1], value }, quoted: true };
+      return;
+    }
     if (word) throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
     word = { value, quoted: true };
   };
@@ -461,7 +476,7 @@ function parseCommandLine(sc, pos) {
         while (isBlank(src[i] ?? "")) i++;
         const m = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(src.slice(i));
         const after = src[i + (m ? m[0].length : 0)];
-        if (!m || (after !== undefined && !/[ \t\r\n]/.test(after))) {
+        if (!m || (after !== undefined && !/[ \t\r\n;&|]/.test(after))) {
           throw sc.error(`'${op}' needs the name of a variable`, at);
         }
         redirs.push({ fd, op, target: m[0], at });
@@ -481,8 +496,35 @@ function parseCommandLine(sc, pos) {
       i++;
       continue;
     }
-    if ("|&;()".includes(c)) {
-      throw sc.error(`'${c === "|" ? "||" : c}' in a command line is not supported yet (stage 3 runs one pipeline); quote it to pass it as text`, i);
+    if ((c === "&" && src[i + 1] === "&") || (c === "|" && src[i + 1] === "|") || c === ";" || c === "&") {
+      const sep = c === ";" || (c === "&" && src[i + 1] !== "&") ? c : c + c;
+      finish();
+      if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
+      if (words.length === 0) throw sc.error(stages.length > 0 ? "a command is missing after '|'" : `a command is missing before '${sep}'`, i);
+      stages.push({ words, redirs });
+      items.push({ op, stages, at: i });
+      stages = [];
+      words = [];
+      redirs = [];
+      i += sep.length;
+      // Only blanks and a comment may follow a `;` or `&` at the end.
+      let j = i;
+      while (j < src.length && (isBlank(src[j]) || src[j] === "\r")) j++;
+      const atEnd = j >= src.length || src[j] === "\n" || src[j] === "#";
+      if (sep === "&") {
+        if (!atEnd) throw sc.error("'&' can stand only at the end of a command line", i - 1);
+        background = true;
+      }
+      if (atEnd && (sep === "&" || sep === ";")) {
+        while (i < src.length && src[i] !== "\n") i++;
+        op = "end";
+        break;
+      }
+      op = sep;
+      continue;
+    }
+    if (c === "(" || c === ")") {
+      throw sc.error(`'${c}' in a command line is not supported; quote it to pass it as text`, i);
     }
     if (c === "*" || c === "?") {
       throw sc.error(`'${c}' (glob) in a command line is not supported yet; quote it to pass it as text`, i);
@@ -490,11 +532,31 @@ function parseCommandLine(sc, pos) {
     addLiteral(c, i);
     i++;
   }
-  finish();
-  if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
-  if (words.length === 0) throw sc.error(stages.length > 0 ? "a command is missing after '|'" : "empty command line", pos);
-  stages.push({ words, redirs });
+  if (op !== "end") {
+    finish();
+    if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
+    if (words.length === 0) {
+      if (stages.length > 0) throw sc.error("a command is missing after '|'", pos);
+      throw sc.error(op ? `a command is missing after '${op}'` : "empty command line", pos);
+    }
+    stages.push({ words, redirs });
+    items.push({ op, stages, at: i });
+  }
+  for (const item of items) checkPipeline(sc, item.stages, pos, background);
+  const captures = items.flatMap((it) => it.stages.flatMap((st) => st.redirs.filter((r) => r.op === ">$")));
+  if (captures.length > 1) throw sc.error("only one '>$' can be in a command line", captures[1].at);
+  return { items, background, end: i };
+}
+
+// The rules of a pipeline that parseCommandLine checks when it has read it.
+function checkPipeline(sc, stages, pos, background) {
   stages.forEach((st, k) => {
+    if (isBuiltin(st.words[0])) {
+      const name = st.words[0].text;
+      if (stages.length > 1) throw sc.error(`the built-in command ${name} cannot be in a pipeline`, pos);
+      if (st.redirs.length > 0) throw sc.error(`the built-in command ${name} cannot take redirections`, pos);
+      if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
+    }
     const count = (fd, ops) => st.redirs.filter((r) => r.fd === fd && ops.includes(r.op)).length;
     if (count(0, ["<", "<$"]) > 1) throw sc.error("more than one redirection of the input", pos);
     if (count(1, [">", ">>", ">$"]) > 1) throw sc.error("more than one redirection of the output", pos);
@@ -502,10 +564,10 @@ function parseCommandLine(sc, pos) {
     if (k > 0 && count(0, ["<", "<$"]) > 0) throw sc.error("only the first command of a pipeline can redirect its input", pos);
     if (k < stages.length - 1 && count(1, [">", ">>", ">$"]) > 0) throw sc.error("only the last command of a pipeline can redirect its output", pos);
   });
-  return { stages, end: i };
 }
 
 const wordCode = (w) => {
+  if (w.type === "assign") return `__shljs.assign(${JSON.stringify(w.name)}, ${wordCode(w.value)})`;
   if (w.type === "literal") return JSON.stringify(w.text);
   if (w.type === "expr") return `__shljs.v((${w.text}))`;
   return `(${w.text})`;
@@ -517,8 +579,8 @@ function generate(sc, edit, how) {
   if (edit.fn) return "async function ";
   const { cmd, line } = edit;
   let capture = null;
-  const stages = cmd.stages.map((st) => {
-    const words = st.words.map(wordCode);
+  const pipeline = (item) => item.stages.map((st) => {
+    const words = st.words.map((w, k) => (k === 0 && isBuiltin(w) ? `__shljs.builtin(${JSON.stringify(w.text)})` : wordCode(w)));
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
       if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;
@@ -527,19 +589,30 @@ function generate(sc, edit, how) {
     });
     return `[${words.join(", ")}], [${redirs.join(", ")}]`;
   });
-  const rest = stages.length > 1 ? `, [${stages.slice(1).map((x) => `[${x}]`).join(", ")}]` : "";
-  const args = `__shljs_file, ${line}, ${stages[0]}${rest}`;
+  const argsOf = (stages) => `${stages[0]}${stages.length > 1 ? `, [${stages.slice(1).map((x) => `[${x}]`).join(", ")}]` : ""}`;
+  // (pipeline sets capture, so these come first.)
+  const pipelines = cmd.items.map(pipeline);
+  let call;
+  if (cmd.items.length > 1 || cmd.background) {
+    // A list: each pipeline as a function, so that its words are worked out
+    // only when it runs (PLAN 5.4).
+    const items = cmd.items.map((item, k) => `[${JSON.stringify(item.op)}, () => [${argsOf(pipelines[k])}]]`);
+    const fn = capture ? "captureList" : cmd.background ? "background" : "list";
+    call = `__shljs.${fn}(__shljs_file, ${line}, [${items.join(", ")}])`;
+  } else {
+    call = `__shljs.${capture ? "capture" : "run"}(__shljs_file, ${line}, ${argsOf(pipelines[0])})`;
+  }
   let text;
   if (capture) {
-    // `>$ name`: the command runs while the script goes on (PLAN 3.6).
+    // `>$ name`: the command runs while the script goes on (PLAN 3.6, 5.4).
     const kind = how(capture.target);
     if (kind === "const" || kind === "import") {
       throw sc.error(`'>$ ${capture.target}': ${capture.target} is a ${kind === "import" ? "binding of an import" : "constant"}`, capture.at);
     }
     // kind "switch": declared in a block around the switch (scope.js).
-    text = `${kind ? "" : "let "}${capture.target} = __shljs.capture(${args});`;
+    text = `${kind ? "" : "let "}${capture.target} = ${call};`;
   } else {
-    text = `await __shljs.run(${args});`;
+    text = `${cmd.background ? "" : "await "}${call};`;
   }
   return keepLines(sc.src.slice(edit.start, edit.end), text);
 }
@@ -578,7 +651,7 @@ export function transpile(src, { file = "<input>", runtimeUrl }) {
   let shapes = [];
   let commands = [];
   const fnEdits = edits.filter((e) => e.fn);
-  if (fnEdits.length > 0 || edits.some((e) => e.cmd && e.cmd.stages.some((st) => st.redirs.some((r) => r.op === ">$")))) {
+  if (fnEdits.length > 0 || edits.some((e) => e.cmd && e.cmd.items.some((it) => it.stages.some((st) => st.redirs.some((r) => r.op === ">$"))))) {
     shapes = edits.map((e, k) => (e.fn ? "async function " : keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
     // A position in src as one in the shape.
     const toShape = (pos) => {
