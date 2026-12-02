@@ -1,0 +1,30 @@
+{
+  "name": "shljs",
+  "displayName": "shljs",
+  "description": "Syntax colouring for shljs: JavaScript with command lines",
+  "version": "0.1.0",
+  "publisher": "shima3",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/shima3/shljs" },
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "shljs",
+        "aliases": ["shljs"],
+        "extensions": [".shljs"],
+        "firstLine": "^#!.*\\bshljs\\b",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "shljs",
+        "scopeName": "source.shljs",
+        "path": "./syntaxes/shljs.tmLanguage.json",
+        "embeddedLanguages": { "source.js": "javascript" }
+      }
+    ]
+  }
+}

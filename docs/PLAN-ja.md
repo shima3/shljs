@@ -231,7 +231,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 6. 対話モード。2026-12-03 に作った（5.6）。
 7. Rust のヘルパーとジョブ制御。2026-12-03 に作った（5.7）。consh-rs のコードは使っていない（consh-rs にはジョブ制御がない、4.5）。
 8. Windows。2026-12-03 に、直しやすいものだけ直すことにした（5.8）。
-9. エディター向けの構文定義。
+9. エディター向けの構文定義。2026-12-03 に VS Code と Emacs のものを作った（5.9）。
 
 ### 5.1 段階 1 の結果（2026-12-02）
 
@@ -344,7 +344,6 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - ジョブの番号は、表にある番号の最大に 1 を足したもの（bash と同じ）。
 - macOS では、`cat &` を `fg` すると `cat: stdin: Interrupted system call` で終わる。bash でも同じになる（macOS の `cat` のふるまい）。
 - テスト：`test/jobs.test.js`。ヘルパーだけのテスト（段の終了状態、起動できないコマンド、`2>&1`、誤った引数）と、`script` で作った疑似端末での対話モードのテスト（Ctrl-Z、`jobs`、`bg`、`fg`、`&` のジョブの `Done` と `Exit`、今のジョブ、Ctrl-C）。Windows とヘルパーがないときは飛ばす。Linux の `script` の書き方（`-qfc`）は確かめていない。
-
 ### 5.8 段階 8：Windows（2026-12-03）
 
 範囲は、2026-12-03 にユーザーが選んだ案（三つのうちの中くらい）のとおり：6 に挙げた Windows の違いのうち、直しやすいものだけを直し、残りは制限として書く。作るのは I7。
@@ -356,11 +355,22 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - 終了状態とシグナル（128 + 番号）、Ctrl-C、ジョブ制御は、今までどおり Windows では扱わない（制限）。
 - テスト：`test/windows.test.js`（`test/scripts/windows.shljs` を走らせる）。Windows でだけ走り、`cd /c/`、`MSYS=noglob`（Git Bash の `printf` があるとき）、コードページ 932 の行（`chcp` が 932 のとき）、UTF-8 の行を確かめる。走らせる人の `MSYS` は外す。I7 の Git Bash（全部）と PowerShell（`printf` がないので glob の部分を飛ばす）で通った。
 
+### 5.9 段階 9 の結果（2026-12-03）
+
+決め方は、2026-12-03 にユーザーが選んだ案のとおり（対象のエディターは VS Code と Emacs）。段階 8（Windows）は I7 が受け持つ。
+
+- 対象：拡張子 `.shljs` のファイルと、`#!` の行に `shljs` とあるスクリプト。コマンド行（3.1：行頭の空白に続く `$ ` から行末まで、行末の `\` で続く。文字列、テンプレートリテラル、注釈の中は除く）をシェルのように色付けし、ほかは JavaScript として色付けする。
+- コマンド行で色を付けるもの：先頭の `$`、パイプラインのコマンド（`$ `、`|`、`&&`、`||`、`;` の後の語）、組み込みコマンド（`cd`、`export`、`exit`、`wait`、`jobs`、`fg`、`bg`）、引用（`'…'`、`"…"`、テンプレートリテラル）、`\` のエスケープと行の続き、語の始めの `#` からの注釈、リダイレクト（`<`、`>`、`>>`、`2>`、`2>>`、`2>&1`）、`<$` と `>$` とその変数、演算子（`|`、`&&`、`||`、`;`、`&`）。`${…}` の中は JavaScript とする。
+- 限り：どちらも行を正規表現で見るので、「文の始まり」までは調べない。`if (c)` の直後のブロックのない `$ ` の行も色が付く（変換器はエラーにする）。補完、エラーの表示（Language Server）、ソースマップ（6）は作っていない。
+- VS Code（`editors/vscode`）：拡張機能。マーケットプレイスには出さず、フォルダーから入れる（README）。TextMate の文法（`syntaxes/shljs.tmLanguage.json`）は、VS Code の JavaScript の文法（`source.js`）をそのまま使い、コマンド行を `injections` で加える。そのため、関数やブロックの中のコマンド行にも効き、JavaScript の文字列と注釈の中には効かない。vscode-textmate は各行の終わりに改行を足して読み、`$` はその改行の後にも当たるので、コマンド行の終わりは改行の前とした。
+- Emacs（`editors/emacs/shljs-mode.el`、Emacs 29 以降）：js-mode から派生したモード。js-mode のままでは、コマンド行の `/*`（`$ ls /*`）が注釈を、`'`（`$ echo it's`）が文字列を始めて、その後のファイルの色と字下げが崩れる。そこで、`syntax-propertize` で、コマンド行に `shljs-command` という属性を付け、その中の引用符と `/` を句読点の構文にする。色はコマンド行を自分で読んで付ける（JavaScript のキーワードの色も消す：`$ echo for`）。字下げは js-mode のものを使い、コマンド行の後の行を式の続きとみなさないようにし（`$ wc -l` や `$ sleep 1 &` の後で字下げが深くならない）、行末の `\` で続く行は一段深くする。
+- テスト：`test/grammar.test.js` は vscode-textmate と vscode-oniguruma（devDependencies）で文法のトークンを確かめる。JavaScript の文法は npm にないので小さな代わりの文法で試し、VS Code が入っていれば（macOS、Windows、Linux のいつもの場所を探す。初めは macOS の場所だけだった。shima3/shljs#9 の I7 のレビュー）その文法でも試す。`test/emacs.test.js` は `emacs --batch` で `test/emacs/shljs-mode-test.el`（ERT）を流す。Emacs がなければ飛ばす。このほか、M4 で `test/scripts/*.shljs` のすべての行について、`$ ` で始まる行（とその続き）だけがコマンド行になることを、VS Code の文法と Emacs の両方で確かめた（テストにはない）。VS Code と Emacs の画面での見え方は、M4 では見ていない。
+
 ## 6. 決めていないこと
 
 - ソースマップを作るか（2026-12-03、段階 5 から回した）。変換は行の数を変えないので、例外の行番号は元のファイルのものになる。ずれるのは列だけ。
 
-- 拡張子（案：`.shljs`。ConMa の SJS が `.sjs` を使うので避ける）。
+- 拡張子（案：`.shljs`。ConMa の SJS が `.sjs` を使うので避ける）。2026-12-03、エディター向けの構文定義で `.shljs` を使った（5.9）。
 - Rust のヘルパーを、別のプロセスにするかネイティブアドオンにするか。2026-12-03、別のプロセスにした（5.7）。
 - コマンド行のパーサーを JavaScript で書くか、`parse.rs` を wasm にするか（段階 1 は JavaScript で書いた）。
 - `${式}` の値が `undefined` や `null` のとき、`"undefined"` などの文字列にして渡すか（今はそうしている）、エラーにするか。
