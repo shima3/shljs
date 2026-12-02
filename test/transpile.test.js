@@ -52,6 +52,9 @@ test("indented, in blocks, after statements", () => {
   assert.ok(isCommand("do n++; while (n < 2)\n$ echo after", 2));
   assert.ok(isCommand("do do x(); while (a); while (b)\n$ ls", 2));
   assert.ok(isCommand("do while (a) b(); while (c)\n$ ls", 2));
+  assert.ok(isCommand("t.do = 1;\nwhile (c) {\n}\n$ ls", 4));
+  assert.ok(isCommand("x = o?.return\n$ ls", 2));
+  assert.ok(isCommand("x = a.default ? 1 : 2\n$ ls", 2));
 });
 
 test("not command lines", () => {
@@ -74,6 +77,7 @@ test("not command lines", () => {
 test("a control statement without braces", () => {
   fails("if (a)\n  $ ls", /body of a control statement/);
   fails("while (a)\n$ ls", /body of a control statement/);
+  fails("t.do = 1;\nwhile (false)\n$ echo x", /body of a control statement/);
   fails("if (a) {} else\n$ ls", /body of a control statement/);
   fails("if (x) $ echo a", /begins its own line/);
   fails("for (;;) $ echo a", /begins its own line/);

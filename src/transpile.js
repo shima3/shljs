@@ -177,6 +177,12 @@ class Scanner {
         const s = this.i;
         while (this.i < src.length && (isIdChar(src[this.i]) || src[this.i] === "\\")) this.i++;
         const word = src.slice(s, this.i);
+        // A property name (`t.do`, `o?.class`) is no keyword: it ends an
+        // expression as a value does.
+        if (this.last.type === "punct" && (this.last.value === "." || this.last.value === "?.")) {
+          this.setLast({ type: "value" });
+          continue;
+        }
         // `$ ` in the middle of the line, where a statement begins: as the
         // body of a control statement, or where it looks like a command.
         if (word === "$" && isBlank(src[this.i] ?? "")) {
