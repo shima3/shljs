@@ -1,0 +1,103 @@
+// Pipelines and command functions (stage 3).
+import { DataStream, ShellError } from "shljs";
+const node = process.execPath;
+const print = "for (const a of process.argv.slice(1)) console.log(a)";
+const upper = "process.stdin.on('data', (d) => process.stdout.write(d.toString().toUpperCase()))";
+
+// Used before its declaration: command functions are hoisted with their mark.
+$ ${node} -e ${print} early | ${tag} E
+
+command function tag(args, input, out) {
+  for await (const x of input) out.put(`${args[0]}:${x}`);
+}
+command function numbers(args, input, out) {
+  for (let i = 1; i <= args[0]; i++) out.put(i);
+}
+command function show(args, input, out) {
+  for await (const x of input) out.put(`${typeof x} ${JSON.stringify(x)}`);
+}
+command function take(args, input, out) {
+  let n = 0;
+  for await (const x of input) {
+    out.put(x);
+    if (++n === Number(args[0])) return;
+  }
+}
+command function forever(args, input, out) {
+  for (let i = 0; ; i++) await out.put(i);
+}
+command function status(args, input, out) {
+  return args[0];
+}
+command function boom(args, input, out) {
+  throw new RangeError("boom");
+}
+command function count(args, input, out) {
+  let n = 0;
+  for await (const x of input) n++;
+  out.put(`${n} lines`);
+}
+function plain() {}
+
+$ ${node} -e ${print} a b | ${node} -e ${upper}
+$ ${node} -e ${print} a b | ${tag} T
+$ ${numbers} 3 | ${show}
+$ ${numbers} 2 | ${node} -e ${upper}
+$ ${show} ${[1, 2]} ${{ k: 1 }} x < ${[[1, 2], { k: "v" }, null]}
+$ ${forever} | ${take} 3 | ${show}
+$ ${node} -e "for (let i = 0; i < 200000; i++) console.log(i)" | ${take} 2
+$ yes | head -n 2
+$ ${node} -e "console.error('E'); console.log('O')" 2>&1 | ${count}
+$ ${numbers} 4 | ${tag} P >$ piped
+console.log(JSON.stringify(await Array.fromAsync(piped)));
+$ ${numbers} 2 > out.tmp
+$ ${tag} F < out.tmp
+$ ${count}
+
+try {
+  $ ${numbers} 2 | ${status} ${3}
+} catch (e) {
+  console.log(`${e instanceof ShellError} ${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// status does not read: node fails by itself (5) on macOS and Linux, but
+// on Windows a command whose reader stopped is never a failure (PLAN 5.3).
+try {
+  $ ${node} -e "process.exit(5)" | ${status} ${0}
+  console.log("no error");
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// take reads to the end: a failure everywhere.
+try {
+  $ ${node} -e "process.exit(5)" | ${take} 1
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// Between two external commands too (on Windows the parent relays them).
+try {
+  $ ${node} -e "process.exit(5)" | cat
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+try {
+  $ ${numbers} 2 | ${boom}
+} catch (e) {
+  console.log(`${e.constructor.name} ${e.message}`);
+}
+for (const bad of [plain, "x".repeat(0) || 3]) {
+  try {
+    $ ${bad}
+  } catch (e) {
+    console.log(e.message.replace(/^.*?: /, ""));
+  }
+}
+try {
+  $ ${status} ${"x"}
+} catch (e) {
+  console.log(e.message.replace(/^.*?: /, ""));
+}
+try {
+  $ ${count} 2> err.tmp
+} catch (e) {
+  console.log(e.message.replace(/^.*?: /, ""));
+}
