@@ -46,6 +46,7 @@ class Scanner {
     this.stack = [];
     this.classPending = false;
     this.casePending = -1; // depth of a `case`/`default` waiting for its `:`
+    this.doPending = []; // by depth, the `do`s whose `while` has not come
     this.edits = [];
   }
 
@@ -95,6 +96,17 @@ class Scanner {
     // A newline after a token that ends an expression ends the statement,
     // since `x $ ...` cannot continue it.
     return this.lastEndsExpression() ? "command" : "js";
+  }
+
+  // Whether the text after a `$ ` in the middle of a line reads as a command
+  // (a word, a quote or an option) rather than as JavaScript (`$ = 1`,
+  // `$ (x)`, `$ in o`).
+  looksLikeCommand(pos) {
+    let j = pos;
+    while (j < this.src.length && isBlank(this.src[j])) j++;
+    const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(this.src.slice(j, j + 20));
+    if (m) return !["in", "of", "instanceof"].includes(m[0]);
+    return /^['"\-]/.test(this.src[j] ?? "");
   }
 
   // At a line start (pos is just after a newline, or 0): a command line?
@@ -165,26 +177,35 @@ class Scanner {
         const s = this.i;
         while (this.i < src.length && (isIdChar(src[this.i]) || src[this.i] === "\\")) this.i++;
         const word = src.slice(s, this.i);
-        // `$ ` in the middle of the line, as the body of a control statement.
-        if (word === "$" && isBlank(src[this.i] ?? "") && this.lineKind() === "body") {
-          throw this.error("a command line begins its own line; put it in a block: if (c) {, a new line, $ ..., a new line, }", s);
+        // `$ ` in the middle of the line, where a statement begins: as the
+        // body of a control statement, or where it looks like a command.
+        if (word === "$" && isBlank(src[this.i] ?? "")) {
+          const kind = this.lineKind();
+          if (kind === "body" || (kind === "command" && this.looksLikeCommand(this.i))) {
+            throw this.error("a command line begins its own line; put it in a block: if (c) {, a new line, $ ..., a new line, }", s);
+          }
         }
+        // Each `do` waits for its `while`, which has no body.
+        if (word === "do") this.doPending[this.stack.length] = (this.doPending[this.stack.length] ?? 0) + 1;
         if (word === "class") this.classPending = true;
         if (word === "case" || word === "default") this.casePending = this.stack.length;
         this.setLast({ type: "word", value: word });
         continue;
       }
       if (c === "{") {
-        // The block of `do { ... } while (c)`: its `while` has no body.
-        const isDo = this.last.type === "word" && this.last.value === "do";
-        this.stack.push({ ch: "{", kind: this.braceKind(), isDo });
+        this.stack.push({ ch: "{", kind: this.braceKind() });
         this.i++;
         this.setLast({ type: "punct", value: "{" });
         continue;
       }
       if (c === "(") {
+        // The `while` of `do ... while (c)` comes after the `}` or `;` that
+        // ends the body of its `do`, at the same depth.
+        const depth = this.stack.length;
         const doWhile = this.last.type === "word" && this.last.value === "while" &&
-          this.prev.type === "punct" && this.prev.value === "}" && this.prev.isDo;
+          this.prev.type === "punct" && (this.prev.value === "}" || this.prev.value === ";") &&
+          (this.doPending[depth] ?? 0) > 0;
+        if (doWhile) this.doPending[depth]--;
         const control = !doWhile && this.last.type === "word" && (CONTROL_HEADS.has(this.last.value) ||
           (this.last.value === "await" && this.prev.type === "word" && this.prev.value === "for"));
         this.stack.push({ ch: "(", kind: control ? "control" : "paren" });
@@ -205,7 +226,7 @@ class Scanner {
         if (!open || open.ch !== want) throw this.error(`unexpected '${c}'`, this.i);
         if (open.kind === "template") throw this.error("internal error: template", this.i);
         this.i++;
-        this.setLast({ type: "punct", value: c, kind: open.kind, isDo: open.isDo });
+        this.setLast({ type: "punct", value: c, kind: open.kind });
         continue;
       }
       if (c === ":" && this.casePending === this.stack.length) {
