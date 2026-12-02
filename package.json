@@ -16,5 +16,9 @@
   "license": "MIT",
   "dependencies": {
     "acorn": "^8.19.0"
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.0"
   }
 }

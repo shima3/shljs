@@ -1,0 +1,263 @@
+;;; shljs-mode.el --- Major mode for shljs, JavaScript with command lines  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Kazuyuki Shima
+;; License: MIT (see LICENSE in https://github.com/shima3/shljs)
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "29.1"))
+;; URL: https://github.com/shima3/shljs
+
+;;; Commentary:
+
+;; shljs-mode is js-mode with the command lines of shljs: lines whose
+;; first non-blank characters are `$ ', outside strings and comments, to
+;; the end of the line (a `\' at the end goes on to the next line).
+;; docs/PLAN-ja.md 3.1 and 5.9.
+;;
+;; In a command line, quotes and `/' do not start JavaScript strings,
+;; regular expressions or comments (`$ ls /*' would start a comment in
+;; js-mode); the command line is coloured as in a shell: the command,
+;; built-ins, quoted words, `#' comments, redirections and operators.
+;; `${...}' is JavaScript.
+;;
+;; Put this file in a directory on `load-path' and add:
+;;
+;;   (require 'shljs-mode)
+;;
+;; Files named *.shljs, and scripts that begin with #!...shljs, open in it.
+
+;;; Code:
+
+(require 'js)
+
+(defgroup shljs nil
+  "Major mode for shljs, JavaScript with command lines."
+  :group 'languages
+  :prefix "shljs-")
+
+(defface shljs-command-line-face '((t :inherit font-lock-keyword-face))
+  "Face for the `$' that begins a command line.")
+
+(defface shljs-command-face '((t :inherit font-lock-function-name-face))
+  "Face for the command of a pipeline.")
+
+(defface shljs-builtin-face '((t :inherit font-lock-builtin-face))
+  "Face for a built-in command (cd, export, exit, wait, jobs, fg, bg).")
+
+(defface shljs-operator-face '((t :inherit font-lock-keyword-face))
+  "Face for pipes, lists, `&' and redirections.")
+
+(defface shljs-variable-face '((t :inherit font-lock-variable-name-face))
+  "Face for the variable of `<$' and `>$'.")
+
+(defface shljs-escape-face '((t :inherit font-lock-escape-face))
+  "Face for `\\' before a character or at the end of a line.")
+
+(defconst shljs-builtins '("cd" "export" "exit" "wait" "jobs" "fg" "bg")
+  "The built-in commands of shljs (PLAN 5.4, 5.7).")
+
+;;; Finding command lines
+
+(defun shljs--command-end ()
+  "The end of the command line that begins at point (after continuations)."
+  (end-of-line)
+  (while (and (eq (char-before) ?\\) (not (eobp)))
+    (forward-line 1)
+    (end-of-line))
+  (point))
+
+(defun shljs--command-start (pos)
+  "The beginning of the line of POS, going back over continued lines."
+  (save-excursion
+    (goto-char pos)
+    (beginning-of-line)
+    (while (and (not (bobp)) (eq (char-before (1- (point))) ?\\))
+      (forward-line -1))
+    (point)))
+
+(defun shljs-syntax-propertize (start end)
+  "Propertize from START to END as js-mode does, then the command lines.
+A command line gets the text property `shljs-command', and its quotes
+and `/' get punctuation syntax."
+  (js-syntax-propertize start end)
+  (goto-char (shljs--command-start start))
+  (while (re-search-forward "^[ \t]*\\(\\$\\)[ \t]" end t)
+    (let ((b (match-beginning 1)))
+      (if (nth 8 (save-excursion (syntax-ppss b)))
+          (goto-char (match-end 0))
+        (let ((e (progn (goto-char b) (shljs--command-end))))
+          (put-text-property b e 'shljs-command t)
+          (put-text-property b e 'font-lock-multiline t)
+          (goto-char b)
+          (while (re-search-forward "[\"'`/]" e t)
+            (put-text-property (match-beginning 0) (match-end 0)
+                               'syntax-table (string-to-syntax ".")))
+          (goto-char e))))))
+
+(defun shljs--extend-region (start end)
+  "Extend START back to the beginning of a command line that it is in.
+For `syntax-propertize-extend-region-functions'."
+  (let ((s (shljs--command-start start)))
+    (when (< s start) (cons s end))))
+
+;;; Colouring command lines
+
+(defun shljs--face (b e face)
+  "Put FACE from B to E."
+  (put-text-property b e 'face face))
+
+(defun shljs--skip-braces ()
+  "Skip `${...}' at point, with the braces inside it."
+  (let ((depth 0) (done nil))
+    (forward-char 1)                    ; $
+    (while (and (not done) (not (eobp)))
+      (pcase (char-after)
+        (?{ (setq depth (1+ depth)))
+        (?} (setq depth (1- depth)) (when (= depth 0) (setq done t))))
+      (forward-char 1))))
+
+(defun shljs--fontify-command (b e)
+  "Colour the command line from B (at the `$') to E."
+  (save-excursion
+    (goto-char b)
+    (shljs--face b (1+ b) 'shljs-command-line-face)
+    (forward-char 1)
+    (let ((first t))
+      (while (< (point) e)
+        (let ((p (point)))
+          (cond
+           ((looking-at "[ \t\n]+") (goto-char (match-end 0)))
+           ((looking-at "\\\\\n")
+            (shljs--face p (1+ p) 'shljs-escape-face)
+            (goto-char (match-end 0)))
+           ((and (eq (char-after) ?#) (memq (char-before) '(?\s ?\t)))
+            (shljs--face p (line-end-position) 'font-lock-comment-face)
+            (goto-char (line-end-position))
+            (when (eq (char-before) ?\\) (forward-char 1)))
+           ((looking-at "\\([<>]\\$\\)[ \t]+\\([[:alpha:]_$][[:alnum:]_$]*\\)")
+            (shljs--face (match-beginning 1) (match-end 1) 'shljs-operator-face)
+            (shljs--face (match-beginning 2) (match-end 2) 'shljs-variable-face)
+            (goto-char (match-end 0)))
+           ((looking-at "2>&1\\|2>>\\|2>\\|>>\\|[<>]")
+            (shljs--face p (match-end 0) 'shljs-operator-face)
+            (goto-char (match-end 0)))
+           ((looking-at "||\\|&&\\|[|;]")
+            (shljs--face p (match-end 0) 'shljs-operator-face)
+            (goto-char (match-end 0))
+            (setq first t))
+           ((eq (char-after) ?&)
+            (shljs--face p (1+ p) 'shljs-operator-face)
+            (forward-char 1))
+           (t
+            ;; A word: quotes, `${...}', escapes and plain characters.
+            (let ((word-start p))
+              (while (and (< (point) e) (not (looking-at "[ \t\n|&;<>]")))
+                (let ((q (point)))
+                  (cond
+                   ((looking-at "'[^'\n]*'?")
+                    (shljs--face q (match-end 0) 'font-lock-string-face)
+                    (goto-char (match-end 0)))
+                   ((looking-at "\"\\(?:\\\\.\\|[^\"\\\n]\\)*\"?")
+                    (shljs--face q (match-end 0) 'font-lock-string-face)
+                    (goto-char (match-end 0)))
+                   ((eq (char-after) ?`)
+                    (forward-char 1)
+                    (while (and (< (point) e) (not (eq (char-after) ?`)))
+                      (if (looking-at "\\${")
+                          (shljs--skip-braces)
+                        (shljs--face (point) (1+ (point)) 'font-lock-string-face)
+                        (forward-char (if (eq (char-after) ?\\) 2 1))))
+                    (when (eq (char-after) ?`)
+                      (shljs--face q (1+ q) 'font-lock-string-face)
+                      (shljs--face (point) (1+ (point)) 'font-lock-string-face)
+                      (forward-char 1)))
+                   ((looking-at "\\${") (shljs--skip-braces))
+                   ((looking-at "\\\\.")
+                    (shljs--face q (match-end 0) 'shljs-escape-face)
+                    (goto-char (match-end 0)))
+                   ((looking-at "[^ \t\n|&;<>'\"`$\\\\]+\\|.")
+                    ;; Plain characters: not JavaScript (js-mode coloured
+                    ;; `for' in `$ echo for').
+                    (shljs--face q (match-end 0) 'default)
+                    (goto-char (match-end 0))))))
+              (when first
+                (let ((word (buffer-substring-no-properties word-start (point))))
+                  (when (string-match-p "\\`[^'\"`$\\\\]+\\'" word)
+                    (shljs--face word-start (point)
+                                 (if (member word shljs-builtins)
+                                     'shljs-builtin-face
+                                   'shljs-command-face)))))
+              (setq first nil)))))))))
+
+(defun shljs--fontify-commands (limit)
+  "Colour the command lines from point to LIMIT.
+A matcher of `font-lock-keywords' that colours by itself and returns nil."
+  (let ((pos (point)))
+    (when (and (> pos (point-min)) (get-text-property (1- pos) 'shljs-command))
+      (setq pos (or (previous-single-property-change pos 'shljs-command) (point-min))))
+    (while (< pos limit)
+      (let ((b (if (get-text-property pos 'shljs-command)
+                   pos
+                 (next-single-property-change pos 'shljs-command nil limit))))
+        (if (>= b limit)
+            (setq pos limit)
+          (let ((e (next-single-property-change b 'shljs-command nil (point-max))))
+            (shljs--fontify-command b e)
+            (setq pos e))))))
+  nil)
+
+;;; Indentation
+
+(defun shljs--command-line-at-p (pos)
+  "Non-nil if POS is in a command line."
+  (syntax-propertize (min (point-max) (1+ pos)))
+  (get-text-property pos 'shljs-command))
+
+(defun shljs--continued-expression-p (orig)
+  "Call ORIG, `js--continued-expression-p', unless a command line is before.
+The end of a command line (`-l', `&') is not a JavaScript operator."
+  (if (and (derived-mode-p 'shljs-mode)
+           (save-excursion
+             (back-to-indentation)
+             (forward-comment (- (point)))
+             (and (> (point) (point-min))
+                  (shljs--command-line-at-p (1- (point))))))
+      nil
+    (funcall orig)))
+
+(advice-add 'js--continued-expression-p :around #'shljs--continued-expression-p)
+
+(defun shljs-indent-line ()
+  "Indent the line: a continued command line one level more than its first line."
+  (interactive)
+  (let ((cont (save-excursion
+                (beginning-of-line)
+                (and (not (bobp))
+                     (eq (char-before (1- (point))) ?\\)
+                     (shljs--command-line-at-p (- (point) 2))
+                     (progn (goto-char (shljs--command-start (point)))
+                            (current-indentation))))))
+    (if (not cont)
+        (js-indent-line)
+      (let ((offset (- (current-column) (current-indentation))))
+        (indent-line-to (+ cont js-indent-level))
+        (when (> offset 0) (forward-char offset))))))
+
+;;; The mode
+
+;;;###autoload
+(define-derived-mode shljs-mode js-mode "shljs"
+  "Major mode for shljs: JavaScript with command lines (`$ ls -l')."
+  (setq-local syntax-propertize-function #'shljs-syntax-propertize)
+  (add-hook 'syntax-propertize-extend-region-functions #'shljs--extend-region nil t)
+  (setq-local indent-line-function #'shljs-indent-line)
+  (setq-local font-lock-multiline t)
+  (font-lock-add-keywords nil '((shljs--fontify-commands)) 'append))
+
+;;;###autoload
+(add-to-list 'auto-mode-alist '("\\.shljs\\'" . shljs-mode))
+;;;###autoload
+(add-to-list 'interpreter-mode-alist '("shljs" . shljs-mode))
+
+(provide 'shljs-mode)
+
+;;; shljs-mode.el ends here
