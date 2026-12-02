@@ -71,3 +71,33 @@ test("redirections and data streams", () => {
   ].join("\n"));
   assert.equal(r.status, 0);
 });
+
+test("pipelines and command functions", () => {
+  const r = spawnSync(process.execPath, [bin, "pipe.shljs"], { cwd, encoding: "utf8", input: "in1\nin2\nin3\n" });
+  rmSync(new URL("./scripts/out.tmp", import.meta.url), { force: true });
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "E:early",
+    "A", "B",
+    "T:a", "T:b",
+    'number 1', 'number 2', 'number 3',
+    "1", "2",
+    'object [1,2]', 'object {"k":"v"}', 'object null',
+    'number 0', 'number 1', 'number 2',
+    "0", "1",
+    "y", "y",
+    "2 lines",
+    '["P:1","P:2","P:3","P:4"]',
+    "F:1", "F:2",
+    "3 lines",
+    "true 3 [0,3] status: exit status 3",
+    '5 [5,0] /' + 'NODE/: exit status 5',
+    "RangeError boom",
+    "plain is not a command function; define it with command function",
+    "the command ${...} is a number, not a string or a command function",
+    "the command function status returned a string, not an exit status (an integer)",
+    "'2>' works only for an external command; count is a command function",
+    "",
+  ].join("\n").replace("/NODE/", process.execPath));
+  assert.equal(r.status, 0);
+});

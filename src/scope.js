@@ -89,19 +89,26 @@ function declare(scope, name) {
 // how `name` is declared there for a `>$ name`: null if it is not (the line
 // then declares it), else "let", "const", "var", "function", "class",
 // "import" or "param".
-export function analyze(src) {
+//
+// fnStarts has the positions of the command functions (`async function`
+// there); commands tells, for each, where its mark goes: {name, line, at},
+// where at is "prelude" (the top level), the position just after the `{` of
+// the block or function body that declares it, or null (a case of a switch).
+export function analyze(src, fnStarts = new Set()) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
     allowAwaitOutsideFunction: true, locations: true,
   });
   const found = new Map();
   const switches = [];
+  const commands = [];
 
   function visit(node, scope) {
     if (!isNode(node)) return;
     switch (node.type) {
       case "Program": {
         const s = newScope(scope);
+        s.insertAt = "prelude";
         hoistedVars(node, s);
         lexicalDecls(node.body, s);
         for (const c of node.body) visit(c, s);
@@ -110,7 +117,11 @@ export function analyze(src) {
       case "FunctionDeclaration":
       case "FunctionExpression":
       case "ArrowFunctionExpression": {
+        if (node.type === "FunctionDeclaration" && fnStarts.has(node.start)) {
+          commands.push({ name: node.id.name, line: node.loc.start.line, at: scope.insertAt ?? null });
+        }
         const s = newScope(scope);
+        if (node.body.type === "BlockStatement") s.insertAt = node.body.start + 1;
         if (node.type === "FunctionExpression" && node.id) s.names.set(node.id.name, "function");
         for (const p of node.params) for (const n of patternNames(p)) s.names.set(n, "param");
         for (const p of node.params) visit(p, s);
@@ -126,6 +137,7 @@ export function analyze(src) {
       case "BlockStatement":
       case "StaticBlock": {
         const s = newScope(scope);
+        s.insertAt = src.indexOf("{", node.start) + 1;
         lexicalDecls(node.body, s);
         for (const c of node.body) visit(c, s);
         return;
@@ -190,5 +202,5 @@ export function analyze(src) {
   // After the command lines have been generated: the switches whose cases
   // declare names with `>$`, as [start, end, names] (positions in src).
   const hoisted = () => switches.filter((s) => s.hoist.size > 0).map((s) => [s.start, s.end, [...s.hoist]]);
-  return { found, hoisted };
+  return { found, hoisted, commands };
 }

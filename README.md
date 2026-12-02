@@ -24,7 +24,7 @@ shljs is a transpiler to Node.js JavaScript, with a helper written in Rust for j
 
 ## Running
 
-Stage 2 runs one external command in each command line, with its redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`). It needs Node.js 22.15 or later and the package acorn (`npm install`):
+Stage 3 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`). It needs Node.js 22.15 or later and the package acorn (`npm install`):
 
 ```
 bin/shljs.js script.shljs [ARG ...]
@@ -32,7 +32,7 @@ bin/shljs.js --emit script.shljs     # print the JavaScript it becomes
 npm test
 ```
 
-Until stage 5, read a data stream with `for await`, and a function that has a command line must be written `async` (an arrow function given to `forEach` too), or Node.js reports a syntax error. On Windows, commands of Git Bash (MSYS) such as `printf` and `sh` parse their command line again, so `*`, quotes and `\` in arguments may not reach them as written (docs/PLAN-ja.md, 6).
+Until stage 5, read a data stream with `for await` (in a command function too: `for await (const x of input)`), write `await out.put(x)` in a command function that writes much, and a function that has a command line must be written `async` (an arrow function given to `forEach` too), or Node.js reports a syntax error. On Windows, commands of Git Bash (MSYS) such as `printf` and `sh` parse their command line again, so `*`, quotes and `\` in arguments may not reach them as written (docs/PLAN-ja.md, 6).
 
 ## License
 

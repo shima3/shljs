@@ -1,16 +1,17 @@
 // The runtime of shljs: what the transpiled code calls. docs/PLAN-ja.md 3 and
-// 4.3. Stage 2: one external command, its arguments, its redirections and
-// its exit status, and data streams.
+// 4.3. Stage 3: a pipeline of external commands and command functions, its
+// redirections and its exit status, and data streams.
 
 import { spawn } from "node:child_process";
-import { closeSync, openSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, openSync } from "node:fs";
 import { constants } from "node:os";
+import { createInterface } from "node:readline";
 import { StringDecoder } from "node:string_decoder";
 
 // The error of a command that failed (PLAN 3.8). `||` and `&&` will catch
-// this class only.
+// this class only. In a pipeline, statuses has the status of each command.
 export class ShellError extends Error {
-  constructor(message, { status, signal = null, command, file, line }) {
+  constructor(message, { status, signal = null, command, file, line, statuses = [status] }) {
     super(message);
     this.name = "ShellError";
     this.status = status;
@@ -18,6 +19,7 @@ export class ShellError extends Error {
     this.command = command;
     this.file = file;
     this.line = line;
+    this.statuses = statuses;
   }
 }
 
@@ -30,11 +32,20 @@ export class ReaderStopped extends Error {
   }
 }
 
+// What reading or writing a data stream of a pipeline throws after Ctrl-C
+// (PLAN 3.9): a command function can only be stopped there.
+export class Interrupted extends Error {
+  constructor() {
+    super("interrupted");
+    this.name = "Interrupted";
+  }
+}
+
 // A data stream: an iterable queue (PLAN 3.4). put adds a value, close ends
 // it; once closed, nothing can be added. Read it with `for await`. A reader
-// that stops early (break) stops the writer. close(error) makes the reader
-// throw error after the last value: so a command after `>$` reports its
-// failure where its output is read to the end (PLAN 3.6).
+// that stops early (break, or cancel) stops the writer. close(error) makes
+// the reader throw error after the last value: so a command after `>$`
+// reports its failure where its output is read to the end (PLAN 3.6).
 export class DataStream {
   #queue = [];
   #closed = false;
@@ -42,21 +53,46 @@ export class DataStream {
   #waiters = [];
   #stopped = false;
   #onStop = [];
+  #interrupted = false;
 
   get closed() { return this.#closed; }
   get stopped() { return this.#stopped; }
 
+  // Adds a value. Returns a promise that lets the other commands of the
+  // pipeline run: a writer that goes on for long awaits it (`await
+  // out.put(x)`), as JavaScript runs nothing else while a loop goes on
+  // without await.
   put(value) {
+    if (this.#interrupted) throw new Interrupted();
     if (this.#stopped) throw new ReaderStopped();
     if (this.#closed) throw new Error("put on a closed data stream");
     this.#queue.push(value);
     this.#wake();
+    return new Promise((resolve) => setImmediate(resolve));
   }
 
   close(error = null) {
     if (this.#closed) return;
     this.#closed = true;
     this.#error = error;
+    this.#wake();
+  }
+
+  // The reader stops reading: the values left are dropped, and put throws
+  // ReaderStopped.
+  cancel() {
+    if (this.#stopped) return;
+    this.#stopped = true;
+    this.#queue = [];
+    const fs = this.#onStop;
+    this.#onStop = [];
+    for (const f of fs) f();
+    this.#wake();
+  }
+
+  // Ctrl-C: reading and writing throw Interrupted.
+  interrupt() {
+    this.#interrupted = true;
     this.#wake();
   }
 
@@ -72,19 +108,12 @@ export class DataStream {
     for (const w of ws) w();
   }
 
-  #stop() {
-    if (this.#stopped) return;
-    this.#stopped = true;
-    this.#queue = [];
-    const fs = this.#onStop;
-    this.#onStop = [];
-    for (const f of fs) f();
-  }
-
   async *[Symbol.asyncIterator]() {
     let done = false;
     try {
       for (;;) {
+        if (this.#interrupted) throw new Interrupted();
+        if (this.#stopped) { done = true; return; }
         if (this.#queue.length > 0) { yield this.#queue.shift(); continue; }
         if (this.#closed) {
           done = true;
@@ -96,10 +125,19 @@ export class DataStream {
         await new Promise((resolve) => this.#waiters.push(resolve));
       }
     } finally {
-      if (!done) this.#stop();
+      if (!done) this.cancel();
     }
   }
 }
+
+// Command functions (`command function f(args, input, out)`) carry this mark,
+// which the transpiled code puts on them (PLAN 3.3).
+const COMMAND = Symbol("shljs.command");
+export function command(f) {
+  f[COMMAND] = true;
+  return f;
+}
+const isCommand = (f) => typeof f === "function" && f[COMMAND] === true;
 
 // The value of a `${...}` word, to tell it from a literal word.
 class Value {
@@ -115,6 +153,9 @@ function describe(x) {
   if (Array.isArray(x)) return "an array";
   return typeof x === "object" ? "an object" : `a ${typeof x}`;
 }
+
+// A value as a line for an external command or a terminal (PLAN 3.7).
+const asLine = (x) => `${typeof x === "string" ? x : String(x)}\n`;
 
 // The arguments for an external command: the value of `${...}` becomes a
 // string, and an array becomes one argument for each element (PLAN 3.5).
@@ -138,90 +179,114 @@ function openFile(path, flags, where) {
   }
 }
 
-// Works out the command and its redirections, opening the files, before the
-// command starts. Returns what execute needs.
-function prepare(file, line, words, redirs, capture) {
-  let name;
+// The pipe to the next command of a pipeline, in io before it is known.
+const NEXT = { next: true };
+
+// Works out one command of a pipeline and its redirections, opening the
+// files (into fds), before anything starts.
+function prepareStage(file, line, words, redirs, capture, last, fds) {
   const first = words[0];
+  let name;
+  let fn = null;
   if (first instanceof Value) {
     if (typeof first.value === "string") name = first.value;
+    else if (isCommand(first.value)) { fn = first.value; name = fn.name || "(command function)"; }
     else if (typeof first.value === "function") {
-      throw new TypeError(`${file}:${line}: command functions are not supported yet (stage 3)`);
+      throw new TypeError(`${file}:${line}: ${first.value.name || "the function"} is not a command function; define it with command function`);
     } else {
       throw new TypeError(`${file}:${line}: the command \${...} is ${describe(first.value)}, not a string or a command function`);
     }
   } else {
     name = first;
   }
-  const args = externalArgs(words.slice(1));
-  const where = { command: [name, ...args], file, line };
-  const fds = [];
-  // Each of in, out and err: "inherit", {fd}, {source} (an iterable) or
-  // {sink} (a data stream).
-  const io = { 0: "inherit", 1: "inherit", 2: "inherit" };
+  // A command function gets the values of its arguments as they are (PLAN
+  // 3.5); an external command gets strings.
+  const args = fn ? words.slice(1).map((w) => (w instanceof Value ? w.value : w)) : externalArgs(words.slice(1));
+  const where = { command: [name, ...(fn ? [] : args)], file, line };
+  // Each of in, out and err: "inherit", {fd}, {source} (an iterable),
+  // {sink, close} (a data stream) or NEXT.
+  const io = { 0: "inherit", 1: last ? "inherit" : NEXT, 2: "inherit" };
   const bad = (msg) => new TypeError(`${file}:${line}: ${msg}`);
-  try {
-    for (const r of redirs) {
-      const t = r.target instanceof Value ? r.target.value : r.target;
-      const literal = !(r.target instanceof Value);
-      if (r.op === "<" || r.op === "<$") {
-        if (typeof t === "string") {
-          if (r.op === "<$") throw bad(`'<$' needs an iterable that is not a string; for a file, write < \${...}`);
-          fds.push(openFile(t, "r", where));
-          io[0] = { fd: fds.at(-1) };
-        } else if (isIterable(t)) {
-          io[0] = { source: t };
-        } else {
-          throw bad(`'${r.op}' needs ${r.op === "<" ? "a file name or " : ""}an iterable, not ${describe(t)}`);
-        }
-      } else if (r.op === ">" || r.op === ">>") {
-        if (typeof t === "string") {
-          fds.push(openFile(t, r.op === ">" ? "w" : "a", where));
-          io[r.fd] = { fd: fds.at(-1) };
-        } else if (t instanceof DataStream && r.op === ">" && !literal) {
-          io[r.fd] = { sink: t };
-        } else if (t instanceof DataStream) {
-          throw bad("'>>' cannot add to a data stream; '>' adds to it without closing it");
-        } else {
-          throw bad(`'${r.op}' needs a file name${r.op === ">" ? " or a data stream" : ""}, not ${describe(t)}`);
-        }
-      } else if (r.op === ">$") {
-        io[1] = { sink: capture };
-      } else if (r.op === ">&") {
-        io[2] = io[1] === "inherit" ? { fd: 1 } : io[1];
+  for (const r of redirs) {
+    const t = r.target instanceof Value ? r.target.value : r.target;
+    if (fn && r.fd === 2) throw bad(`'2${r.op}' works only for an external command; ${name} is a command function`);
+    if (r.op === "<" || r.op === "<$") {
+      if (typeof t === "string") {
+        if (r.op === "<$") throw bad(`'<$' needs an iterable that is not a string; for a file, write < \${...}`);
+        fds.push(openFile(t, "r", where));
+        io[0] = { fd: fds.at(-1) };
+      } else if (isIterable(t)) {
+        io[0] = { source: t };
+      } else {
+        throw bad(`'${r.op}' needs ${r.op === "<" ? "a file name or " : ""}an iterable, not ${describe(t)}`);
       }
+    } else if (r.op === ">" || r.op === ">>") {
+      if (typeof t === "string") {
+        fds.push(openFile(t, r.op === ">" ? "w" : "a", where));
+        io[r.fd] = { fd: fds.at(-1) };
+      } else if (t instanceof DataStream && r.op === ">") {
+        io[r.fd] = { sink: t, close: false };
+      } else if (t instanceof DataStream) {
+        throw bad("'>>' cannot add to a data stream; '>' adds to it without closing it");
+      } else {
+        throw bad(`'${r.op}' needs a file name${r.op === ">" ? " or a data stream" : ""}, not ${describe(t)}`);
+      }
+    } else if (r.op === ">$") {
+      // capture() closes it, with the error of the pipeline if it failed.
+      io[1] = { sink: capture, close: false };
+    } else if (r.op === ">&") {
+      io[2] = io[1] === "inherit" ? { fd: 1 } : io[1];
     }
+  }
+  return { name, args, fn, io, where };
+}
+
+// Works out a pipeline: stages are [words, redirs] each.
+function prepare(file, line, stages, capture) {
+  const fds = [];
+  try {
+    const prepared = stages.map(([words, redirs], k) => prepareStage(file, line, words, redirs, capture, k === stages.length - 1, fds));
+    return { stages: prepared, fds, file, line };
   } catch (e) {
     for (const fd of fds) closeSync(fd);
     throw e;
   }
-  return { name, args, io, fds, where };
 }
 
-// Writes the values of source to a pipe, one line each: a string as it is,
-// another value made a string (PLAN 3.7). Stops when the pipe closes.
+const END = Symbol("end");
+
+// Writes the values of source to a pipe, one line each (PLAN 3.7). Stops
+// when the pipe closes; a data stream it reads from is then cancelled, so
+// that its writer stops.
 async function feed(pipe, source) {
+  const it = typeof source[Symbol.asyncIterator] === "function" ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
   let open = true;
   const ended = new Promise((resolve) => {
-    pipe.on("error", () => { open = false; resolve(); });
-    pipe.on("close", () => { open = false; resolve(); });
+    pipe.on("error", () => { open = false; resolve(END); });
+    pipe.on("close", () => { open = false; resolve(END); });
   });
+  let finished = false;
   try {
-    for await (const x of source) {
-      if (!open) break;
-      const text = `${typeof x === "string" ? x : String(x)}\n`;
-      if (!pipe.write(text)) {
+    while (open) {
+      const n = await Promise.race([it.next(), ended]);
+      if (n === END) break;
+      if (n.done) { finished = true; break; }
+      if (!pipe.write(asLine(n.value))) {
         await Promise.race([new Promise((resolve) => pipe.once("drain", resolve)), ended]);
       }
     }
   } finally {
     if (open) pipe.end();
+    if (!finished) {
+      if (source instanceof DataStream) source.cancel();
+      else Promise.resolve(it.return?.()).catch(() => {});
+    }
   }
 }
 
 // Puts the lines of a pipe into a data stream, without the newline at their
 // end (PLAN 3.7). If the reader of the stream stops, closes the pipe, so that
-// the command gets SIGPIPE when it writes again.
+// the command gets SIGPIPE when it writes again. Resolves to "stopped" then.
 function drain(pipe, sink) {
   return new Promise((resolve) => {
     const decoder = new StringDecoder("utf8");
@@ -252,70 +317,215 @@ function drain(pipe, sink) {
   });
 }
 
-async function execute({ name, args, io, fds, where }) {
-  const stdio = [0, 1, 2].map((k) => {
-    const x = io[k];
+// The lines of a readable stream (a file, or the standard input), as an async
+// iterable, without their newlines.
+async function* lines(readable) {
+  const rl = createInterface({ input: readable, crlfDelay: Infinity });
+  try {
+    for await (const l of rl) yield l;
+  } finally {
+    rl.close();
+  }
+}
+
+// Writes the values of a data stream to a writable stream (a file, or the
+// standard output), one line each.
+async function write(stream, writable) {
+  try {
+    for await (const x of stream) {
+      if (!writable.write(asLine(x))) await new Promise((resolve) => writable.once("drain", resolve));
+    }
+  } catch (e) {
+    if (!(e instanceof Interrupted)) throw e;
+  }
+}
+
+// Starts an external command. input is "inherit", {fd}, {source} or {os}
+// (the stdout of the command before); out and err as in prepareStage, with
+// {pipe: true} for an OS pipe to the next. Returns {child, done}, where done
+// resolves to {code, signal, error, stopped}.
+function startExternal(stage, input, out, err, owned) {
+  const fdOf = (x) => {
     if (x === "inherit") return "inherit";
     if (x.fd !== undefined) return x.fd;
+    if (x.os) return x.os;
     return "pipe";
+  };
+  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)] });
+  // The parent keeps no end of a pipe between two commands, so that the
+  // writer gets SIGPIPE when the reader ends.
+  if (input.os) input.os.destroy();
+  const exited = new Promise((resolve) => {
+    child.on("error", (error) => resolve({ error }));
+    child.on("close", (code, signal) => resolve({ code, signal }));
   });
-  // Ctrl-C goes to the command, which is in the same process group; shljs
-  // waits for it to end instead of ending at once (PLAN 3.9).
-  const onInt = () => {};
+  const work = [];
+  let inputError = null;
+  if (input.source) {
+    work.push(feed(child.stdin, input.source).catch((e) => { inputError = e; child.stdin.destroy(); }));
+  }
+  if (out.sink) work.push(drain(child.stdout, out.sink));
+  if (err.sink) work.push(drain(child.stderr, err.sink));
+  const done = (async () => {
+    const r = await exited;
+    const results = await Promise.all(work);
+    if (out.sink && out.close) out.sink.close();
+    if (input.source instanceof DataStream && owned.has(input.source)) input.source.cancel();
+    // A command whose reader stopped fails only as it ends: by SIGPIPE it does
+    // not fail, by an exit status it does, as in bash with pipefail.
+    return { ...r, inputError };
+  })();
+  return { child, done };
+}
+
+// Starts a command function. input is "inherit", {fd} or {source}; out is
+// "inherit", {fd} or {sink, close}.
+// The streams it makes of {fd} own those descriptors: they go into kept.
+function startFunction(stage, input, out, owned, kept) {
+  if (input.fd !== undefined) kept.add(input.fd);
+  if (out.fd !== undefined) kept.add(out.fd);
+  let source;
+  if (input === "inherit") source = lines(process.stdin);
+  else if (input.fd !== undefined) source = lines(createReadStream(null, { fd: input.fd, autoClose: true }));
+  else source = input.source;
+  let sink;
+  let writer = null;
+  if (out.sink) {
+    sink = out.sink;
+  } else {
+    sink = new DataStream();
+    owned.add(sink);
+    const writable = out === "inherit" ? process.stdout : createWriteStream(null, { fd: out.fd, autoClose: true });
+    writer = write(sink, writable).finally(() => { if (writable !== process.stdout) writable.end(); });
+  }
+  const done = (async () => {
+    let result;
+    try {
+      const status = await stage.fn(stage.args, source, sink);
+      if (status !== undefined && (typeof status !== "number" || !Number.isInteger(status))) {
+        result = { error: new TypeError(`${stage.where.file}:${stage.where.line}: the command function ${stage.name} returned ${describe(status)}, not an exit status (an integer)`) };
+      } else {
+        result = { code: status ?? 0 };
+      }
+    } catch (e) {
+      if (e instanceof ReaderStopped) result = { code: 0, stopped: true };
+      else if (e instanceof Interrupted) result = { code: null, signal: "SIGINT" };
+      else result = { error: e, thrown: true };
+    }
+    // The function has ended: its output ends, and what it did not read
+    // stops being written.
+    if (!out.sink || out.close) sink.close();
+    if (source instanceof DataStream && owned.has(source)) source.cancel();
+    if (writer) await writer;
+    return result;
+  })();
+  return { done };
+}
+
+const statusOf = (r) => {
+  if (r.stopped) return 0;
+  if (r.signal) return r.signal === "SIGPIPE" ? 0 : 128 + (constants.signals[r.signal] ?? 0);
+  return r.code ?? 0;
+};
+
+async function execute({ stages, fds, file, line }) {
+  const owned = new Set(); // the data streams the runtime made
+  const kept = new Set(); // the descriptors that streams of functions close
+  const started = [];
+  // Ctrl-C goes to the external commands, which are in the same process
+  // group, and stops the command functions where they read or write; shljs
+  // waits for the pipeline to end instead of ending at once (PLAN 3.9).
+  let interrupted = false;
+  const onInt = () => {
+    interrupted = true;
+    for (const s of owned) s.interrupt();
+  };
   process.on("SIGINT", onInt);
   try {
-    let child;
     try {
-      child = spawn(name, args, { stdio });
+      let input = stages[0].io[0];
+      stages.forEach((stage, k) => {
+        const next = stages[k + 1];
+        let out = stage.io[1];
+        let err = stage.io[2];
+        let link = null;
+        if (out === NEXT) {
+          // External commands are joined by an OS pipe, unless the standard
+          // error goes into it too; a command function by a data stream.
+          if (!stage.fn && !next.fn && err !== NEXT) {
+            out = { pipe: true };
+          } else {
+            link = new DataStream();
+            owned.add(link);
+            out = { sink: link, close: true };
+          }
+          if (err === NEXT) err = { sink: link, close: false };
+        }
+        let s;
+        if (stage.fn) {
+          s = startFunction(stage, input, out, owned, kept);
+        } else {
+          s = startExternal(stage, input, out, err, owned);
+        }
+        started.push({ stage, ...s });
+        if (next) {
+          input = link ? { source: link } : { os: s.child.stdout };
+          // A redirection of the input of a later command wins over the pipe.
+          if (next.io[0] !== "inherit") {
+            if (link) link.cancel();
+            else s.child.stdout.destroy();
+            input = next.io[0];
+          }
+        }
+      });
     } finally {
-      for (const fd of fds) closeSync(fd);
+      for (const fd of fds) if (!kept.has(fd)) closeSync(fd);
     }
-    const exited = new Promise((resolve) => {
-      child.on("error", (error) => resolve({ error }));
-      child.on("close", (code, signal) => resolve({ code, signal }));
+    const results = await Promise.all(started.map((s) => s.done));
+    // An error thrown by a command function goes on as it is (PLAN 3.3).
+    const thrown = results.find((r) => r.thrown);
+    if (thrown) throw thrown.error;
+    const statuses = results.map(statusOf);
+    let failed = -1;
+    results.forEach((r, k) => {
+      if (r.error || r.inputError || statuses[k] !== 0) failed = k;
     });
-    const work = [];
-    let inputError = null;
-    if (io[0].source) {
-      work.push(feed(child.stdin, io[0].source).catch((e) => { inputError = e; child.stdin.destroy(); }));
+    if (failed < 0) return;
+    const r = results[failed];
+    const name = started[failed].stage.name;
+    const where = (status, signal = null) => ({
+      command: started[failed].stage.where.command, file, line, status, signal,
+      statuses: statuses.map((x, k) => (k === failed ? status : x)),
+    });
+    if (r.error) {
+      if (r.error instanceof TypeError) throw r.error;
+      if (r.error.code === "ENOENT") throw new ShellError(`${name}: command not found`, where(127));
+      if (r.error.code === "EACCES") throw new ShellError(`${name}: permission denied`, where(126));
+      throw new ShellError(`${name}: ${r.error.message}`, where(126));
     }
-    if (io[1].sink) work.push(drain(child.stdout, io[1].sink));
-    if (io[2].sink) work.push(drain(child.stderr, io[2].sink));
-    const { code, signal, error } = await exited;
-    // A command whose reader stopped reading ends as it can (by SIGPIPE, or
-    // by an error when it writes): that is not a failure (PLAN 3.8).
-    const readerStopped = (await Promise.all(work)).includes("stopped");
-    if (error) {
-      if (error.code === "ENOENT") throw new ShellError(`${name}: command not found`, { status: 127, ...where });
-      if (error.code === "EACCES") throw new ShellError(`${name}: permission denied`, { status: 126, ...where });
-      throw new ShellError(`${name}: ${error.message}`, { status: 126, ...where });
-    }
-    if (inputError) throw inputError;
-    // A command stopped by SIGPIPE is not a failure (PLAN 3.8).
-    if (readerStopped) return;
-    if (signal && signal !== "SIGPIPE") {
-      const status = 128 + (constants.signals[signal] ?? 0);
-      throw new ShellError(`${name}: killed by ${signal}`, { status, signal, ...where });
-    }
-    if (code !== 0 && code !== null) throw new ShellError(`${name}: exit status ${code}`, { status: code, ...where });
+    if (r.inputError) throw r.inputError;
+    if (r.signal === "SIGINT" && interrupted) throw new ShellError(`${name}: interrupted`, where(130, "SIGINT"));
+    if (r.signal) throw new ShellError(`${name}: killed by ${r.signal}`, where(statuses[failed], r.signal));
+    throw new ShellError(`${name}: exit status ${statuses[failed]}`, where(statuses[failed]));
   } finally {
     process.off("SIGINT", onInt);
   }
 }
 
 // Runs a command line and waits for it: words are strings (literal words and
-// template literals) and Values (`${...}`); redirs are {fd, op, target}.
-export async function run(file, line, words, redirs = []) {
-  await execute(prepare(file, line, words, redirs, null));
+// template literals) and Values (`${...}`); redirs are {fd, op, target}; rest
+// has the later commands of a pipeline, as [words, redirs] each.
+export async function run(file, line, words, redirs = [], rest = []) {
+  await execute(prepare(file, line, [[words, redirs], ...rest], null));
 }
 
 // Runs a command line whose output goes into a new data stream (`>$ name`),
 // and returns the stream at once, without waiting for the command. The
 // stream is closed when the command ends; if it failed, the reader gets the
 // error after the last line (PLAN 3.6).
-export function capture(file, line, words, redirs) {
+export function capture(file, line, words, redirs = [], rest = []) {
   const s = new DataStream();
-  const prep = prepare(file, line, words, redirs, s);
+  const prep = prepare(file, line, [[words, redirs], ...rest], s);
   execute(prep).then(() => s.close(), (e) => s.close(e));
   return s;
 }

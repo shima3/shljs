@@ -111,8 +111,8 @@ test("comments in a command line", () => {
   assert.equal(body("$ echo a#b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a#b"], []);');
 });
 
-test("what stage 2 does not support", () => {
-  fails("$ ls | wc", /'\|' in a command line is not supported yet/);
+test("what stage 3 does not support", () => {
+  fails("$ ls || wc", /'\|\|' in a command line is not supported yet/);
   fails("$ ls && pwd", /'&' in a command line/);
   fails("$ cat << EOF", /here document/);
   fails("$ ls >& x", /only 2>&1/);
@@ -180,4 +180,34 @@ test(">$ declares the variable or assigns to a visible one", () => {
 
 test("a JavaScript syntax error with >$ is reported with its line", () => {
   fails("$ ls >$ xs\nlet = = 1;", /^t\.shljs:2: /);
+});
+
+test("pipelines", () => {
+  assert.equal(body("$ ls -l | ${f} a ${x} | wc > out"),
+    'await __shljs.run(__shljs_file, 1, ["ls", "-l"], [], [[[__shljs.v((f)), "a", __shljs.v((x))], []], [["wc"], [{ fd: 1, op: ">", target: "out" }]]]);');
+  assert.equal(body("$ a 2>&1 | b"), 'await __shljs.run(__shljs_file, 1, ["a"], [{ fd: 2, op: ">&", target: 1 }], [[["b"], []]]);');
+  assert.match(body("$ a | b >$ xs"), /^let xs = __shljs\.capture\(__shljs_file, 1, \["a"\], \[\], \[\[\["b"\], \[\{ fd: 1, op: ">\$" \}\]\]\]\);$/);
+  fails("$ a |", /missing after '\|'/);
+  fails("$ | a", /missing before '\|'/);
+  fails("$ a > x | b", /only the last command of a pipeline can redirect its output/);
+  fails("$ a >$ x | b", /only the last command/);
+  fails("$ a | b < x", /only the first command of a pipeline can redirect its input/);
+  fails("$ a >| b", /needs a file/);
+});
+
+test("command functions", () => {
+  const out = t("command function up(args, input, out) {\n  out.put(1)\n}\n$ ${up}");
+  const lines = out.split("\n");
+  assert.match(lines[0], /const __shljs_file = "t\.shljs"; __shljs\.command\(up\); async function up\(args, input, out\) \{$/);
+  assert.equal(lines.length, 4);
+  // In a block or a function, the mark goes at its head, where the function
+  // is hoisted to.
+  assert.equal(body("{\n  command function f(a, i, o) {}\n}"), "{ __shljs.command(f);\n  async function f(a, i, o) {}\n}");
+  assert.equal(body("async function g() {\n  command function f(a, i, o) {}\n}"),
+    "async function g() { __shljs.command(f);\n  async function f(a, i, o) {}\n}");
+  // `command` is still a name elsewhere.
+  assert.equal(body("const command = 1;\nf(command)"), "const command = 1;\nf(command)");
+  fails("export command function f(a, i, o) {}", /export command function is not supported yet/);
+  fails("x = command function f() {}", /statement of its own/);
+  fails("switch (a) {\ncase 1:\n  command function f(a, i, o) {}\n}", /^t\.shljs:3: .*switch/);
 });
