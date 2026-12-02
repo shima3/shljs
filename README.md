@@ -1,0 +1,25 @@
+# shljs
+
+shljs (Shell-like JavaScript) is JavaScript with shell command lines. A line that begins with `$ ` at the start of a statement runs a command:
+
+```js
+command function upper(args, input, out) {
+  for (const x of input) out.put(x.toUpperCase());
+}
+
+for (const f of ["a.txt", "b.txt"]) {
+$ wc -l ${f} >> counts.txt
+}
+$ ls | ${upper} >$ names
+```
+
+- External commands and command functions (written in JavaScript) join in the same pipeline. JavaScript values flow between command functions as they are; they become lines only at the boundary with an external command.
+- `>$ name` puts the output into a data stream in a variable, without waiting for the command to end.
+- A failed command throws an exception that carries the exit status.
+- It has an interactive mode with job control.
+
+shljs is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
+
+## License
+
+MIT License. See [LICENSE](LICENSE).

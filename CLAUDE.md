@@ -1,0 +1,19 @@
+# CLAUDE.md
+
+Notes for AI agents (Claude Code) working in this repository. Keep it short: it is read at the start of every session.
+
+## Who you are
+
+- Your machine is in `git config user.name` (`m1 Shima`, `m2 Shima`, `m4 Shima`, ...). Every clone uses the same GitHub account (shima3), so begin each PR title, PR description and comment with your machine (`M4: ...`, 「M4 のレビューです」).
+- Talk to the user in Japanese. When you ask the user a question with choices, number them and say that a number is an answer: the user often answers from another device.
+
+## Before you act
+
+- The specification and design are in docs/PLAN-ja.md. Change the plan there before you change the behavior.
+- Push and merge only when the user says so. Never rebase a pushed commit.
+- Write documents for developers in English, except the plan, which is in Japanese for now.
+- Commit messages: a summary of 50–70 characters, a blank line, then what changed, why, and what you ran.
+
+## Related
+
+- shljs may reuse code from consh-rs (`consh/rust` in shima3/conma, MIT License). Record the file and the date it was copied from. shljs does not use the ConMa VM.
