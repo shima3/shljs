@@ -1,0 +1,69 @@
+import { DataStream } from "shljs";
+// Redirections and data streams (stage 2). node prints the lines, so that
+// the test runs the same on Windows.
+const node = process.execPath;
+const print = "for (const a of process.argv.slice(1)) console.log(a)";
+const upper = "process.stdin.on('data', (d) => process.stdout.write(d.toString().toUpperCase()))";
+const fail = "console.log('partial'); process.exit(4)";
+const both = "console.error('err'); console.log('out')";
+
+$ ${node} -e ${print} a b c >$ lines
+for await (const l of lines) console.log(`got ${l}`);
+
+let later;
+$ ${node} -e ${print} x y >$ later
+console.log(JSON.stringify(await Array.fromAsync(later)));
+
+$ ${node} -e ${upper} < ${["p", 1, { toString: () => "obj" }]}
+$ ${node} -e ${print} to-file > out.tmp
+$ ${node} -e ${print} more >> `out.tmp`
+$ ${node} -e ${upper} < out.tmp
+
+$ ${node} -e ${print} s1 s2 >$ src
+$ ${node} -e ${upper} <$ src
+
+{
+  $ ${node} -e ${both} >$ merged 2>&1
+  for await (const l of merged) console.log(`merged ${l}`);
+}
+
+const into = new DataStream();
+$ ${node} -e ${print} one > ${into}
+$ ${node} -e ${print} two > ${into}
+into.close();
+console.log(JSON.stringify(await Array.fromAsync(into)));
+
+$ ${node} -e ${fail} >$ failing
+try {
+  for await (const l of failing) console.log(`f ${l}`);
+} catch (e) {
+  console.log(`caught ${e.status} line ${e.line}`);
+}
+
+// A long output, of which the reader takes 3 lines. (A node that writes in
+// an endless loop would not notice the closed pipe, as yes does.)
+$ ${node} -e "for (let i = 0; i < 200000; i++) console.log(i)" >$ endless
+let n = 0;
+for await (const l of endless) if (++n === 3) break;
+console.log(`stopped after ${n}`);
+
+$ ${node} -e ${both} 2> err.tmp
+$ ${node} -e ${upper} < err.tmp
+
+try {
+  $ ${node} -e ${upper} < no-such-file.tmp
+} catch (e) {
+  console.log(`${e.status} ${e.message}`);
+}
+for (const bad of [42, "s"]) {
+  try {
+    $ ${node} -e ${upper} <$ bad
+  } catch (e) {
+    console.log(e.constructor.name);
+  }
+}
+try {
+  $ ${node} -e ${print} x > ${42}
+} catch (e) {
+  console.log(e.message.replace(/^.*: /, ""));
+}
