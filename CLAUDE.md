@@ -12,6 +12,7 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 - The specification and design are in docs/PLAN-ja.md. Change the plan there before you change the behavior.
 - Push and merge only when the user says so. Never rebase a pushed commit.
 - An open pull request has a `wait-` label that names whoever acts next (`wait-m4`, `wait-i7`, `wait-user`, ...), used as in shima3/conma docs/dev/CONTRIBUTING.md, Branches 6 (Whose turn): whoever posts a comment changes the label in the same step.
+- A message of only 「cPR」 or 「PR確認」 is the signal to check the pull requests, in shima3/shljs and shima3/conma, as shima3/conma CONTRIBUTING, Branches 6 ("Check your PRs") says.
 - Write documents for developers in English, except the plan, which is in Japanese for now.
 - Commit messages: a summary of 50–70 characters, a blank line, then what changed, why, and what you ran.
 
