@@ -26,7 +26,9 @@ export function startRepl({ shell = false } = {}) {
   const input = terminal ? process.stdin : new PassThrough();
   let ready = () => {};
   let buffering = false;
-  const server = repl.start({ prompt: PROMPTS[mode], ignoreUndefined: true, input, output: process.stdout, terminal });
+  // No preview: in the shell mode it showed completed file names before Tab
+  // (shima3/shljs#6), and the repl sets it once, for both modes.
+  const server = repl.start({ prompt: PROMPTS[mode], ignoreUndefined: true, input, output: process.stdout, terminal, preview: false });
   // In the shell mode, Tab completes file names, not JavaScript (which made
   // `cat` into `catch`, shima3/shljs#6).
   const completeJs = server.completer;
