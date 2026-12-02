@@ -1,0 +1,10 @@
+{
+  "name": "shljs",
+  "version": "0.1.0",
+  "description": "Shell-like JavaScript: JavaScript with shell command lines",
+  "type": "module",
+  "bin": { "shljs": "bin/shljs.js" },
+  "engines": { "node": ">=22.15" },
+  "scripts": { "test": "node --test test/" },
+  "license": "MIT"
+}

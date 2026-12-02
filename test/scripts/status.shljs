@@ -1,0 +1,22 @@
+import { ShellError } from "./lib.shljs";
+try {
+  $ sh -c 'exit 3'
+} catch (e) {
+  console.log(e instanceof ShellError, e.status, e.signal, e.line, JSON.stringify(e.command));
+}
+try {
+  $ sh -c 'kill -TERM $$'
+} catch (e) {
+  console.log(e.status, e.signal);
+}
+try {
+  $ no-such-command-shljs
+} catch (e) {
+  console.log(e.status, e.message);
+}
+async function f(x) {
+  $ echo in f ${x}
+}
+await f(1);
+$ false
+console.log("not reached");

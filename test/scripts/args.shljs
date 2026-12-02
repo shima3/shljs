@@ -1,0 +1,4 @@
+const name = "world";
+const xs = ["x y", 2];
+$ printf "[%s]\n" hello ${name} 'a  b' "c\"d" ${xs} `t-${name}` ${process.argv.slice(2)}
+$ ${"echo"} first word

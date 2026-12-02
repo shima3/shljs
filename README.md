@@ -20,6 +20,16 @@ $ ls | ${upper} >$ names
 
 shljs is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
 
+## Running
+
+Stage 1 runs one external command in each command line. It needs Node.js 22.15 or later and no packages:
+
+```
+bin/shljs.js script.shljs [ARG ...]
+bin/shljs.js --emit script.shljs     # print the JavaScript it becomes
+npm test
+```
+
 ## License
 
 MIT License. See [LICENSE](LICENSE).

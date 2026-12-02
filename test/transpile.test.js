@@ -1,0 +1,103 @@
+// Tests of the transpiler: which lines are command lines, and what they
+// become. Run with `npm test` (node --test).
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { transpile, TranspileError } from "../src/transpile.js";
+
+const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
+// The body without the prelude on the first line.
+const body = (src) => t(src).replace(/^import .*?const __shljs_file = "t.shljs"; /, "");
+const isCommand = (src, line) => body(src).split("\n")[line - 1].trimStart().startsWith("await __shljs.run(");
+const fails = (src, re) => assert.throws(() => t(src), (e) => e instanceof TranspileError && re.test(e.message));
+
+test("a command line at the top level, with words", () => {
+  assert.equal(body("$ echo a 'b c' \"d\\\"e\" f\\ g"),
+    'await __shljs.run(__shljs_file, 1, ["echo", "a", "b c", "d\\"e", "f g"]);');
+});
+
+test("${...} and template literals", () => {
+  assert.equal(body("$ echo ${x + 1} `a${y}b`"),
+    'await __shljs.run(__shljs_file, 1, ["echo", __shljs.v((x + 1)), (`a${y}b`)]);');
+  assert.equal(body('$ echo ${ "}" }'), 'await __shljs.run(__shljs_file, 1, ["echo", __shljs.v(( "}" ))]);');
+  assert.equal(body("$ ${cmd} x"), 'await __shljs.run(__shljs_file, 1, [__shljs.v((cmd)), "x"]);');
+});
+
+test("backslashes in double quotes, as in bash", () => {
+  assert.equal(body('$ printf "%s\\n" "a\\$b" "c\\\\d"'),
+    'await __shljs.run(__shljs_file, 1, ["printf", "%s\\\\n", "a$b", "c\\\\d"]);');
+});
+
+test("quotes join into one word", () => {
+  assert.equal(body("$ echo a'b'\"c\""), 'await __shljs.run(__shljs_file, 1, ["echo", "abc"]);');
+  assert.equal(body("$ echo ''"), 'await __shljs.run(__shljs_file, 1, ["echo", ""]);');
+});
+
+test("indented, in blocks, after statements", () => {
+  assert.ok(isCommand("if (a) {\n    $ ls\n}", 2));
+  assert.ok(isCommand("for (const x of xs) {\n\t$ ls\n}", 2));
+  assert.ok(isCommand("let a = 1;\n$ ls", 2));
+  assert.ok(isCommand("let a = 1\n$ ls", 2));
+  assert.ok(isCommand("f()\n$ ls", 2));
+  assert.ok(isCommand("if (a) {\n} else {\n  $ ls\n}", 3));
+  assert.ok(isCommand("switch (a) {\ncase 1:\n  $ ls\n}", 3));
+  assert.ok(isCommand("x = { a: 1 }\n$ ls", 2));
+  assert.ok(isCommand("$ ls\n$ pwd", 1));
+  assert.ok(isCommand("$ ls\n$ pwd", 2));
+});
+
+test("not command lines", () => {
+  const same = (src) => assert.equal(body(src), src);
+  same("const s = `\n$ ls\n`;");
+  same("/*\n$ ls\n*/");
+  same("x = a +\n$ ls");
+  same("f(a,\n$ ls)");
+  same("x = {\n$ ls\n}");
+  same("class A {\n$ x() {}\n}");
+  same("x = `${\n$ ls\n}`");
+  same("$.ajax()");
+  same("$(x)");
+  same("x = $ + 1");
+});
+
+test("a control statement without braces", () => {
+  fails("if (a)\n  $ ls", /body of a control statement/);
+  fails("while (a)\n$ ls", /body of a control statement/);
+  fails("if (a) {} else\n$ ls", /body of a control statement/);
+});
+
+test("regular expressions and division", () => {
+  assert.ok(isCommand("x = a / 2\n$ ls", 2));
+  assert.ok(isCommand("x = /a\\/b/g\n$ ls", 2));
+  assert.ok(isCommand("if (/{/.test(s)) {\n$ ls\n}", 2));
+});
+
+test("line numbers stay", () => {
+  const src = "$ echo ${[\n1,\n2]} \\\n  x\nfoo()\n$ ls";
+  const out = body(src).split("\n");
+  assert.equal(out.length, src.split("\n").length);
+  assert.equal(out[4], "foo()");
+  assert.match(out[5], /run\(__shljs_file, 6,/);
+});
+
+test("a shebang line is replaced by the prelude", () => {
+  const out = t("#!/usr/bin/env shljs\n$ ls");
+  assert.equal(out.split("\n").length, 2);
+  assert.match(out.split("\n")[0], /^import \* as __shljs/);
+});
+
+test("comments in a command line", () => {
+  assert.equal(body("$ echo a # b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a"]);');
+  assert.equal(body("$ echo a#b"), 'await __shljs.run(__shljs_file, 1, ["echo", "a#b"]);');
+});
+
+test("what stage 1 does not support", () => {
+  fails("$ ls | wc", /'\|' in a command line is not supported yet/);
+  fails("$ ls > x", /'>' in a command line/);
+  fails("$ ls && pwd", /'&' in a command line/);
+  fails("$ ls *.js", /glob/);
+  fails("$ echo a${x}", /template literal/);
+  fails("$ echo ${x}b", /template literal/);
+  fails("$ echo 'a", /unterminated/);
+  fails("$ echo ${}", /empty/);
+});
