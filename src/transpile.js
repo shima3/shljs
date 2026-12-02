@@ -459,7 +459,8 @@ function parseCommandLine(sc, pos) {
       if (c === ">" && src[i] === ">") { op = ">>"; i++; }
       else if (src[i] === "$" && src[i + 1] !== "{") { op = c + "$"; i++; }
       else if (c === ">" && src[i] === "&") {
-        if (fd === 2 && src[i + 1] === "1" && !/[^\s]/.test(src[i + 2] ?? " ")) {
+        // After `2>&1`, a blank, `;`, `|` or `&` may follow at once.
+        if (fd === 2 && src[i + 1] === "1" && /[\s;|&]/.test(src[i + 2] ?? " ")) {
           redirs.push({ fd: 2, op: ">&", target: 1, at });
           i += 2;
           continue;

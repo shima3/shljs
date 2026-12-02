@@ -221,6 +221,11 @@ test("lists of pipelines", () => {
   assert.equal(body("$ echo a&&b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["echo", "a"], []]], ["&&", () => [["b"], []]]]);');
   assert.equal(body("$ a 2>&1 && b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], ["&&", () => [["b"], []]]]);');
   assert.equal(body("$ echo 'a;b' \\&"), 'await __shljs.run(__shljs_file, 1, ["echo", "a;b", "&"], []);');
+  // `2>&1` followed at once by ; | && (shima3/shljs#4).
+  assert.equal(body("$ a 2>&1;b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], [";", () => [["b"], []]]]);');
+  assert.equal(body("$ a 2>&1|b"), 'await __shljs.run(__shljs_file, 1, ["a"], [{ fd: 2, op: ">&", target: 1 }], [[["b"], []]]);');
+  assert.equal(body("$ a 2>&1&&b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], ["&&", () => [["b"], []]]]);');
+  fails("$ a 2>&12", /only 2>&1/);
   fails("$ a & b", /'&' can stand only at the end/);
   fails("$ a &&", /missing after '&&'/);
   fails("$ && a", /missing before '&&'/);
