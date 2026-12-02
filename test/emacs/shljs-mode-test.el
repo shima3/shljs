@@ -1,0 +1,92 @@
+;;; shljs-mode-test.el --- Tests of shljs-mode  -*- lexical-binding: t; -*-
+
+;; Run by test/emacs.test.js:
+;; emacs --batch -L editors/emacs -l test/emacs/shljs-mode-test.el -f ert-run-tests-batch-and-exit
+
+(require 'ert)
+(require 'shljs-mode)
+
+(defmacro shljs-test-with (text &rest body)
+  "Run BODY in a shljs-mode buffer of TEXT, coloured."
+  (declare (indent 1))
+  `(with-temp-buffer
+     (insert ,text)
+     (shljs-mode)
+     (font-lock-ensure)
+     (goto-char (point-min))
+     ,@body))
+
+(defun shljs-test-face (token &optional nth)
+  "The face of the NTH (from 0) TOKEN in the buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (search-forward token nil nil (1+ (or nth 0)))
+    (get-text-property (match-beginning 0) 'face)))
+
+(defun shljs-test-has (face token &optional nth)
+  "Non-nil if FACE is the face (or one of the faces) of TOKEN."
+  (let ((f (shljs-test-face token nth)))
+    (if (listp f) (memq face f) (eq face f))))
+
+(ert-deftest shljs-command-line ()
+  (shljs-test-with "$ ls -l ${dir} | wc -l > out.txt # note\n"
+    (should (shljs-test-has 'shljs-command-line-face "$"))
+    (should (shljs-test-has 'shljs-command-face "ls"))
+    (should (shljs-test-has 'shljs-operator-face "|"))
+    (should (shljs-test-has 'shljs-command-face "wc"))
+    (should (shljs-test-has 'shljs-operator-face ">"))
+    (should (shljs-test-has 'font-lock-comment-face "# note"))
+    (should (shljs-test-has 'default "-l"))
+    (should (shljs-test-has 'default "out.txt"))))
+
+(ert-deftest shljs-block-builtins-quotes ()
+  (shljs-test-with "function f() {\n  $ cd /tmp && echo 'it''s' \"c\\\"d\" 2>&1 &\n  return 1;\n}\n"
+    (should (shljs-test-has 'shljs-builtin-face "cd"))
+    (should (shljs-test-has 'shljs-operator-face "&&"))
+    (should (shljs-test-has 'shljs-command-face "echo"))
+    (should (shljs-test-has 'font-lock-string-face "'it'"))
+    (should (shljs-test-has 'font-lock-string-face "\"c"))
+    (should (shljs-test-has 'shljs-operator-face "2>&1"))
+    (should (shljs-test-has 'font-lock-keyword-face "return"))
+    ;; The quotes of the command line do not start strings.
+    (should-not (nth 3 (syntax-ppss (progn (search-forward "return") (point)))))))
+
+(ert-deftest shljs-not-js-comments-or-regexps ()
+  (shljs-test-with "$ ls /* | grep // && cat a/b\nconst n = 1; // c\n"
+    (search-forward "const")
+    (should-not (nth 8 (syntax-ppss (point))))
+    (should (shljs-test-has 'shljs-command-face "grep"))
+    ;; The JavaScript comment after it is one.
+    (should (nth 4 (syntax-ppss (progn (search-forward "// c") (point)))))))
+
+(ert-deftest shljs-continuation-and-capture ()
+  (shljs-test-with "$ grep x \\\n  `${a}.txt` >$ lines\nconst n = 1;\n"
+    (should (shljs-test-has 'shljs-escape-face "\\"))
+    (should (shljs-test-has 'font-lock-string-face "`"))
+    (should (shljs-test-has 'shljs-operator-face ">$"))
+    (should (shljs-test-has 'shljs-variable-face "lines"))
+    (should-not (get-text-property (progn (search-forward "const") (match-beginning 0)) 'shljs-command))))
+
+(ert-deftest shljs-not-command-lines ()
+  (dolist (text '("const s = \"$ ls\";\n" "// $ ls\n" "/*\n$ ls\n*/\n" "const t = `\n$ ls\n`;\n" "$x = 1;\n"))
+    (shljs-test-with text
+      (should-not (text-property-any (point-min) (point-max) 'shljs-command t)))))
+
+(ert-deftest shljs-js-words-in-command-lines ()
+  (shljs-test-with "$ echo for if return\n"
+    (should (shljs-test-has 'default "for"))
+    (should (shljs-test-has 'default "return"))))
+
+(ert-deftest shljs-indentation ()
+  (let ((text "function f() {\nif (c) {\n$ ls -l\n$ sleep 1 &\n$ grep x \\\ny\nconst n = 1;\n}\n}\n"))
+    (shljs-test-with text
+      (setq indent-tabs-mode nil)
+      (setq-local js-indent-level 2)
+      (indent-region (point-min) (point-max))
+      (should (equal (buffer-string)
+                     "function f() {\n  if (c) {\n    $ ls -l\n    $ sleep 1 &\n    $ grep x \\\n      y\n    const n = 1;\n  }\n}\n")))))
+
+(ert-deftest shljs-auto-mode ()
+  (should (eq (cdr (assoc "\\.shljs\\'" auto-mode-alist)) 'shljs-mode)))
+
+;;; shljs-mode-test.el ends here

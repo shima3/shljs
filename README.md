@@ -44,6 +44,27 @@ npm run build-helper
 
 Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (shljs warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows, commands of Git Bash (MSYS) such as `printf` and `sh` parse their command line again, so `*`, quotes and `\` in arguments may not reach them as written (docs/PLAN-ja.md, 6).
 
+## Editors
+
+`editors/` has syntax colouring for shljs files (`*.shljs`, and scripts that begin with `#!...shljs`): command lines are coloured as in a shell, the rest as JavaScript (docs/PLAN-ja.md, 5.9).
+
+- VS Code (`editors/vscode`): link the folder into the extensions of VS Code and reload the window.
+
+  ```sh
+  ln -s "$PWD/editors/vscode" ~/.vscode/extensions/shljs
+  ```
+
+  To try it without installing: `code --extensionDevelopmentPath="$PWD/editors/vscode" test/scripts/list.shljs`.
+
+- Emacs 29 or later (`editors/emacs/shljs-mode.el`, derived from js-mode): add to your init file
+
+  ```elisp
+  (add-to-list 'load-path "/path/to/shljs/editors/emacs")
+  (require 'shljs-mode)
+  ```
+
+  To try it without changing your init file: `emacs -Q -L editors/emacs -l shljs-mode test/scripts/list.shljs`.
+
 ## License
 
 MIT License. See [LICENSE](LICENSE).

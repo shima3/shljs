@@ -1,0 +1,193 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "shljs",
+  "scopeName": "source.shljs",
+  "comment": "shljs: JavaScript with command lines (docs/PLAN-ja.md 3, 5.9). The JavaScript is VS Code's own grammar; the injection finds command lines, lines whose first non-blank characters are `$ `, outside strings and comments.",
+  "patterns": [
+    {
+      "include": "source.js"
+    }
+  ],
+  "injections": {
+    "L:source.shljs -string -comment -meta.command-line.shljs": {
+      "patterns": [
+        {
+          "include": "#command-line"
+        }
+      ]
+    }
+  },
+  "repository": {
+    "command-line": {
+      "comment": "From `$ ` to the end of the line; a `\\` at the end goes on to the next line. vscode-textmate adds a newline to each line, and `$` matches after it too: the end is before the newline.",
+      "name": "meta.command-line.shljs",
+      "begin": "^\\s*(\\$)(?=[ \\t])",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.command-line.shljs"
+        }
+      },
+      "end": "(?<!\\\\)(?=\\n)|(?<![\\\\\\n])\\z",
+      "patterns": [
+        {
+          "include": "#command-name"
+        },
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#continuation"
+        },
+        {
+          "include": "#redirection"
+        },
+        {
+          "include": "#operator"
+        },
+        {
+          "include": "#word"
+        }
+      ]
+    },
+    "command-name": {
+      "comment": "The first word of a pipeline: after `$ `, `|`, `&&`, `||` or `;`.",
+      "match": "(?:\\G|(?<=\\|\\||&&|[|;]))[ \\t]*(?:(cd|export|exit|wait|jobs|fg|bg)|([^\\s|&;<>'\"`#$\\\\]+))(?=[\\s|&;<>]|$)",
+      "captures": {
+        "1": {
+          "name": "support.function.builtin.shljs"
+        },
+        "2": {
+          "name": "entity.name.function.command.shljs"
+        }
+      }
+    },
+    "comment": {
+      "comment": "`#` at the start of a word, to the end of the line (as in bash).",
+      "match": "(?<=[ \\t])#.*$",
+      "name": "comment.line.number-sign.shljs"
+    },
+    "continuation": {
+      "match": "\\\\$",
+      "name": "constant.character.escape.line-continuation.shljs"
+    },
+    "redirection": {
+      "patterns": [
+        {
+          "comment": "`<$ name` and `>$ name`.",
+          "match": "(<\\$|>\\$)[ \\t]+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.redirect.shljs"
+            },
+            "2": {
+              "name": "variable.other.readwrite.shljs"
+            }
+          }
+        },
+        {
+          "match": "(?<![^\\s|&;])(?:2>&1|2>>?|>>|<|>)",
+          "name": "keyword.operator.redirect.shljs"
+        }
+      ]
+    },
+    "operator": {
+      "patterns": [
+        {
+          "match": "\\|\\||&&|;",
+          "name": "keyword.operator.list.shljs"
+        },
+        {
+          "match": "\\|",
+          "name": "keyword.operator.pipe.shljs"
+        },
+        {
+          "match": "&",
+          "name": "keyword.operator.background.shljs"
+        }
+      ]
+    },
+    "word": {
+      "patterns": [
+        {
+          "include": "#interpolation"
+        },
+        {
+          "include": "#string-single"
+        },
+        {
+          "include": "#string-double"
+        },
+        {
+          "include": "#template"
+        },
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.shljs"
+        },
+        {
+          "match": "[*?]",
+          "name": "keyword.operator.glob.shljs"
+        }
+      ]
+    },
+    "interpolation": {
+      "comment": "`${expression}`: JavaScript.",
+      "name": "meta.embedded.expression.shljs",
+      "begin": "\\$\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.shljs"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.shljs"
+        }
+      },
+      "contentName": "source.js",
+      "patterns": [
+        {
+          "include": "source.js"
+        }
+      ]
+    },
+    "string-single": {
+      "name": "string.quoted.single.shljs",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.shljs"
+        }
+      ]
+    },
+    "string-double": {
+      "comment": "No `${}` inside: `\\` escapes only `\"`, `\\`, `$` and a backquote (PLAN 3.5).",
+      "name": "string.quoted.double.shljs",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "match": "\\\\[\"\\\\$`]",
+          "name": "constant.character.escape.shljs"
+        }
+      ]
+    },
+    "template": {
+      "name": "string.template.shljs",
+      "begin": "`",
+      "end": "`",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.shljs"
+        },
+        {
+          "include": "#interpolation"
+        }
+      ]
+    }
+  }
+}

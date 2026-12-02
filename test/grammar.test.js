@@ -1,0 +1,137 @@
+// Tests of the TextMate grammar for VS Code (editors/vscode, PLAN 5.9),
+// with vscode-textmate. The grammar includes VS Code's JavaScript grammar
+// (source.js), which is not on npm: the tests use a small one in its place,
+// and VS Code's own too when it is installed in one of the usual places.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import vsctm from "vscode-textmate";
+import oniguruma from "vscode-oniguruma";
+
+const require = createRequire(import.meta.url);
+const grammarFile = fileURLToPath(new URL("../editors/vscode/syntaxes/shljs.tmLanguage.json", import.meta.url));
+// The app folders of VS Code on macOS, Windows (shima3/shljs#9) and Linux.
+const vscodeApps = [
+  "/Applications/Visual Studio Code.app/Contents/Resources/app",
+  process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Programs", "Microsoft VS Code", "resources", "app"),
+  process.env.ProgramFiles && join(process.env.ProgramFiles, "Microsoft VS Code", "resources", "app"),
+  "/usr/share/code/resources/app",
+  "/opt/visual-studio-code/resources/app",
+  "/snap/code/current/usr/share/code/resources/app",
+];
+const vscodeJs = vscodeApps
+  .filter(Boolean)
+  .map((app) => join(app, "extensions", "javascript", "syntaxes", "JavaScript.tmLanguage.json"))
+  .find((f) => existsSync(f));
+
+// A small JavaScript: comments, strings, template literals and blocks.
+const smallJs = {
+  scopeName: "source.js",
+  patterns: [
+    { match: "//.*$", name: "comment.line.double-slash.js" },
+    { begin: "/\\*", end: "\\*/", name: "comment.block.js" },
+    { begin: "'", end: "'", name: "string.quoted.single.js" },
+    { begin: "\"", end: "\"", name: "string.quoted.double.js" },
+    { begin: "`", end: "`", name: "string.template.js" },
+    { begin: "\\{", end: "\\}", name: "meta.block.js", patterns: [{ include: "$self" }] },
+    { match: "\\b(function|const|let|for|of|if)\\b", name: "storage.type.js" },
+  ],
+};
+
+const wasm = readFileSync(require.resolve("vscode-oniguruma/release/onig.wasm")).buffer;
+const onig = oniguruma.loadWASM(wasm).then(() => ({
+  createOnigScanner: (patterns) => new oniguruma.OnigScanner(patterns),
+  createOnigString: (s) => new oniguruma.OnigString(s),
+}));
+
+async function load(js) {
+  const registry = new vsctm.Registry({
+    onigLib: onig,
+    loadGrammar: async (scope) => {
+      if (scope === "source.shljs") return vsctm.parseRawGrammar(readFileSync(grammarFile, "utf8"), grammarFile);
+      if (scope === "source.js") return js;
+      return null;
+    },
+  });
+  return registry.loadGrammar("source.shljs");
+}
+
+// The tokens of text: [text, scopes] for each.
+function tokenize(grammar, text) {
+  let stack = vsctm.INITIAL;
+  const tokens = [];
+  for (const line of text.split("\n")) {
+    const r = grammar.tokenizeLine(line, stack);
+    for (const t of r.tokens) tokens.push([line.slice(t.startIndex, t.endIndex), t.scopes]);
+    stack = r.ruleStack;
+  }
+  return tokens;
+}
+
+// The scopes of the first token that is text (after the token after).
+function scopes(tokens, text, after = null) {
+  let k = after === null ? 0 : tokens.findIndex(([t]) => t === after) + 1;
+  for (; k < tokens.length; k++) if (tokens[k][0] === text) return tokens[k][1];
+  assert.fail(`no token ${JSON.stringify(text)} in ${JSON.stringify(tokens.map(([t]) => t))}`);
+}
+
+const has = (tokens, text, scope, after) => assert.ok(scopes(tokens, text, after).includes(scope), `${text}: ${scopes(tokens, text, after).join(" ")}`);
+const inCommand = (tokens, text) => scopes(tokens, text).includes("meta.command-line.shljs");
+
+function cases(name, js) {
+  test(`grammar (${name}): a command line`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "$ ls -l ${dir} | wc -l > out.txt # note");
+    has(t, "$", "keyword.other.command-line.shljs");
+    has(t, "ls", "entity.name.function.command.shljs");
+    has(t, "${", "punctuation.definition.template-expression.begin.shljs");
+    has(t, "|", "keyword.operator.pipe.shljs");
+    has(t, "wc", "entity.name.function.command.shljs");
+    has(t, ">", "keyword.operator.redirect.shljs");
+    has(t, "# note", "comment.line.number-sign.shljs");
+    assert.ok(!scopes(t, " -l ", "ls").includes("entity.name.function.command.shljs"));
+  });
+
+  test(`grammar (${name}): in a block, built-ins, quotes and lists`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "function f() {\n  $ cd /tmp && echo 'a b' \"c\\\"d\" 2>&1 &\n}");
+    has(t, "cd", "support.function.builtin.shljs");
+    has(t, "&&", "keyword.operator.list.shljs");
+    has(t, "echo", "entity.name.function.command.shljs");
+    has(t, "'", "string.quoted.single.shljs");
+    has(t, "\\\"", "constant.character.escape.shljs");
+    has(t, "2>&1", "keyword.operator.redirect.shljs");
+    has(t, "&", "keyword.operator.background.shljs", "2>&1");
+    assert.ok(!inCommand(t, "}"));
+  });
+
+  test(`grammar (${name}): a line that goes on, >$ and template literals`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "$ grep x \\\n  `${a}.txt` >$ lines\nconst n = 1;");
+    has(t, "\\", "constant.character.escape.line-continuation.shljs");
+    has(t, "`", "string.template.shljs");
+    has(t, ">$", "keyword.operator.redirect.shljs");
+    has(t, "lines", "variable.other.readwrite.shljs");
+    assert.ok(inCommand(t, "lines"));
+    assert.ok(!tokenize(g, "$ grep x \\\n  y\nconst n = 1;").some(([text, s]) => text.includes("const") && s.includes("meta.command-line.shljs")));
+  });
+
+  test(`grammar (${name}): not command lines`, async () => {
+    const g = await load(js);
+    for (const src of ["const s = \"$ ls\";", "// $ ls", "/*\n$ ls\n*/", "const t = `\n$ ls\n`;", "$x = 1;"]) {
+      const t = tokenize(g, src);
+      assert.ok(t.every(([, s]) => !s.includes("meta.command-line.shljs")), src);
+    }
+  });
+}
+
+cases("a small JavaScript", smallJs);
+if (vscodeJs) {
+  cases("VS Code's JavaScript", vsctm.parseRawGrammar(readFileSync(vscodeJs, "utf8"), vscodeJs));
+} else {
+  test("grammar (VS Code's JavaScript)", { skip: "VS Code is not installed" }, () => {});
+}
