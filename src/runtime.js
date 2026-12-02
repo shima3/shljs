@@ -308,9 +308,12 @@ function drain(pipe, sink, onStopped = () => {}) {
       }
     };
     pipe.on("data", (chunk) => {
+      // rest has no newline: only the new chunk is searched, so that a long
+      // line in many chunks is not searched again and again (shima3/shljs#8).
+      const k = chunk.lastIndexOf(10);
       const buf = rest.length > 0 ? Buffer.concat([rest, chunk]) : chunk;
-      const last = buf.lastIndexOf(10);
-      if (last < 0) { rest = buf; return; }
+      if (k < 0) { rest = buf; return; }
+      const last = buf.length - chunk.length + k;
       const whole = buf.subarray(0, last);
       rest = buf.subarray(last + 1);
       let text = null;
