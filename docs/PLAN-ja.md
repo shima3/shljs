@@ -230,7 +230,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 5. await の補いと警告、ソースマップ。2026-12-03 に await の補いと警告を作った（5.5）。ソースマップは後に回した（6）。
 6. 対話モード。2026-12-03 に作った（5.6）。
 7. Rust のヘルパーとジョブ制御。2026-12-03 に作った（5.7）。consh-rs のコードは使っていない（consh-rs にはジョブ制御がない、4.5）。
-8. Windows。
+8. Windows。2026-12-03 に、直しやすいものだけ直すことにした（5.8）。
 9. エディター向けの構文定義。2026-12-03 に VS Code と Emacs のものを作った（5.9）。
 
 ### 5.1 段階 1 の結果（2026-12-02）
@@ -344,6 +344,17 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - ジョブの番号は、表にある番号の最大に 1 を足したもの（bash と同じ）。
 - macOS では、`cat &` を `fg` すると `cat: stdin: Interrupted system call` で終わる。bash でも同じになる（macOS の `cat` のふるまい）。
 - テスト：`test/jobs.test.js`。ヘルパーだけのテスト（段の終了状態、起動できないコマンド、`2>&1`、誤った引数）と、`script` で作った疑似端末での対話モードのテスト（Ctrl-Z、`jobs`、`bg`、`fg`、`&` のジョブの `Done` と `Exit`、今のジョブ、Ctrl-C）。Windows とヘルパーがないときは飛ばす。Linux の `script` の書き方（`-qfc`）は確かめていない。
+### 5.8 段階 8：Windows（2026-12-03）
+
+範囲は、2026-12-03 にユーザーが選んだ案（三つのうちの中くらい）のとおり：6 に挙げた Windows の違いのうち、直しやすいものだけを直し、残りは制限として書く。作るのは I7。
+
+- Git Bash（MSYS）のコマンドの glob：Windows では、外部コマンドの環境の `MSYS` に `noglob` を足して起動する。これで `*`、`?`、`[...]`、`{a,b}` の展開が止まる。利用者が `MSYS` に `glob` か `noglob` を書いていれば、それに従う。引用符（`'q'` が `q` になる）と `\` の解釈は、`MSYS` では止められないので直さず、制限として README と 6 に書く。
+- コードページ：Windows では、データストリームに入れる出力の行（`>$`、`> ${データストリーム}`、コマンド型関数へのパイプ）を、UTF-8 として正しければ UTF-8 で、正しくなければ端末のコードページ（`chcp` で一度だけ調べる。I7 では 932 = Shift_JIS）で読む。ファイルへのリダイレクトと外部コマンドどうしのパイプは、バイトのまま通すので変わらない。macOS と Linux は今までどおり UTF-8 だけで読む。
+- `cd`：Windows では、`/c/Users` のような Git Bash の形のパスを `C:\Users` に直してから移る。ドライブ文字のない形（`/tmp`、`/usr/bin`）は、`cygpath -w` があればそれで直す。なければ今までどおりエラーにする。
+- PowerShell で Ctrl-Z と Enter で入力が終わらない件：shljs を通さずに、PowerShell で `node -e "process.stdin.pipe(process.stdout)"` を直接走らせても、Ctrl-Z と Enter で終わらず、Ctrl-Z は文字（0x1A）としてそのまま読まれた（2026-12-03、ユーザーが I7 で確かめた）。Windows の Node.js のふるまいで、shljs のせいではないので、直さない。
+- 終了状態とシグナル（128 + 番号）、Ctrl-C、ジョブ制御は、今までどおり Windows では扱わない（制限）。
+- テスト：`test/windows.test.js`（`test/scripts/windows.shljs` を走らせる）。Windows でだけ走り、`cd /c/`、`MSYS=noglob`（Git Bash の `printf` があるとき）、コードページ 932 の行（`chcp` が 932 のとき）、UTF-8 の行を確かめる。走らせる人の `MSYS` は外す。I7 の Git Bash（全部）と PowerShell（`printf` がないので glob の部分を飛ばす）で通った。
+
 ### 5.9 段階 9 の結果（2026-12-03）
 
 決め方は、2026-12-03 にユーザーが選んだ案のとおり（対象のエディターは VS Code と Emacs）。段階 8（Windows）は I7 が受け持つ。
@@ -366,4 +377,4 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - 対話モードの `$` だけの行は、JavaScript としては正しい式文である（jQuery の `$` など）。切り替えに使うことでよいか。2026-12-03、切り替えに使うことにした（5.6）。
 - `export 変数名=${式}` を書けるか。2026-12-03、書けることにした（5.4）。
 - ライセンス（ConMa と同じ MIT を想定）。
-- Windows をどこまで対象にするか。I7 の確かめたところ（shima3/shljs#1、2026-12-02）では、Windows の `spawn` は引数を一本のコマンド行にまとめて渡し、Git Bash（MSYS）のコマンド（`printf`、`sh`、`echo` など）はそれを自分で分け直すときに、glob（`*`、`{a,b}`）、引用符、`\` を解釈する。そのため、`${x}` の値や引用した文字列をそのまま渡すという 3.5 の約束が、MSYS のコマンドには守れない（`node` のような Windows のプログラムには、引数がそのまま届く）。`MSYS=noglob` で glob は止まるが、引用符と `\` は直らない。また、シグナルがないので、3.8 の終了状態（128 + シグナルの番号）と 3.9 の Ctrl-C は Windows では成り立たない（MSYS の `sh` が自分に SIGTERM を送ると、Node.js には code 3840、signal null が届く）。出力は UTF-8 として読む（5.2）ので、Windows のコードページ（I7 では 932）で出すコマンド（`cmd /c echo` や `chcp` など）の日本語は、`>$` で文字化けする（shima3/shljs#2 の I7 のレビュー）。対話モードでは、PowerShell の端末で、標準入力を読むコマンド（`node -e "process.stdin.pipe(process.stdout)"`）が Ctrl-Z と Enter で終わらなかった（shima3/shljs#6、ユーザーが I7 で試した。shljs を通さないときと比べておらず、原因は分かっていない）。パイプについては、外部コマンドどうしを親が中継すること（OS のパイプより遅い）と、読む側が止まった書き手を失敗としないこと（5.3）で合わせたが、ほかの組み合わせ（Windows のプログラムどうし、`2>&1 |`）は確かめていない。組み込みの `cd` は `process.chdir` を使うので、Windows の形のパス（`C:\Users`）しか読めず、Git Bash の形（`/c/Users`）はエラーになる（shima3/shljs#4 の I7 のレビュー）。
+- Windows をどこまで対象にするか。2026-12-03、段階 8 で直しやすいものだけ直すことにした（5.8）。そこで、glob は `MSYS=noglob` で止め、`>$` の文字化けはコンソールのコードページで読んで直し、`cd` は Git Bash の形のパスを読むようにした。PowerShell の Ctrl-Z は Windows の Node.js のふるまいと分かった。残るのは、MSYS のコマンドが引用符と `\` を解釈し直すこと、シグナルと Ctrl-C、ジョブ制御、パイプのほかの組み合わせである。以下は段階 8 の前に書いたもの。I7 の確かめたところ（shima3/shljs#1、2026-12-02）では、Windows の `spawn` は引数を一本のコマンド行にまとめて渡し、Git Bash（MSYS）のコマンド（`printf`、`sh`、`echo` など）はそれを自分で分け直すときに、glob（`*`、`{a,b}`）、引用符、`\` を解釈する。そのため、`${x}` の値や引用した文字列をそのまま渡すという 3.5 の約束が、MSYS のコマンドには守れない（`node` のような Windows のプログラムには、引数がそのまま届く）。`MSYS=noglob` で glob は止まるが、引用符と `\` は直らない。また、シグナルがないので、3.8 の終了状態（128 + シグナルの番号）と 3.9 の Ctrl-C は Windows では成り立たない（MSYS の `sh` が自分に SIGTERM を送ると、Node.js には code 3840、signal null が届く）。出力は UTF-8 として読む（5.2）ので、Windows のコードページ（I7 では 932）で出すコマンド（`cmd /c echo` や `chcp` など）の日本語は、`>$` で文字化けする（shima3/shljs#2 の I7 のレビュー）。対話モードでは、PowerShell の端末で、標準入力を読むコマンド（`node -e "process.stdin.pipe(process.stdout)"`）が Ctrl-Z と Enter で終わらなかった（shima3/shljs#6、ユーザーが I7 で試した。shljs を通さないときと比べておらず、原因は分かっていない）。パイプについては、外部コマンドどうしを親が中継すること（OS のパイプより遅い）と、読む側が止まった書き手を失敗としないこと（5.3）で合わせたが、ほかの組み合わせ（Windows のプログラムどうし、`2>&1 |`）は確かめていない。組み込みの `cd` は `process.chdir` を使うので、Windows の形のパス（`C:\Users`）しか読めず、Git Bash の形（`/c/Users`）はエラーになる（shima3/shljs#4 の I7 のレビュー）。

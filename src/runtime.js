@@ -4,11 +4,10 @@
 // &) and the built-in commands cd, export, exit and wait.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { closeSync, createReadStream, createWriteStream, openSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { createInterface } from "node:readline";
-import { StringDecoder } from "node:string_decoder";
 
 // The error of a command that failed (PLAN 3.8). `||` and `&&` will catch
 // this class only. In a pipeline, statuses has the status of each command.
@@ -291,8 +290,11 @@ async function feed(pipe, source) {
 // the command gets SIGPIPE when it writes again. Resolves to "stopped" then.
 function drain(pipe, sink, onStopped = () => {}) {
   return new Promise((resolve) => {
-    const decoder = new StringDecoder("utf8");
-    let rest = "";
+    // The bytes after the last newline. The whole lines of a chunk are
+    // decoded at once as UTF-8; only if that fails is each line decoded by
+    // itself, so that a line in the code page of Windows can be told from
+    // UTF-8 (shima3/shljs#8: decoding each line made drain 27% slower).
+    let rest = Buffer.alloc(0);
     let stopped = false;
     const stop = () => { stopped = true; onStopped(); pipe.destroy(); resolve("stopped"); };
     sink.onStop(stop);
@@ -306,13 +308,33 @@ function drain(pipe, sink, onStopped = () => {}) {
       }
     };
     pipe.on("data", (chunk) => {
-      const lines = (rest + decoder.write(chunk)).split("\n");
-      rest = lines.pop();
-      for (const l of lines) put(l);
+      // rest has no newline: only the new chunk is searched, so that a long
+      // line in many chunks is not searched again and again (shima3/shljs#8).
+      const k = chunk.lastIndexOf(10);
+      const buf = rest.length > 0 ? Buffer.concat([rest, chunk]) : chunk;
+      if (k < 0) { rest = buf; return; }
+      const last = buf.length - chunk.length + k;
+      const whole = buf.subarray(0, last);
+      rest = buf.subarray(last + 1);
+      let text = null;
+      try {
+        text = utf8.decode(whole);
+      } catch {
+        // Not all UTF-8: decode line by line below.
+      }
+      if (text !== null) {
+        for (const l of text.split("\n")) put(l);
+        return;
+      }
+      let start = 0;
+      for (let nl = whole.indexOf(10); nl >= 0; nl = whole.indexOf(10, start)) {
+        put(decodeLine(whole.subarray(start, nl)));
+        start = nl + 1;
+      }
+      put(decodeLine(whole.subarray(start)));
     });
     pipe.on("end", () => {
-      rest += decoder.end();
-      if (rest !== "") put(rest);
+      if (rest.length > 0) put(decodeLine(rest));
       resolve();
     });
     pipe.on("error", () => resolve());
@@ -344,6 +366,68 @@ async function write(stream, writable) {
 
 const windows = process.platform === "win32";
 
+// Windows (PLAN 5.8). The environment of an external command: MSYS gets
+// noglob, so that the commands of Git Bash do not expand `*`, `?`, `[...]`
+// and `{a,b}` in their arguments, unless the user chose glob or noglob.
+function windowsEnv() {
+  const env = { ...process.env };
+  const key = Object.keys(env).find((k) => k.toUpperCase() === "MSYS") ?? "MSYS";
+  const msys = env[key] ?? "";
+  if (!/(^|[\s:])(no)?glob([\s:]|$)/.test(msys)) env[key] = msys === "" ? "noglob" : `${msys} noglob`;
+  return env;
+}
+const spawnOptions = windows ? () => ({ env: windowsEnv() }) : () => ({});
+
+// A line of output: UTF-8 if it is valid UTF-8; else, on Windows, in the code
+// page of the console (PLAN 5.8), else UTF-8 with replacement characters.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const utf8Lenient = new TextDecoder("utf-8", { ignoreBOM: true });
+function decodeLine(bytes) {
+  try {
+    return utf8.decode(bytes);
+  } catch {
+    return (codePageDecoder() ?? utf8Lenient).decode(bytes);
+  }
+}
+
+// The TextDecoder labels of the code pages of Windows that a console uses.
+const CODE_PAGES = {
+  866: "ibm866", 874: "windows-874", 932: "shift_jis", 936: "gbk", 949: "euc-kr", 950: "big5",
+  1250: "windows-1250", 1251: "windows-1251", 1252: "windows-1252", 1253: "windows-1253",
+  1254: "windows-1254", 1255: "windows-1255", 1256: "windows-1256", 1257: "windows-1257", 1258: "windows-1258",
+};
+let codePage; // undefined until looked up, then a TextDecoder or null
+function codePageDecoder() {
+  if (!windows) return null;
+  if (codePage !== undefined) return codePage;
+  codePage = null;
+  try {
+    // chcp says "Active code page: 932" in the language of Windows.
+    const r = spawnSync("chcp.com", { encoding: "latin1", windowsHide: true });
+    const n = /(\d+)\s*$/.exec(r.stdout ?? "")?.[1];
+    if (n && CODE_PAGES[n]) codePage = new TextDecoder(CODE_PAGES[n]);
+  } catch {
+    // No chcp, or no decoder for the code page: UTF-8 with replacements.
+  }
+  return codePage;
+}
+
+// A directory for cd. On Windows, a path of Git Bash (`/c/Users`) becomes one
+// of Windows (`C:\Users`); others (`/tmp`) go through cygpath when there is one
+// (PLAN 5.8).
+function windowsPath(dir) {
+  if (!windows || !dir.startsWith("/")) return dir;
+  const m = /^\/([A-Za-z])(\/.*)?$/.exec(dir);
+  if (m) return `${m[1].toUpperCase()}:\\${(m[2] ?? "").slice(1).replaceAll("/", "\\")}`;
+  try {
+    const r = spawnSync("cygpath", ["-w", dir], { encoding: "utf8", windowsHide: true });
+    if (r.status === 0 && r.stdout.trim() !== "") return r.stdout.trim();
+  } catch {
+    // No cygpath: chdir reports the path as it is.
+  }
+  return dir;
+}
+
 // Starts an external command. input is "inherit", {fd}, {source}, {os} (the
 // stdout of the command before, joined by an OS pipe) or {bytes, writer} (on
 // Windows, the stdout of the command before, which the parent relays as it
@@ -362,7 +446,7 @@ function startExternal(stage, input, out, err, owned) {
     if (x.os) return x.os;
     return "pipe";
   };
-  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)] });
+  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions() });
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
@@ -648,7 +732,7 @@ async function runBuiltin(file, line, b, words) {
     if (args.length > 1) throw fail("too many arguments", 1, args);
     const dir = args[0] ?? process.env.HOME ?? homedir();
     try {
-      process.chdir(dir);
+      process.chdir(windowsPath(dir));
     } catch (e) {
       const why = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied" }[e.code] ?? e.message;
       throw fail(`${dir}: ${why}`, 1, args);

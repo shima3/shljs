@@ -1,0 +1,22 @@
+// Windows (stage 8, PLAN 5.8). test/windows.test.js runs it on Windows only.
+const show = async (label, s) => console.log(label, JSON.stringify(await Array.fromAsync(s)));
+const here = process.cwd();
+
+// A path of Git Bash for cd.
+$ cd /c/
+console.log("cd", process.cwd());
+$ cd ${here}
+
+// MSYS=noglob: printf of Git Bash gets the words as written.
+if (process.argv[2] === "msys") {
+  $ printf "<%s>" '*.shljs' "{a,b}" "[ab]" >$ glob
+  await show("glob", glob);
+}
+
+// A line in the code page of the console, and one in UTF-8.
+if (process.argv[3] === "932") {
+  $ cmd /d /c "echo あいう" >$ cp
+  await show("cp932", cp);
+}
+$ ${process.execPath} -e "console.log('UTF-8 です')" >$ u
+await show("utf8", u);

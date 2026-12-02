@@ -42,7 +42,7 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a te
 npm run build-helper
 ```
 
-Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (shljs warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows, commands of Git Bash (MSYS) such as `printf` and `sh` parse their command line again, so `*`, quotes and `\` in arguments may not reach them as written (docs/PLAN-ja.md, 6).
+Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (shljs warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows (docs/PLAN-ja.md, 5.8 and 6), shljs runs commands with `noglob` added to `MSYS`, so that commands of Git Bash (MSYS) such as `printf` and `sh` do not expand `*` or `{a,b}` in their arguments; they still parse quotes and `\` in their command line again, so those may not reach them as written. Output put into a data stream is read as UTF-8, or else in the code page of the console (Shift_JIS for 932). `cd` takes paths of Git Bash (`/c/Users`). There are no signals and no job control.
 
 ## Editors
 
