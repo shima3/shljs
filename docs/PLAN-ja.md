@@ -270,7 +270,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - Ctrl-C：走っている外部コマンドに届くほか、コマンド型関数の入力と出力のデータストリームを中断し、関数は次に読むか `put` するときに `Interrupted` を受ける（3.9）。そのパイプは SIGINT（130）の `ShellError` になる。
 - Windows（shima3/shljs#3 の I7 のレビュー）：
   - node から Git Bash（MSYS）のコマンドへ OS パイプでつなぐと、MSYS の側がデータを読み違える（NUL が混じり、同じ行が繰り返される）。そこで Windows では、外部コマンドどうしも親がバイトのまま中継する（`child.stdout.pipe(次の stdin)`）。読む側が終わると、親は書く側の出力を閉じる。
-  - Windows には SIGPIPE がなく、読む側を失った書き手は、MSYS のコマンドなら 13 << 8 = 3328、node なら 143 などで終わる。そこで Windows では、読む側がそのコマンドの走っている間に止まった（終わった）なら、終了状態にかかわらず失敗に数えない（段階 2 の決まりと同じ）。そのため `$ node -e "process.exit(5)" | ${f}` で `f` が入力を読まずに終わると、macOS と Linux では 5 の失敗、Windows では失敗にならない（読み終えてから終わる `f` なら、どちらでも失敗）。
+  - Windows には SIGPIPE がなく、読む側を失った書き手は、MSYS のコマンドなら 13 << 8 = 3328 で終わる（終わりなく書き続ける node は、macOS と同じく気づかずに走り続ける）。そこで Windows では、読む側がそのコマンドの走っている間に（プロセスが終わる前、かつ中継する出力を書き終える前に）止まった（終わった）なら、終了状態にかかわらず失敗に数えない（段階 2 の決まりと同じ）。そのため `$ node -e "process.exit(5)" | ${f}` で `f` が入力を読まずに終わると、macOS と Linux では 5 の失敗、Windows では失敗にならない（読み終えてから終わる `f` なら、どちらでも失敗）。
 - `test/scripts/pipe.shljs` を `test/run.test.js` で走らせる。
 
 ## 6. 決めていないこと

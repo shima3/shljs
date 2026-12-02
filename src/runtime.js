@@ -350,7 +350,7 @@ const windows = process.platform === "win32";
 // error, stopped, inputError}.
 //
 // On Windows a command does not end by SIGPIPE when its reader has ended:
-// commands of MSYS end with the status 13 << 8, node with 143 or another.
+// commands of MSYS end with the status 13 << 8.
 // There a command whose reader stopped while it ran is not a failure,
 // whatever its status (PLAN 5.3); state.readerStopped tells that.
 function startExternal(stage, input, out, err, owned) {
@@ -364,7 +364,10 @@ function startExternal(stage, input, out, err, owned) {
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
+  // running ends when the process exits, not when its pipes close: the
+  // output that the parent relays stays open until the reader ends.
   const state = { running: true, readerStopped: false };
+  child.on("exit", () => { state.running = false; });
   const readerStopped = () => { if (state.running) state.readerStopped = true; };
   const exited = new Promise((resolve) => {
     child.on("error", (error) => resolve({ error }));
@@ -375,9 +378,11 @@ function startExternal(stage, input, out, err, owned) {
     // writer (shima3/shljs#3), so the parent relays the bytes. When this
     // command ends, the writer loses its reader.
     child.stdin.on("error", () => {});
+    let written = false;
+    input.bytes.on("end", () => { written = true; });
     input.bytes.pipe(child.stdin);
     exited.then(() => {
-      if (input.writer.state.running) input.writer.state.readerStopped = true;
+      if (input.writer.state.running && !written) input.writer.state.readerStopped = true;
       input.bytes.destroy();
     });
   }

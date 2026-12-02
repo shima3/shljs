@@ -73,6 +73,12 @@ try {
 } catch (e) {
   console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
 }
+// Between two external commands too (on Windows the parent relays them).
+try {
+  $ ${node} -e "process.exit(5)" | cat
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
 try {
   $ ${numbers} 2 | ${boom}
 } catch (e) {

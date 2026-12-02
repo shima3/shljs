@@ -93,6 +93,7 @@ test("pipelines and command functions", () => {
     "true 3 [0,3] status: exit status 3",
     process.platform === "win32" ? "no error" : '5 [5,0] /' + 'NODE/: exit status 5',
     '5 [5,0] /' + 'NODE/: exit status 5',
+    '5 [5,0] /' + 'NODE/: exit status 5',
     "RangeError boom",
     "plain is not a command function; define it with command function",
     "the command ${...} is a number, not a string or a command function",
