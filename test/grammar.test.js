@@ -1,19 +1,32 @@
 // Tests of the TextMate grammar for VS Code (editors/vscode, PLAN 5.9),
 // with vscode-textmate. The grammar includes VS Code's JavaScript grammar
 // (source.js), which is not on npm: the tests use a small one in its place,
-// and VS Code's own too when it is installed (macOS).
+// and VS Code's own too when it is installed in one of the usual places.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vsctm from "vscode-textmate";
 import oniguruma from "vscode-oniguruma";
 
 const require = createRequire(import.meta.url);
 const grammarFile = fileURLToPath(new URL("../editors/vscode/syntaxes/shljs.tmLanguage.json", import.meta.url));
-const vscodeJs = "/Applications/Visual Studio Code.app/Contents/Resources/app/extensions/javascript/syntaxes/JavaScript.tmLanguage.json";
+// The app folders of VS Code on macOS, Windows (shima3/shljs#9) and Linux.
+const vscodeApps = [
+  "/Applications/Visual Studio Code.app/Contents/Resources/app",
+  process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Programs", "Microsoft VS Code", "resources", "app"),
+  process.env.ProgramFiles && join(process.env.ProgramFiles, "Microsoft VS Code", "resources", "app"),
+  "/usr/share/code/resources/app",
+  "/opt/visual-studio-code/resources/app",
+  "/snap/code/current/usr/share/code/resources/app",
+];
+const vscodeJs = vscodeApps
+  .filter(Boolean)
+  .map((app) => join(app, "extensions", "javascript", "syntaxes", "JavaScript.tmLanguage.json"))
+  .find((f) => existsSync(f));
 
 // A small JavaScript: comments, strings, template literals and blocks.
 const smallJs = {
@@ -117,7 +130,7 @@ function cases(name, js) {
 }
 
 cases("a small JavaScript", smallJs);
-if (existsSync(vscodeJs)) {
+if (vscodeJs) {
   cases("VS Code's JavaScript", vsctm.parseRawGrammar(readFileSync(vscodeJs, "utf8"), vscodeJs));
 } else {
   test("grammar (VS Code's JavaScript)", { skip: "VS Code is not installed" }, () => {});
