@@ -20,6 +20,18 @@ $ ls | ${upper} >$ names
 
 shljs is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
 
+## Running
+
+Stage 1 runs one external command in each command line. It needs Node.js 22.15 or later and no packages:
+
+```
+bin/shljs.js script.shljs [ARG ...]
+bin/shljs.js --emit script.shljs     # print the JavaScript it becomes
+npm test
+```
+
+Until stage 5, a function that has a command line must be written `async` (an arrow function given to `forEach` too), or Node.js reports a syntax error. On Windows, commands of Git Bash (MSYS) such as `printf` and `sh` parse their command line again, so `*`, quotes and `\` in arguments may not reach them as written (docs/PLAN-ja.md, 6).
+
 ## License
 
 MIT License. See [LICENSE](LICENSE).
