@@ -495,6 +495,7 @@ function generate(sc, edit, how) {
     if (kind === "const" || kind === "import") {
       throw sc.error(`'>$ ${capture.target}': ${capture.target} is a ${kind === "import" ? "binding of an import" : "constant"}`, capture.at);
     }
+    // kind "switch": declared in a block around the switch (scope.js).
     text = `${kind ? "" : "let "}${capture.target} = __shljs.capture(${args});`;
   } else {
     text = `await __shljs.run(${args});`;
@@ -514,28 +515,51 @@ function keepLines(original, text) {
 export function transpile(src, { file = "<input>", runtimeUrl }) {
   const sc = new Scanner(src, file);
   const edits = sc.run();
-  const join = (texts) => {
+  // Joins the source with texts in place of the edits, and inserts the
+  // texts of inserts ([position, text], positions outside the edits).
+  const join = (texts, inserts = []) => {
+    const all = [
+      ...edits.map((e, k) => ({ start: e.start, end: e.end, text: texts[k] })),
+      ...inserts.map(([pos, text]) => ({ start: pos, end: pos, text })),
+    ].sort((a, b) => a.start - b.start);
     let out = "";
     let at = 0;
-    edits.forEach((e, k) => {
-      out += src.slice(at, e.start) + texts[k];
+    for (const e of all) {
+      out += src.slice(at, e.start) + e.text;
       at = e.end;
-    });
+    }
     return out + src.slice(at);
   };
   // Read the source with each command line as a call, to find out where
   // names are declared (only when a `>$` needs it).
   let found = new Map();
+  let hoisted = () => [];
+  let shapes = [];
   if (edits.some((e) => e.cmd.redirs.some((r) => r.op === ">$"))) {
-    const shape = join(edits.map((e, k) => keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
+    shapes = edits.map((e, k) => keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`));
     try {
-      found = analyze(shape);
+      ({ found, hoisted } = analyze(join(shapes)));
     } catch (e) {
       if (e instanceof SyntaxError && e.loc) throw new TranspileError(`${file}:${e.loc.line}: ${e.message.replace(/ \(\d+:\d+\)$/, "")}`, e.loc.line);
       throw e;
     }
   }
-  const out = join(edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null))));
+  const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null)));
+  // A position in the shape (the source with the calls) as one in src.
+  const toSource = (pos) => {
+    let delta = 0;
+    edits.forEach((e, k) => {
+      const shapeEnd = e.end + delta + (shapes[k].length - (e.end - e.start));
+      if (shapeEnd <= pos) delta += shapes[k].length - (e.end - e.start);
+    });
+    return pos - delta;
+  };
+  // `{ let x; switch (...) { ... } }`, on the lines of the switch.
+  const inserts = hoisted().flatMap(([start, end, names]) => [
+    [toSource(start), `{ let ${names.join(", ")}; `],
+    [toSource(end), " }"],
+  ]);
+  const out = join(texts, inserts);
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; `;
   if (out.startsWith("#!")) {

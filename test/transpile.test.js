@@ -162,8 +162,17 @@ test(">$ declares the variable or assigns to a visible one", () => {
   assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 1), /^let xs = /);
   assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 2), /^xs = /);
   assert.match(line("$ ls >$ xs\n{\n  $ pwd >$ xs\n}", 3), /^xs = /);
-  assert.match(line("switch (a) {\ncase 1:\n  $ ls >$ xs\n  break\ncase 2:\n  $ pwd >$ xs\n}", 3), /^let xs = /);
-  assert.match(line("switch (a) {\ncase 1:\n  $ ls >$ xs\n  break\ncase 2:\n  $ pwd >$ xs\n}", 6), /^xs = /);
+  // In a switch, the name is declared for the whole switch, in a block around
+  // it (the user's choice on 2026-12-02, shima3/shljs#2, with the block, as
+  // a let cannot stand before the first case), since a case may be entered
+  // without another.
+  const sw = "$ echo >$ ys\nswitch (a) {\ncase 1:\n  $ ls >$ xs\n  break\ncase 2:\n  $ pwd >$ xs\n}";
+  assert.equal(line(sw, 2), "{ let xs; switch (a) {");
+  assert.equal(line(sw, 8), "} }");
+  assert.match(line(sw, 4), /^xs = /);
+  assert.match(line(sw, 7), /^xs = /);
+  assert.equal(line("lbl: switch (a) {\ncase 1:\n  $ ls >$ xs\n  $ ls >$ ys\n}", 1), "lbl: { let xs, ys; switch (a) {");
+  assert.match(line("switch (a) {\ncase 1: {\n  $ ls >$ xs\n}\n}", 3), /^let xs = /);
   assert.match(line("{\n  $ ls >$ xs\n}\n$ pwd >$ xs", 4), /^let xs = /);
   fails("const xs = 1;\n$ ls >$ xs", /xs is a constant/);
   fails("import xs from 'y';\n$ ls >$ xs", /binding of an import/);

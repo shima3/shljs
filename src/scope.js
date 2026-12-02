@@ -70,13 +70,22 @@ function lookup(scope, name) {
 // and then the line declares it with let. Called for the command lines in
 // the order of the source, so that the first `>$ name` of a scope declares
 // it and the later ones assign to it.
+//
+// In the scope of a switch, a `let` in one case is skipped when another case
+// is entered, so the name is declared for the whole switch instead
+// (`hoist`), and the case assigns to it: then declare returns "switch". (A
+// `let` cannot stand just after the `{` of a switch, before its cases.)
 function declare(scope, name) {
   const kind = lookup(scope, name);
-  if (kind === null) scope.captured.add(name);
-  return kind;
+  if (kind !== null) return kind;
+  scope.captured.add(name);
+  if (scope.hoist === undefined) return null;
+  scope.hoist.add(name);
+  return "switch";
 }
 
-// Parses `src` and returns, for each command line N, a function that tells
+// Parses `src` and returns {found, hoisted}: found has, for each command line
+// N, a function that tells
 // how `name` is declared there for a `>$ name`: null if it is not (the line
 // then declares it), else "let", "const", "var", "function", "class",
 // "import" or "param".
@@ -86,6 +95,7 @@ export function analyze(src) {
     allowAwaitOutsideFunction: true, locations: true,
   });
   const found = new Map();
+  const switches = [];
 
   function visit(node, scope) {
     if (!isNode(node)) return;
@@ -123,6 +133,11 @@ export function analyze(src) {
       case "SwitchStatement": {
         visit(node.discriminant, scope);
         const s = newScope(scope);
+        // Where the switch is, for the names its cases declare with `>$`.
+        s.start = node.start;
+        s.end = node.end;
+        s.hoist = new Set();
+        switches.push(s);
         for (const k of node.cases) lexicalDecls(k.consequent, s);
         for (const k of node.cases) { visit(k.test, s); for (const c of k.consequent) visit(c, s); }
         return;
@@ -172,5 +187,8 @@ export function analyze(src) {
   }
 
   visit(ast, null);
-  return found;
+  // After the command lines have been generated: the switches whose cases
+  // declare names with `>$`, as [start, end, names] (positions in src).
+  const hoisted = () => switches.filter((s) => s.hoist.size > 0).map((s) => [s.start, s.end, [...s.hoist]]);
+  return { found, hoisted };
 }
