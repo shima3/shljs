@@ -217,8 +217,8 @@ test("lists of pipelines", () => {
     'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], []]], ["&&", () => [["b"], []]], ["||", () => [["c", __shljs.v((x))], []]]]);');
   assert.equal(body("$ a; b;"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], []]], [";", () => [["b"], []]]]);');
   assert.equal(body("$ a | b && c &"),
-    '__shljs.background(__shljs_file, 1, [[null, () => [["a"], [], [[["b"], []]]]], ["&&", () => [["c"], []]]]);');
-  assert.equal(body("$ a & # c"), '__shljs.background(__shljs_file, 1, [[null, () => [["a"], []]]]);');
+    '__shljs.background(__shljs_file, 1, [[null, () => [["a"], [], [[["b"], []]]]], ["&&", () => [["c"], []]]], "a | b && c");');
+  assert.equal(body("$ a & # c"), '__shljs.background(__shljs_file, 1, [[null, () => [["a"], []]]], "a");');
   assert.equal(body("$ echo a&&b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["echo", "a"], []]], ["&&", () => [["b"], []]]]);');
   assert.equal(body("$ a 2>&1 && b"), 'await __shljs.list(__shljs_file, 1, [[null, () => [["a"], [{ fd: 2, op: ">&", target: 1 }]]], ["&&", () => [["b"], []]]]);');
   assert.equal(body("$ echo 'a;b' \\&"), 'await __shljs.run(__shljs_file, 1, ["echo", "a;b", "&"], []);');

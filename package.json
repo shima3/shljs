@@ -10,7 +10,8 @@
     "node": ">=22.15"
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "build-helper": "cargo build --release --manifest-path helper/Cargo.toml"
   },
   "license": "MIT",
   "dependencies": {

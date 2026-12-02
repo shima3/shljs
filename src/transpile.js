@@ -349,7 +349,7 @@ class Scanner {
   }
 }
 
-const BUILTINS = new Set(["cd", "export", "exit", "wait"]);
+const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg"]);
 const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
 
 // Parses the command line whose `$` is at pos. Returns {items, background,
@@ -604,7 +604,9 @@ function generate(sc, edit, how) {
     // only when it runs (PLAN 5.4).
     const items = cmd.items.map((item, k) => `[${JSON.stringify(item.op)}, () => [${argsOf(pipelines[k])}]]`);
     const fn = capture ? "captureList" : cmd.background ? "background" : "list";
-    call = `__shljs.${fn}(__shljs_file, ${line}, [${items.join(", ")}])`;
+    // The text of a `&` line, for jobs (PLAN 5.7).
+    const shown = fn === "background" ? `, ${JSON.stringify(sc.src.slice(edit.start + 1, edit.end).trim().replace(/\s*&\s*(#.*)?$/, ""))}` : "";
+    call = `__shljs.${fn}(__shljs_file, ${line}, [${items.join(", ")}]${shown})`;
   } else {
     call = `__shljs.${capture ? "capture" : "run"}(__shljs_file, ${line}, ${argsOf(pipelines[0])})`;
   }
