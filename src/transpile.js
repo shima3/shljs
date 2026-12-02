@@ -7,12 +7,17 @@
 import { analyze } from "./scope.js";
 
 export class TranspileError extends Error {
-  constructor(message, line) {
+  // incomplete: the source ends before the statement does, so that the
+  // interactive mode reads more lines (PLAN 5.6).
+  constructor(message, line, incomplete = false) {
     super(message);
     this.name = "TranspileError";
     this.line = line;
+    this.incomplete = incomplete;
   }
 }
+
+const INCOMPLETE = /^unterminated (comment|\$\{|template literal)$|^'\\' at the end of the source$/;
 
 // Keywords after which an expression cannot end: a newline after them does
 // not end the statement.
@@ -628,9 +633,21 @@ function keepLines(original, text) {
 // Transpiles a shljs source to an ES module. runtimeUrl is the URL of
 // src/runtime.js; file is the name used in messages; warn(message) gets the
 // warnings ("file:line: ...").
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {} }) {
+//
+// With repl, it transpiles an input of the interactive mode (PLAN 5.6):
+// there is no prelude (the runtime is in the context as __shljs), known has
+// the names of the async functions of the earlier inputs, and it returns
+// {code, top}, top telling which names declared at the top level are async
+// functions.
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null }) {
   const sc = new Scanner(src, file);
-  const edits = sc.run();
+  let edits;
+  try {
+    edits = sc.run();
+  } catch (e) {
+    if (e instanceof TranspileError) e.incomplete = INCOMPLETE.test(e.message.replace(/^.*?:\d+: /, ""));
+    throw e;
+  }
   // Joins the source with texts in place of the edits, and inserts the
   // texts of inserts ([position, text], positions outside the edits).
   const join = (texts, inserts = []) => {
@@ -656,11 +673,15 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {} }
     edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
     return pos + delta;
   };
-  let found, hoisted, commands, asyncInserts, warnings, errors;
+  let found, hoisted, commands, top, asyncInserts, warnings, errors;
+  const shape = join(shapes);
   try {
-    ({ found, hoisted, commands, inserts: asyncInserts, warnings, errors } = analyze(join(shapes), new Set(fnEdits.map((e) => toShape(e.start)))));
+    ({ found, hoisted, commands, top, inserts: asyncInserts, warnings, errors } = analyze(shape, new Set(fnEdits.map((e) => toShape(e.start))), known));
   } catch (e) {
-    if (e instanceof SyntaxError && e.loc) throw new TranspileError(`${file}:${e.loc.line}: ${e.message.replace(/ \(\d+:\d+\)$/, "")}`, e.loc.line);
+    if (e instanceof SyntaxError && e.loc) {
+      const incomplete = (e.raisedAt ?? e.pos) >= shape.trimEnd().length || /^Unterminated/.test(e.message);
+      throw new TranspileError(`${file}:${e.loc.line}: ${e.message.replace(/ \(\d+:\d+\)$/, "")}`, e.loc.line, incomplete);
+    }
     throw e;
   }
   if (errors.length > 0) {
@@ -693,6 +714,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {} }
     else inserts.push([toSource(at), ` __shljs.command(${name});`]);
   }
   const out = join(texts, inserts);
+  if (repl) return { code: marks + out, top };
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; ${marks}`;
   if (out.startsWith("#!")) {

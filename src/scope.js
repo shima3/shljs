@@ -165,7 +165,14 @@ function declare(scope, name) {
 // there); commands tells, for each, where its mark goes: {name, line, at},
 // where at is "prelude" (the top level), the position just after the `{` of
 // the block or function body that declares it, or null (a case of a switch).
-export function analyze(src, fnStarts = new Set()) {
+//
+// known has the names of the async functions that earlier inputs of the
+// interactive mode declared at the top level (PLAN 5.6): a call of such a
+// name that this source does not declare gets await. top tells, for each
+// name declared at the top level, whether it is an async function.
+const KNOWN = { type: "Known", async: true };
+
+export function analyze(src, fnStarts = new Set(), known = null) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
     allowAwaitOutsideFunction: true, locations: true,
@@ -182,12 +189,15 @@ export function analyze(src, fnStarts = new Set()) {
   const calls = []; // {call, target, info, inParams}
   const passed = []; // {node, target, name}: a function given to a call
   const others = []; // static blocks and class fields
+  let program = null;
+  infos.set(KNOWN, { node: KNOWN, kind: "known", cmdLine: null, forOfs: [] });
 
   function visit(node, scope) {
     if (!isNode(node)) return;
     switch (node.type) {
       case "Program": {
         const s = newScope(scope);
+        program = s;
         s.insertAt = "prelude";
         hoistedVars(node, s);
         lexicalDecls(node.body, s);
@@ -249,7 +259,9 @@ export function analyze(src, fnStarts = new Set()) {
       }
       case "CallExpression": {
         if (node.callee.type === "Identifier" && !node.optional) {
-          calls.push({ call: node, target: resolveFn(scope, node.callee.name), info: cur, inParams });
+          let target = resolveFn(scope, node.callee.name);
+          if (!target && known && known.has(node.callee.name) && lookup(scope, node.callee.name) === null) target = KNOWN;
+          calls.push({ call: node, target, info: cur, inParams });
         } else if (node.callee.type === "FunctionExpression" || node.callee.type === "ArrowFunctionExpression") {
           calls.push({ call: node, target: node.callee, info: cur, inParams });
         }
@@ -325,7 +337,13 @@ export function analyze(src, fnStarts = new Set()) {
   // After the command lines have been generated: the switches whose cases
   // declare names with `>$`, as [start, end, names] (positions in src).
   const hoisted = () => switches.filter((s) => s.hoist.size > 0).map((s) => [s.start, s.end, [...s.hoist]]);
-  return { found, hoisted, commands, ...makeAsync(src, infos, others, calls, passed) };
+  const result = makeAsync(src, infos, others, calls, passed);
+  const top = new Map();
+  for (const name of [...program.names.keys(), ...program.captured]) {
+    const fn = program.fns.get(name);
+    top.set(name, Boolean(fn && (fn.async || result.made.has(infos.get(fn)))));
+  }
+  return { found, hoisted, commands, top, ...result };
 }
 
 // Whether node is where an expression statement begins.
@@ -432,5 +450,5 @@ function makeAsync(src, infos, others, calls, passed) {
     }
     if (name) warnings.push([info.node.loc.start.line, `${name} becomes async (it runs commands): calls of it as a method (obj.m()) get no await, so write await where it is called`]);
   }
-  return { inserts, warnings, errors };
+  return { inserts, warnings, errors, made };
 }
