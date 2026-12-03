@@ -65,6 +65,20 @@ test(">$ [pattern] and >$ name wait (PLAN 5.11)", () => {
   assert.equal(r.status, 0);
 });
 
+test("NAME=value before a command (PLAN 5.12)", () => {
+  const r = run("command-env.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    '["1","x y","2","d2"]', "undefined", '""',
+    '["p",null,null,null] q',
+    "SHLJS_A=w",
+    '[null,null,"mine",null]', '[null,null,"exported",null]',
+    "TypeError NAME=value works only for an external command; f is a command function",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("redirections and data streams", () => {
   const r = run("redirect.shljs");
   for (const f of ["out.tmp", "err.tmp"]) rmSync(new URL(`./scripts/${f}`, import.meta.url), { force: true });

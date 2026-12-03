@@ -283,6 +283,20 @@ test("built-in commands", () => {
   fails("$ wait &", /wait cannot run in the background/);
 });
 
+test("NAME=value before a command (PLAN 5.12)", () => {
+  assert.equal(body("$ A=1 B='x y' C=${n} D=`d${n}` E= sort f | X=2 wc -l > o"),
+    'await __shljs.run(__shljs_file, 1, ["sort", "f"], [{ op: "env", name: "A", target: "1" }, { op: "env", name: "B", target: "x y" }, { op: "env", name: "C", target: __shljs.v((n)) }, { op: "env", name: "D", target: (`d${n}`) }, { op: "env", name: "E", target: "" }], [[["wc", "-l"], [{ op: "env", name: "X", target: "2" }, { fd: 1, op: ">", target: "o" }]]]);');
+  // After the command, or with the name quoted, it is a word.
+  assert.equal(body("$ make CC=gcc"), 'await __shljs.run(__shljs_file, 1, ["make", "CC=gcc"], []);');
+  assert.equal(body('$ "A"=1 cmd'), 'await __shljs.run(__shljs_file, 1, ["A=1", "cmd"], []);');
+  assert.equal(body("$ A\\=1 cmd"), 'await __shljs.run(__shljs_file, 1, ["A=1", "cmd"], []);');
+  fails("$ A=1", /NAME=value needs a command after it/);
+  fails("$ ls | A=1", /NAME=value needs a command after it/);
+  fails("$ A=1 && ls", /NAME=value needs a command after it/);
+  fails("$ A=1 cd x", /cd cannot take NAME=value before it/);
+  fails("$ A=${x}b cmd", /template literal/);
+});
+
 // Stage 5: async and await (PLAN 3.11, 5.5).
 const warnings = (src) => {
   const out = [];

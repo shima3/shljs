@@ -358,7 +358,9 @@ const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
 // "&&", "||" or ";" before it; stages is the pipeline, as {words, redirs}
 // each. background is true for a `&` at the end. A word is {type:
 // "literal", text}, {type: "expr", text}, {type: "template", text} or, in
-// `export NAME=${...}`, {type: "assign", name, value}. A redirection is {fd, op, target, at}: op is "<",
+// `export NAME=${...}`, {type: "assign", name, value}. The `NAME=value` words
+// at the beginning of a stage (PLAN 5.12) are in its env, as {name, value}
+// with value a word. A redirection is {fd, op, target, at}: op is "<",
 // ">", ">>", "<$", ">$" or ">&" (2>&1, with target 1); target is a word, or
 // the name of the variable for "<$" and ">$".
 function parseCommandLine(sc, pos) {
@@ -370,24 +372,38 @@ function parseCommandLine(sc, pos) {
   let stages = [];
   let words = [];
   let redirs = [];
-  let word = null; // {value, quoted}
+  let word = null; // {value, quoted, plain}: plain is the length of the text before the first quoted part
   let pending = null; // a redirection waiting for its word
+  // Whether a word here can be a `NAME=value` before the command (PLAN 5.12).
+  const beforeCommand = () => !pending && words.every((w) => w.type === "assign");
+  const NAME_IS = /^([A-Za-z_][A-Za-z0-9_]*)=/;
   const finish = () => {
     if (!word) return;
+    const m = word.value.type === "literal" && beforeCommand() && NAME_IS.exec(word.value.text);
     if (pending) { pending.target = word.value; redirs.push(pending); pending = null; }
+    else if (m && m[0].length <= word.plain) words.push({ type: "assign", name: m[1], value: { type: "literal", text: word.value.text.slice(m[0].length) } });
     else words.push(word.value);
     word = null;
   };
   const addLiteral = (text, at, quoted = false) => {
     if (word && word.value.type !== "literal") throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
-    if (!word) word = { value: { type: "literal", text: "" }, quoted: false };
+    if (!word) word = { value: { type: "literal", text: "" }, quoted: false, plain: 0 };
     word.value.text += text;
     if (quoted) word.quoted = true;
+    else if (!word.quoted) word.plain = word.value.text.length;
+  };
+  // Ends a command of the pipeline: the `NAME=value` words before it go
+  // into its env (PLAN 5.12).
+  const endStage = (at) => {
+    const k = words.findIndex((w) => w.type !== "assign");
+    if (k < 0) throw sc.error("NAME=value needs a command after it; to set an environment variable, write export NAME=value or env.NAME = value", at);
+    stages.push({ words: words.slice(k), env: words.slice(0, k).map(({ name, value }) => ({ name, value })), redirs, at });
   };
   const addSpecial = (value, at) => {
-    // `export NAME=${...}` (PLAN 5.4).
+    // `export NAME=${...}` (PLAN 5.4), and `NAME=${...}` before a command (5.12).
     const m = word && !word.quoted && word.value.type === "literal" && /^([A-Za-z_][A-Za-z0-9_]*)=$/.exec(word.value.text);
-    if (m && words.length > 0 && words[0].type === "literal" && words[0].text === "export" && !pending) {
+    const exporting = words.length > 0 && words[0].type === "literal" && words[0].text === "export";
+    if (m && (exporting || beforeCommand()) && !pending) {
       word = { value: { type: "assign", name: m[1], value }, quoted: true };
       return;
     }
@@ -505,7 +521,7 @@ function parseCommandLine(sc, pos) {
       finish();
       if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
       if (words.length === 0) throw sc.error("a command is missing before '|'", i);
-      stages.push({ words, redirs, at: i });
+      endStage(i);
       words = [];
       redirs = [];
       i++;
@@ -516,7 +532,7 @@ function parseCommandLine(sc, pos) {
       finish();
       if (pending) throw sc.error(`a redirection needs a file, a \${...} or a template literal after '${pending.op}'`, pending.at);
       if (words.length === 0) throw sc.error(stages.length > 0 ? "a command is missing after '|'" : `a command is missing before '${sep}'`, i);
-      stages.push({ words, redirs });
+      endStage(i);
       items.push({ op, stages, at: i });
       stages = [];
       words = [];
@@ -554,7 +570,7 @@ function parseCommandLine(sc, pos) {
       if (stages.length > 0) throw sc.error("a command is missing after '|'", pos);
       throw sc.error(op ? `a command is missing after '${op}'` : "empty command line", pos);
     }
-    stages.push({ words, redirs });
+    endStage(pos);
     items.push({ op, stages, at: i });
   }
   for (const item of items) checkPipeline(sc, item.stages, pos, background);
@@ -607,6 +623,7 @@ function checkPipeline(sc, stages, pos, background) {
       if (stages.length > 1) throw sc.error(`the built-in command ${name} cannot be in a pipeline`, pos);
       if (st.redirs.length > 0) throw sc.error(`the built-in command ${name} cannot take redirections`, pos);
       if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
+      if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
     }
     const count = (fd, ops) => st.redirs.filter((r) => r.fd === fd && ops.includes(r.op)).length;
     if (count(0, ["<", "<$"]) > 1) throw sc.error("more than one redirection of the input", pos);
@@ -638,6 +655,8 @@ function generate(sc, edit, how) {
       if (r.op === ">&") return `{ fd: 2, op: ">&", target: 1 }`;
       return `{ fd: ${r.fd}, op: ${JSON.stringify(r.op)}, target: ${wordCode(r.target)} }`;
     });
+    // `NAME=value` before the command (PLAN 5.12), with the redirections.
+    redirs.unshift(...st.env.map((e) => `{ op: "env", name: ${JSON.stringify(e.name)}, target: ${wordCode(e.value)} }`));
     return `[${words.join(", ")}], [${redirs.join(", ")}]`;
   });
   const argsOf = (stages) => `${stages[0]}${stages.length > 1 ? `, [${stages.slice(1).map((x) => `[${x}]`).join(", ")}]` : ""}`;

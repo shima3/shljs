@@ -160,8 +160,15 @@ For `syntax-propertize-extend-region-functions'."
             (shljs--face p (1+ p) 'shljs-operator-face)
             (forward-char 1))
            (t
-            ;; A word: quotes, `${...}', escapes and plain characters.
-            (let ((word-start p))
+            ;; A word: quotes, `${...}', escapes and plain characters. A
+            ;; `NAME=value' before the command (PLAN 5.12) leaves the
+            ;; command still to come.
+            (let ((word-start p)
+                  (assign (and first (looking-at "\\([[:alpha:]_][[:alnum:]_]*\\)="))))
+              (when assign
+                (shljs--face (match-beginning 1) (match-end 1) 'shljs-variable-face)
+                (shljs--face (match-end 1) (match-end 0) 'shljs-operator-face)
+                (goto-char (match-end 0)))
               (while (and (< (point) e) (not (looking-at "[ \t\n|&;<>]")))
                 (let ((q (point)))
                   (cond
@@ -191,14 +198,14 @@ For `syntax-propertize-extend-region-functions'."
                     ;; `for' in `$ echo for').
                     (shljs--face q (match-end 0) 'default)
                     (goto-char (match-end 0))))))
-              (when first
+              (when (and first (not assign))
                 (let ((word (buffer-substring-no-properties word-start (point))))
                   (when (string-match-p "\\`[^'\"`$\\\\]+\\'" word)
                     (shljs--face word-start (point)
                                  (if (member word shljs-builtins)
                                      'shljs-builtin-face
                                    'shljs-command-face)))))
-              (setq first nil)))))))))
+              (setq first assign)))))))))
 
 (defun shljs--fontify-commands (limit)
   "Colour the command lines from point to LIMIT.

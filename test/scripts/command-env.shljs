@@ -1,0 +1,23 @@
+// NAME=value before a command (PLAN 5.12).
+const node = process.execPath;
+const show = "console.log(JSON.stringify([process.env.SHLJS_A, process.env.SHLJS_B, process.env.SHLJS_C, process.env.SHLJS_D]))";
+const n = 2;
+$ SHLJS_A=1 SHLJS_B="x y" SHLJS_C=${n} SHLJS_D=`d${n}` ${node} -e ${show}
+console.log(JSON.stringify(process.env.SHLJS_A));
+$ SHLJS_E= ${node} -e "console.log(JSON.stringify(process.env.SHLJS_E))"
+// Each command of a pipeline has its own.
+const after = 'let d = ""; process.stdin.on("data", (x) => { d += x; }).on("end", () => console.log(d.trim(), process.env.SHLJS_B))';
+$ SHLJS_A=p ${node} -e ${show} | SHLJS_B=q ${node} -e ${after}
+// After the command, NAME=value is a word.
+$ ${node} -e "console.log(process.argv[1])" SHLJS_A=w
+// It hides what export set, for that command only.
+$ export SHLJS_C=exported
+$ SHLJS_C=mine ${node} -e ${show}
+$ ${node} -e ${show}
+// Before a command function, it is an error.
+command function f() { return 0; }
+try {
+  $ SHLJS_A=1 ${f}
+} catch (e) {
+  console.log(e.constructor.name, e.message.replace(/^.*?: /, ""));
+}

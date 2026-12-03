@@ -34,6 +34,8 @@ bin/shljs.js --sh                    # the interactive mode (shell)
 npm test
 ```
 
+`NAME=value` before a command gives it an environment variable for that command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date` (docs/PLAN-ja.md, 5.12). It works for external commands, not for command functions.
+
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 
 Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only):
