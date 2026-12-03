@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +46,44 @@ test("the helper: statuses of the stages", { skip }, async () => {
   assert.equal(r.code, 2);
   r = await runHelper(["-e", "NOEQUALS", "0", "1", "2", "1", "true"]);
   assert.equal(r.code, 2);
+});
+
+test("the helper with --pipes: no process group of its own (PLAN 5.15)", { skip }, async () => {
+  // The commands are in the process group of the helper's parent.
+  const pgid = String(spawnSync("ps", ["-o", "pgid=", "-p", String(process.pid)]).stdout).trim();
+  let r = await runHelper(["--pipes", "0", "p", "2", "3", "sh", "-c", "ps -o pgid= -p $$", "p", "1", "2", "1", "cat"]);
+  assert.equal(r.stdout.trim(), pgid);
+  assert.equal(r.lines.at(-1), "exit c0 c0");
+  r = await runHelper(["--pipes", "0", "p", "2", "1", "yes", "p", "1", "2", "3", "head", "-n", "1"]);
+  assert.equal(r.stdout, "y\n");
+  assert.equal(r.lines.at(-1), "exit s13 c0");
+  // SIGINT does not end the helper, which tells how the command ended.
+  const child = spawn(helper, ["--pipes", "0", "1", "2", "3", "sh", "-c", "trap '' INT; sleep 0.5; exit 3"], { stdio: ["ignore", "ignore", "inherit", "pipe"] });
+  let channel = "";
+  child.stdio[3].on("data", (d) => { channel += d; });
+  setTimeout(() => child.kill("SIGINT"), 200);
+  const code = await new Promise((resolve) => child.on("close", resolve));
+  assert.equal(code, 0);
+  assert.equal(channel.trim().split("\n").at(-1), "exit c3");
+});
+
+// On macOS a pipe of sockets fails now and then with ENOTCONN under load;
+// the helper joins the commands by OS pipes (PLAN 5.15).
+test("macOS: yes | head under load, by the helper's pipes", { skip: process.platform !== "darwin" ? "only on macOS" : skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "shljs-pipes-"));
+  const script = join(dir, "yh.shljs");
+  writeFileSync(script, "for (let i = 0; i < 60; i++) {\n  $ yes | head -n 2 > /dev/null\n}\n");
+  try {
+    const runs = Array.from({ length: 12 }, () => new Promise((resolve) => {
+      const child = spawn(process.execPath, [join(root, "bin", "shljs.js"), script], { stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, SHLJS_JOB_HELPER: helper } });
+      let err = "";
+      child.stderr.on("data", (d) => { err += d; });
+      child.on("close", (code) => resolve({ code, err }));
+    }));
+    for (const r of await Promise.all(runs)) assert.deepEqual(r, { code: 0, err: "" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The interactive mode in a pseudo-terminal. script wants its standard

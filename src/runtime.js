@@ -5,10 +5,11 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, unlinkSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdtempSync, openSync, rmdirSync, unlinkSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 // env is process.env, a global name for scripts (PLAN 3.5): `${env.HOME}`
 // reads a variable, and `env.NAME = "x"` passes it to later commands. A
@@ -417,6 +418,23 @@ const spawnOptions = (stage) => (windows ? { env: windowsEnv(childEnv(stage.env)
 // macOS: there node does not see the end of a FIFO as its standard input
 // when the writer ends (shima3/shljs#11, M4), and macOS has no such reset.
 const linux = process.platform === "linux";
+
+// macOS (PLAN 5.15): there a write to the socket of a reader that has ended
+// fails now and then with ENOTCONN ("yes: stdout: Socket is not connected")
+// instead of SIGPIPE, and node does not see the end of a FIFO. Node.js makes
+// no OS pipes, but the helper of job control does: with `--pipes`, it only
+// joins the commands, which stay in the process group of ShlJS. Without the
+// helper built, the commands are joined by sockets.
+const mac = process.platform === "darwin";
+let pipeHelper;
+function macHelper() {
+  if (pipeHelper === undefined) {
+    const path = process.env.SHLJS_JOB_HELPER || join(dirname(fileURLToPath(import.meta.url)), "..", "helper", "target", "release", "shljs-job");
+    pipeHelper = existsSync(path) ? path : null;
+  }
+  return pipeHelper;
+}
+
 const FIFOS = 32;
 let fifoDir = null;
 let fifoCount = 0;
@@ -639,7 +657,10 @@ async function execute({ stages, fds, file, line }) {
   const started = [];
   // With job control (PLAN 5.7), the external commands run through the
   // helper, in a process group of their own.
-  const plan = jobControl && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
+  let plan = jobControl && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
+  // On macOS, the helper joins external commands by OS pipes (PLAN 5.15).
+  const joins = stages.some((s, k) => s.io[1] === NEXT && !s.fn && !stages[k + 1].fn && s.io[2] !== NEXT);
+  if (!plan && mac && joins && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
   const background = jobStore.getStore();
   let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
@@ -701,7 +722,9 @@ async function execute({ stages, fds, file, line }) {
           }
         }
       });
-      if (plan) {
+      if (plan?.pipes) {
+        startPlan(plan, null, false);
+      } else if (plan) {
         // Ctrl-C goes to the job's process group, not to shljs: a stage
         // that SIGINT killed stops the command functions.
         plan.onInterrupt = onInt;
@@ -1104,16 +1127,17 @@ function decode(status) {
   return { error };
 }
 
-// Starts the helper for the planned stages.
+// Starts the helper for the planned stages; without a job, only to join
+// them by OS pipes (PLAN 5.15).
 function startPlan(plan, job, front) {
-  const args = front || job.front ? ["--fg"] : [];
+  const args = !job ? ["--pipes"] : front || job.front ? ["--fg"] : [];
   for (const e of plan.stages) {
     for (const [name, value] of Object.entries(e.stage.env ?? {})) args.push("-e", `${name}=${value}`);
     args.push(...e.io, String(1 + e.stage.args.length), e.stage.name, ...e.stage.args);
   }
-  const child = spawn(jobControl.helper, args, { stdio: plan.stdio });
+  const child = spawn(plan.pipes ?? jobControl.helper, args, { stdio: plan.stdio });
   const channel = child.stdio[3];
-  job.controls.add(channel);
+  job?.controls.add(channel);
   let statuses = null;
   createInterface({ input: channel }).on("line", (l) => {
     if (l === "stopped") job.stopped();
@@ -1125,7 +1149,7 @@ function startPlan(plan, job, front) {
   const exited = new Promise((resolve) => {
     child.on("error", () => resolve(null));
     child.on("close", () => {
-      job.controls.delete(channel);
+      job?.controls.delete(channel);
       resolve(statuses);
     });
   });

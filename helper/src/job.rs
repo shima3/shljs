@@ -3,7 +3,7 @@
 //! ShlJS when the commands stop (Ctrl-Z) and when they end.
 //! docs/PLAN-ja.md 4.4 and 5.7.
 //!
-//! Usage: shljs-job [--fg] STAGE...
+//! Usage: shljs-job [--fg | --pipes] STAGE...
 //! Each STAGE is `[-e NAME=VALUE]... IN OUT ERR COUNT WORD...`:
 //! - `-e NAME=VALUE`: an environment variable for this command only.
 //! - IN, OUT, ERR: a descriptor of shljs-job (0, 1 and 2 as inherited, the
@@ -19,6 +19,12 @@
 //!
 //! and reads these: `fg` (give the group the terminal and continue it) and
 //! `bg` (continue it). With --fg the group gets the terminal at once.
+//!
+//! With --pipes (docs/PLAN-ja.md 5.15), shljs-job only joins the commands by
+//! OS pipes, for a script on macOS: the commands stay in the process group
+//! of ShlJS, get no terminal, and keep the handling of signals that
+//! shljs-job got; Ctrl-Z is not watched. shljs-job itself ignores SIGINT and
+//! SIGQUIT, so that it tells ShlJS how the commands ended.
 //!
 //! It uses no crates: a few calls of the C library are declared here.
 
@@ -75,15 +81,26 @@ struct Stage {
 
 fn usage(message: &str) -> ! {
     eprintln!("shljs-job: {message}");
-    eprintln!("usage: shljs-job [--fg] ([-e NAME=VALUE]... IN OUT ERR COUNT WORD...)...");
+    eprintln!("usage: shljs-job [--fg | --pipes] ([-e NAME=VALUE]... IN OUT ERR COUNT WORD...)...");
     std::process::exit(2);
 }
 
-fn parse(args: &[String]) -> (bool, Vec<Stage>) {
-    let mut fg = false;
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Job,
+    Fg,
+    Pipes,
+}
+
+fn parse(args: &[String]) -> (Mode, Vec<Stage>) {
+    let mut mode = Mode::Job;
     let mut i = 0;
-    if args.first().map(String::as_str) == Some("--fg") {
-        fg = true;
+    match args.first().map(String::as_str) {
+        Some("--fg") => mode = Mode::Fg,
+        Some("--pipes") => mode = Mode::Pipes,
+        _ => {}
+    }
+    if mode != Mode::Job {
         i = 1;
     }
     let io = |s: &str, k: usize| -> Io {
@@ -119,7 +136,7 @@ fn parse(args: &[String]) -> (bool, Vec<Stage>) {
     if stages.is_empty() {
         usage("no stage");
     }
-    (fg, stages)
+    (mode, stages)
 }
 
 fn errno() -> i32 {
@@ -157,7 +174,8 @@ struct State {
 
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (fg, stages) = parse(&args);
+    let (mode, stages) = parse(&args);
+    let pipes = mode == Mode::Pipes;
 
     // The commands must not get the descriptors that ShlJS gave: only those
     // put in their 0, 1 and 2.
@@ -165,14 +183,21 @@ pub fn main() {
         unsafe { fcntl(fd, F_SETFD, FD_CLOEXEC) };
     }
     // shljs-job gives the terminal back from the background, and does not
-    // stop with the job.
-    unsafe {
-        signal(SIGTTOU, SIG_IGN);
-        signal(SIGTTIN, SIG_IGN);
-        signal(SIGTSTP, SIG_IGN);
-    }
+    // stop with the job. With --pipes, the commands get the handling that
+    // shljs-job got (the default, or ignored), and Ctrl-C does not end
+    // shljs-job.
+    let kept: [usize; 5] = unsafe {
+        [
+            if pipes { signal(SIGINT, SIG_IGN) } else { SIG_DFL },
+            if pipes { signal(SIGQUIT, SIG_IGN) } else { SIG_DFL },
+            signal(SIGTSTP, SIG_IGN),
+            signal(SIGTTIN, SIG_IGN),
+            signal(SIGTTOU, SIG_IGN),
+        ]
+    };
+    let kept = kept.map(|h| if pipes && h == SIG_IGN { SIG_IGN } else { SIG_DFL });
     let shell = unsafe { getpgrp() };
-    let tty = File::options().read(true).write(true).open("/dev/tty").ok();
+    let tty = if pipes { None } else { File::options().read(true).write(true).open("/dev/tty").ok() };
     let tty_fd = tty.as_ref().map(|t| t.as_raw_fd());
     let mut channel = unsafe { File::from_raw_fd(CHANNEL) };
 
@@ -206,12 +231,14 @@ pub fn main() {
             .envs(stage.env.iter().map(|(n, v)| (n, v)))
             .stdin(Stdio::from(input))
             .stdout(Stdio::from(output))
-            .stderr(Stdio::from(error))
-            .process_group(pgid.unwrap_or(0));
+            .stderr(Stdio::from(error));
+        if !pipes {
+            command.process_group(pgid.unwrap_or(0));
+        }
         unsafe {
-            command.pre_exec(|| {
-                for s in [SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU] {
-                    signal(s, SIG_DFL);
+            command.pre_exec(move || {
+                for (s, h) in [SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU].into_iter().zip(kept) {
+                    signal(s, h);
                 }
                 Ok(())
             });
@@ -221,7 +248,9 @@ pub fn main() {
                 let pid = child.id() as i32;
                 let group = *pgid.get_or_insert(pid);
                 // Also here, so that the group is there before tcsetpgrp.
-                unsafe { setpgid(pid, group) };
+                if !pipes {
+                    unsafe { setpgid(pid, group) };
+                }
                 pids.push(Some(pid));
                 done.push(None);
             }
@@ -240,7 +269,7 @@ pub fn main() {
         let _ = writeln!(channel, "exit {}", done.iter().map(|d| d.clone().unwrap()).collect::<Vec<_>>().join(" "));
         return;
     };
-    let fg = fg && tty_fd.is_some();
+    let fg = mode == Mode::Fg && tty_fd.is_some();
     if fg {
         unsafe { tcsetpgrp(tty_fd.unwrap(), pgid) };
     }
@@ -289,7 +318,12 @@ pub fn main() {
             }
         }
         let mut status = 0;
-        let pid = unsafe { waitpid(-pgid, &mut status, WUNTRACED) };
+        // With --pipes, the commands are the only children, and not a group.
+        let pid = if pipes {
+            unsafe { waitpid(-1, &mut status, 0) }
+        } else {
+            unsafe { waitpid(-pgid, &mut status, WUNTRACED) }
+        };
         if pid < 0 {
             if errno() == 4 {
                 continue; // EINTR
