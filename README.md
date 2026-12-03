@@ -48,6 +48,8 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a te
 npm run build-helper
 ```
 
+On macOS the helper also joins external commands in a pipeline by OS pipes, in scripts too. Without it they are joined by sockets, as Node.js makes them, and a command such as `yes` in `yes | head` fails now and then with "Socket is not connected" (docs/PLAN-ja.md 5.15).
+
 A command line waits for its commands to end unless it ends in `&`, and one with `>$` does too: `$ grep x f >$ hits` waits, a failure is thrown at the line, and `hits` holds all the lines. To read the lines while the command runs (an output that does not end, or one too large to keep), write `$ tail -f log >$ s &` and read `s`; `wait` gets its failure. `>$ [pattern]` puts the output into names as JavaScript destructures an iterable:
 
 ```js
