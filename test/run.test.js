@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
@@ -57,6 +57,15 @@ test("--emit", () => {
   const r = run("--emit", "badfirst.shljs");
   assert.match(r.stdout, /await __shljs\.run\(__shljs_file, 1, \[__shljs\.v\(\(42\)\), "x"\], \[\]\);/);
   assert.equal(r.status, 0);
+});
+
+test("--version (PLAN 5.17)", () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const r = run("--version");
+  assert.equal(r.stdout, `shljs ${version}\n`);
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 0);
+  assert.equal(run("--version", "x").status, 2);
 });
 
 test(">$ [pattern] and >$ name wait (PLAN 5.11)", () => {

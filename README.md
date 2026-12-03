@@ -31,6 +31,7 @@ bin/shljs.js script.shljs [ARG ...]
 bin/shljs.js --emit script.shljs     # print the JavaScript it becomes
 bin/shljs.js                         # the interactive mode (JavaScript)
 bin/shljs.js --sh                    # the interactive mode (shell)
+bin/shljs.js --version               # print the version
 npm test
 ```
 

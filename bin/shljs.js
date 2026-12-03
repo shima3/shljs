@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // shljs [--emit] FILE [ARG ...]
 // shljs [--sh]
+// shljs --version
 // Runs a ShlJS script, or with --emit prints the JavaScript it becomes.
 // A .shljs file that the script imports is transpiled too. Without a file,
 // it starts the interactive mode, in the shell mode with --sh.
@@ -15,12 +16,16 @@ import { ShellError } from "../src/runtime.js";
 const runtimeUrl = new URL("../src/runtime.js", import.meta.url).href;
 
 function usage() {
-  process.stderr.write("usage: shljs [--emit] FILE [ARG ...]\n       shljs [--sh]\n");
+  process.stderr.write("usage: shljs [--emit] FILE [ARG ...]\n       shljs [--sh]\n       shljs --version\n");
   process.exit(2);
 }
 
 const argv = process.argv.slice(2);
-if (argv.length === 0 || (argv.length === 1 && argv[0] === "--sh")) {
+if (argv.length === 1 && argv[0] === "--version") {
+  // The version is in package.json alone (PLAN 5.17).
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  process.stdout.write(`shljs ${version}\n`);
+} else if (argv.length === 0 || (argv.length === 1 && argv[0] === "--sh")) {
   const { startRepl } = await import("../src/repl.js");
   startRepl({ shell: argv[0] === "--sh" });
 } else {
