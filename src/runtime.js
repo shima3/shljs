@@ -10,6 +10,11 @@ import { constants, homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+// env is process.env, a global name for scripts (PLAN 3.5): `${env.HOME}`
+// reads a variable, and `env.NAME = "x"` passes it to later commands. A
+// name env that a script declares hides it.
+if (!("env" in globalThis)) globalThis.env = process.env;
+
 // The error of a command that failed (PLAN 3.8). `||` and `&&` will catch
 // this class only. In a pipeline, statuses has the status of each command.
 export class ShellError extends Error {
