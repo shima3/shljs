@@ -128,6 +128,23 @@ function cases(name, js) {
     assert.ok(inCommand(p, "rest"));
   });
 
+  test(`grammar (${name}): NAME=value before a command (PLAN 5.12)`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "$ LANG=C B='x y' sort -r f | TZ=UTC date && make CC=gcc");
+    has(t, "LANG", "variable.other.readwrite.shljs");
+    has(t, "=", "keyword.operator.assignment.shljs");
+    has(t, "B", "variable.other.readwrite.shljs");
+    has(t, "'", "string.quoted.single.shljs");
+    has(t, "sort", "entity.name.function.command.shljs");
+    has(t, "TZ", "variable.other.readwrite.shljs");
+    has(t, "date", "entity.name.function.command.shljs");
+    has(t, "make", "entity.name.function.command.shljs");
+    assert.ok(!scopes(t, " CC=gcc", "make").includes("variable.other.readwrite.shljs"));
+    const u = tokenize(g, "$ A=${x} ${node} -e 1");
+    has(u, "A", "variable.other.readwrite.shljs");
+    has(u, "${", "punctuation.definition.template-expression.begin.shljs");
+  });
+
   test(`grammar (${name}): not command lines`, async () => {
     const g = await load(js);
     for (const src of ["const s = \"$ ls\";", "// $ ls", "/*\n$ ls\n*/", "const t = `\n$ ls\n`;", "$x = 1;"]) {

@@ -214,8 +214,16 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
   // {sink, close} (a data stream) or NEXT.
   const io = { 0: "inherit", 1: last ? "inherit" : NEXT, 2: "inherit" };
   const bad = (msg) => new TypeError(`${file}:${line}: ${msg}`);
+  // `NAME=value` before the command (PLAN 5.12), as {op: "env", name,
+  // target} in redirs.
+  let env = null;
   for (const r of redirs) {
     const t = r.target instanceof Value ? r.target.value : r.target;
+    if (r.op === "env") {
+      if (fn) throw bad(`NAME=value works only for an external command; ${name} is a command function`);
+      (env ??= {})[r.name] = String(t);
+      continue;
+    }
     if (fn && r.fd === 2) throw bad(`'2${r.op}' works only for an external command; ${name} is a command function`);
     if (r.op === "<" || r.op === "<$") {
       if (typeof t === "string") {
@@ -245,7 +253,7 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
       io[2] = io[1] === "inherit" ? { fd: 1 } : io[1];
     }
   }
-  return { name, args, fn, io, where };
+  return { name, args, fn, io, where, env };
 }
 
 // Works out a pipeline: stages are [words, redirs] each.
@@ -381,14 +389,23 @@ const windows = process.platform === "win32";
 // Windows (PLAN 5.8). The environment of an external command: MSYS gets
 // noglob, so that the commands of Git Bash do not expand `*`, `?`, `[...]`
 // and `{a,b}` in their arguments, unless the user chose glob or noglob.
-function windowsEnv() {
-  const env = { ...process.env };
+function windowsEnv(env) {
   const key = Object.keys(env).find((k) => k.toUpperCase() === "MSYS") ?? "MSYS";
   const msys = env[key] ?? "";
   if (!/(^|[\s:])(no)?glob([\s:]|$)/.test(msys)) env[key] = msys === "" ? "noglob" : `${msys} noglob`;
   return env;
 }
-const spawnOptions = windows ? () => ({ env: windowsEnv() }) : () => ({});
+// The environment of an external command: process.env with the `NAME=value`
+// before it (PLAN 5.12). On Windows the names are the same in any case.
+function childEnv(extra) {
+  const env = { ...process.env };
+  for (const [name, value] of Object.entries(extra ?? {})) {
+    if (windows) for (const k of Object.keys(env)) if (k.toUpperCase() === name.toUpperCase()) delete env[k];
+    env[name] = value;
+  }
+  return env;
+}
+const spawnOptions = (stage) => (windows ? { env: windowsEnv(childEnv(stage.env)) } : stage.env ? { env: childEnv(stage.env) } : {});
 
 // Linux (PLAN 5.10). Node.js joins a child to its parent by a socket, not a
 // pipe; a reader that ends with bytes left unread resets the socket, so that
@@ -520,7 +537,7 @@ function startExternal(stage, input, out, err, owned) {
     if (x.os) return x.os;
     return "pipe";
   };
-  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions() });
+  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage) });
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
@@ -1090,7 +1107,10 @@ function decode(status) {
 // Starts the helper for the planned stages.
 function startPlan(plan, job, front) {
   const args = front || job.front ? ["--fg"] : [];
-  for (const e of plan.stages) args.push(...e.io, String(1 + e.stage.args.length), e.stage.name, ...e.stage.args);
+  for (const e of plan.stages) {
+    for (const [name, value] of Object.entries(e.stage.env ?? {})) args.push("-e", `${name}=${value}`);
+    args.push(...e.io, String(1 + e.stage.args.length), e.stage.name, ...e.stage.args);
+  }
   const child = spawn(jobControl.helper, args, { stdio: plan.stdio });
   const channel = child.stdio[3];
   job.controls.add(channel);

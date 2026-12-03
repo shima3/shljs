@@ -30,6 +30,9 @@
       "end": "(?<!\\\\)(?=\\n)|(?<![\\\\\\n])\\z",
       "patterns": [
         {
+          "include": "#command-env"
+        },
+        {
           "include": "#command-name"
         },
         {
@@ -48,6 +51,36 @@
           "include": "#word"
         }
       ]
+    },
+    "command-env": {
+      "comment": "`NAME=value` before the first word of a pipeline (PLAN 5.12), and the command after them.",
+      "match": "(?:\\G|(?<=\\|\\||&&|[|;]))[ \\t]*((?:(?<![^ \\t])[A-Za-z_][A-Za-z0-9_]*=(?:[^\\s|&;<>'\"`$\\\\]|\\\\.|'[^'\\n]*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|`[^`\\n]*`|\\$\\{[^}\\n]*\\})*[ \\t]*)+)(?:(cd|export|exit|wait|jobs|fg|bg)|([^\\s|&;<>'\"`#$\\\\]+))?(?=[\\s|&;<>$'\"`\\\\]|$)",
+      "captures": {
+        "1": {
+          "patterns": [
+            {
+              "match": "(?<![^ \\t])([A-Za-z_][A-Za-z0-9_]*)(=)",
+              "captures": {
+                "1": {
+                  "name": "variable.other.readwrite.shljs"
+                },
+                "2": {
+                  "name": "keyword.operator.assignment.shljs"
+                }
+              }
+            },
+            {
+              "include": "#word"
+            }
+          ]
+        },
+        "2": {
+          "name": "support.function.builtin.shljs"
+        },
+        "3": {
+          "name": "entity.name.function.command.shljs"
+        }
+      }
     },
     "command-name": {
       "comment": "The first word of a pipeline: after `$ `, `|`, `&&`, `||` or `;`.",

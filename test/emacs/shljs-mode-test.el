@@ -77,6 +77,20 @@
     (should (shljs-test-has 'shljs-operator-face "&&"))
     (should-not (get-text-property (progn (search-forward "const") (match-beginning 0)) 'shljs-command))))
 
+(ert-deftest shljs-command-env ()
+  "`NAME=value' before a command (PLAN 5.12)."
+  (shljs-test-with "$ LANG=C B='x y' sort -r f | TZ=UTC date && make CC=gcc
+"
+    (should (shljs-test-has 'shljs-variable-face "LANG"))
+    (should (shljs-test-has 'shljs-operator-face "="))
+    (should (shljs-test-has 'shljs-variable-face "B"))
+    (should (shljs-test-has 'font-lock-string-face "'x"))
+    (should (shljs-test-has 'shljs-command-face "sort"))
+    (should (shljs-test-has 'shljs-variable-face "TZ"))
+    (should (shljs-test-has 'shljs-command-face "date"))
+    (should (shljs-test-has 'shljs-command-face "make"))
+    (should (shljs-test-has 'default "CC"))))
+
 (ert-deftest shljs-not-command-lines ()
   (dolist (text '("const s = \"$ ls\";\n" "// $ ls\n" "/*\n$ ls\n*/\n" "const t = `\n$ ls\n`;\n" "$x = 1;\n"))
     (shljs-test-with text

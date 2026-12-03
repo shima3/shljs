@@ -37,8 +37,14 @@ test("the helper: statuses of the stages", { skip }, async () => {
   r = await runHelper(["0", "1", "2", "1", "no-such-command-shljs", "0", "1", "o", "3", "sh", "-c", "echo e >&2; exit 4"]);
   assert.equal(r.stdout, "e\n");
   assert.equal(r.lines.at(-1), "exit e2 c4");
+  // -e NAME=VALUE for one stage only (PLAN 5.12).
+  r = await runHelper(["-e", "SHLJS_H=h=1", "0", "p", "2", "3", "sh", "-c", "echo $SHLJS_H", "p", "1", "2", "3", "sh", "-c", "cat; echo \"[$SHLJS_H]\""]);
+  assert.equal(r.stdout, "h=1\n[]\n");
+  assert.equal(r.lines.at(-1), "exit c0 c0");
   // Bad arguments.
   r = await runHelper(["0", "1", "2", "5", "true"]);
+  assert.equal(r.code, 2);
+  r = await runHelper(["-e", "NOEQUALS", "0", "1", "2", "1", "true"]);
   assert.equal(r.code, 2);
 });
 

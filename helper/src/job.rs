@@ -4,7 +4,8 @@
 //! docs/PLAN-ja.md 4.4 and 5.7.
 //!
 //! Usage: shljs-job [--fg] STAGE...
-//! Each STAGE is `IN OUT ERR COUNT WORD...`:
+//! Each STAGE is `[-e NAME=VALUE]... IN OUT ERR COUNT WORD...`:
+//! - `-e NAME=VALUE`: an environment variable for this command only.
 //! - IN, OUT, ERR: a descriptor of shljs-job (0, 1 and 2 as inherited, the
 //!   others as ShlJS gave them), `p` for the pipe from the stage before (IN)
 //!   or to the stage after (OUT), or `o` (ERR) for where OUT goes (2>&1).
@@ -69,11 +70,12 @@ enum Io {
 struct Stage {
     io: [Io; 3],
     words: Vec<String>,
+    env: Vec<(String, String)>,
 }
 
 fn usage(message: &str) -> ! {
     eprintln!("shljs-job: {message}");
-    eprintln!("usage: shljs-job [--fg] (IN OUT ERR COUNT WORD...)...");
+    eprintln!("usage: shljs-job [--fg] ([-e NAME=VALUE]... IN OUT ERR COUNT WORD...)...");
     std::process::exit(2);
 }
 
@@ -93,6 +95,13 @@ fn parse(args: &[String]) -> (bool, Vec<Stage>) {
     };
     let mut stages = Vec::new();
     while i < args.len() {
+        let mut env = Vec::new();
+        while args.get(i).map(String::as_str) == Some("-e") {
+            let pair = args.get(i + 1).unwrap_or_else(|| usage("-e needs NAME=VALUE"));
+            let (name, value) = pair.split_once('=').unwrap_or_else(|| usage(&format!("bad -e: {pair}")));
+            env.push((name.to_string(), value.to_string()));
+            i += 2;
+        }
         if i + 4 > args.len() {
             usage("a stage needs IN OUT ERR COUNT");
         }
@@ -103,6 +112,7 @@ fn parse(args: &[String]) -> (bool, Vec<Stage>) {
         stages.push(Stage {
             io: [io(&args[i], 0), io(&args[i + 1], 1), io(&args[i + 2], 2)],
             words: args[i + 4..i + 4 + count].to_vec(),
+            env,
         });
         i += 4 + count;
     }
@@ -193,6 +203,7 @@ pub fn main() {
         let mut command = Command::new(&stage.words[0]);
         command
             .args(&stage.words[1..])
+            .envs(stage.env.iter().map(|(n, v)| (n, v)))
             .stdin(Stdio::from(input))
             .stdout(Stdio::from(output))
             .stderr(Stdio::from(error))
