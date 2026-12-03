@@ -389,9 +389,9 @@ const spawnOptions = windows ? () => ({ env: windowsEnv() }) : () => ({});
 // pipe; a reader that ends with bytes left unread resets the socket, so that
 // the writer gets ECONNRESET ("yes: standard output: Connection reset by
 // peer") instead of SIGPIPE. Two external commands are joined there by OS
-// pipes, which shljs makes of FIFOs. A run of mkfifo takes about 4 ms, so it
+// pipes, which ShlJS makes of FIFOs. A run of mkfifo takes about 4 ms, so it
 // makes FIFOS of them at a time; each is opened at both ends and unlinked
-// when it is used, and those left are unlinked when shljs exits. Not on
+// when it is used, and those left are unlinked when ShlJS exits. Not on
 // macOS: there node does not see the end of a FIFO as its standard input
 // when the writer ends (shima3/shljs#11, M4), and macOS has no such reset.
 const linux = process.platform === "linux";
@@ -621,7 +621,7 @@ async function execute({ stages, fds, file, line }) {
   const background = jobStore.getStore();
   let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
-  // group, and stops the command functions where they read or write; shljs
+  // group, and stops the command functions where they read or write; ShlJS
   // waits for the pipeline to end instead of ending at once (PLAN 3.9).
   let interrupted = false;
   const onInt = () => {
@@ -691,7 +691,7 @@ async function execute({ stages, fds, file, line }) {
     }
     const finish = settle(started, statusOf, file, line, () => interrupted);
     if (job && !background) {
-      // Ctrl-Z: the job goes on without shljs waiting; the input ends.
+      // Ctrl-Z: the job goes on without ShlJS waiting; the input ends.
       const stop = job.nextStop().then(() => STOPPED);
       if ((await Promise.race([finish.then(() => null, () => null), stop])) === STOPPED) {
         job.done = finish;
@@ -911,7 +911,7 @@ const STOPPED = Symbol("stopped");
 
 export function enableJobControl(helper) {
   jobControl = { helper };
-  // shljs does not stop with the jobs, nor when it uses the terminal from
+  // ShlJS does not stop with the jobs, nor when it uses the terminal from
   // the background.
   for (const s of ["SIGTSTP", "SIGTTIN", "SIGTTOU"]) process.on(s, () => {});
 }
@@ -978,7 +978,7 @@ class Job {
     this.done.then(() => "Done", (e) => (e instanceof ShellError ? `Exit ${e.status}` : "Failed")).then((how) => {
       if (this.waited) return;
       table.delete(this.id);
-      // Told here, so not again when shljs ends.
+      // Told here, so not again when ShlJS ends.
       if (this.entry) {
         const k = jobs.indexOf(this.entry);
         if (k >= 0) jobs.splice(k, 1);

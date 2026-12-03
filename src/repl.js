@@ -1,4 +1,4 @@
-// The interactive mode of shljs (PLAN 3.12, 5.6): Node.js's repl, with each
+// The interactive mode of ShlJS (PLAN 3.12, 5.6): Node.js's repl, with each
 // input transpiled before it is evaluated. A line of `$` alone switches
 // between the JavaScript mode (prompt "> ") and the shell mode (prompt "$ "),
 // where a command line needs no `$ `.
@@ -52,7 +52,7 @@ export function startRepl({ shell = false } = {}) {
   const warn = (message) => process.stderr.write(`shljs: warning: ${message}\n`);
 
   // While an input runs, the terminal leaves raw mode and the repl stops
-  // reading it: Ctrl-C then sends SIGINT to the commands (and to shljs, which
+  // reading it: Ctrl-C then sends SIGINT to the commands (and to ShlJS, which
   // ignores it here; the runtime stops its command functions, PLAN 3.9), and
   // a command can read the terminal.
   const ignore = () => {};

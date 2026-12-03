@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // shljs [--emit] FILE [ARG ...]
 // shljs [--sh]
-// Runs a shljs script, or with --emit prints the JavaScript it becomes.
+// Runs a ShlJS script, or with --emit prints the JavaScript it becomes.
 // A .shljs file that the script imports is transpiled too. Without a file,
 // it starts the interactive mode, in the shell mode with --sh.
 

@@ -1,4 +1,4 @@
-;;; shljs-mode.el --- Major mode for shljs, JavaScript with command lines  -*- lexical-binding: t; -*-
+;;; shljs-mode.el --- Major mode for ShlJS, JavaScript with command lines  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Kazuyuki Shima
 ;; License: MIT (see LICENSE in https://github.com/shima3/shljs)
@@ -30,7 +30,7 @@
 (require 'js)
 
 (defgroup shljs nil
-  "Major mode for shljs, JavaScript with command lines."
+  "Major mode for ShlJS, JavaScript with command lines."
   :group 'languages
   :prefix "shljs-")
 
@@ -53,7 +53,7 @@
   "Face for `\\' before a character or at the end of a line.")
 
 (defconst shljs-builtins '("cd" "export" "exit" "wait" "jobs" "fg" "bg")
-  "The built-in commands of shljs (PLAN 5.4, 5.7).")
+  "The built-in commands of ShlJS (PLAN 5.4, 5.7).")
 
 ;;; Finding command lines
 
@@ -245,7 +245,7 @@ The end of a command line (`-l', `&') is not a JavaScript operator."
 ;;; The mode
 
 ;;;###autoload
-(define-derived-mode shljs-mode js-mode "shljs"
+(define-derived-mode shljs-mode js-mode "ShlJS"
   "Major mode for shljs: JavaScript with command lines (`$ ls -l')."
   (setq-local syntax-propertize-function #'shljs-syntax-propertize)
   (add-hook 'syntax-propertize-extend-region-functions #'shljs--extend-region nil t)

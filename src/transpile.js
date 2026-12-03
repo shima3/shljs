@@ -632,7 +632,7 @@ function keepLines(original, text) {
   return text + "\n".repeat(Math.max(0, count(original) - count(text)));
 }
 
-// Transpiles a shljs source to an ES module. runtimeUrl is the URL of
+// Transpiles a ShlJS source to an ES module. runtimeUrl is the URL of
 // src/runtime.js; file is the name used in messages; warn(message) gets the
 // warnings ("file:line: ...").
 //

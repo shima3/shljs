@@ -5,6 +5,7 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 ## Who you are
 
 - Your machine is in `git config user.name` (`m1 Shima`, `m2 Shima`, `m4 Shima`, ...). Every clone uses the same GitHub account (shima3), so begin each PR title, PR description and comment with your machine (`M4: ...`, 「M4 のレビューです」).
+- The name is ShlJS in text (2026-12-03). What is typed as a name stays shljs: folders, files, the command, the npm package, the repository, the `shljs:` of messages (docs/PLAN-ja.md, the beginning).
 - Talk to the user in Japanese. When you ask the user a question with choices, number them and say that a number is an answer: the user often answers from another device.
 
 ## Before you act
@@ -19,4 +20,4 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 
 ## Related
 
-- shljs may reuse code from consh-rs (`consh/rust` in shima3/conma, MIT License). Record the file and the date it was copied from. shljs does not use the ConMa VM.
+- ShlJS may reuse code from consh-rs (`consh/rust` in shima3/conma, MIT License). Record the file and the date it was copied from. ShlJS does not use the ConMa VM.

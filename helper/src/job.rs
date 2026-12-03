@@ -1,12 +1,12 @@
-//! shljs-job: runs the external commands of one pipeline of shljs in a
+//! shljs-job: runs the external commands of one pipeline of ShlJS in a
 //! process group of their own, gives that group the terminal, and tells
-//! shljs when the commands stop (Ctrl-Z) and when they end.
+//! ShlJS when the commands stop (Ctrl-Z) and when they end.
 //! docs/PLAN-ja.md 4.4 and 5.7.
 //!
 //! Usage: shljs-job [--fg] STAGE...
 //! Each STAGE is `IN OUT ERR COUNT WORD...`:
 //! - IN, OUT, ERR: a descriptor of shljs-job (0, 1 and 2 as inherited, the
-//!   others as shljs gave them), `p` for the pipe from the stage before (IN)
+//!   others as ShlJS gave them), `p` for the pipe from the stage before (IN)
 //!   or to the stage after (OUT), or `o` (ERR) for where OUT goes (2>&1).
 //! - COUNT: the number of words that follow: the command and its arguments.
 //!
@@ -149,7 +149,7 @@ pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (fg, stages) = parse(&args);
 
-    // The commands must not get the descriptors that shljs gave: only those
+    // The commands must not get the descriptors that ShlJS gave: only those
     // put in their 0, 1 and 2.
     for fd in 3..1024 {
         unsafe { fcntl(fd, F_SETFD, FD_CLOEXEC) };
@@ -244,7 +244,7 @@ pub fn main() {
         told_stopped: false,
     }));
 
-    // shljs asks to continue the job, in front or behind.
+    // ShlJS asks to continue the job, in front or behind.
     {
         let state = Arc::clone(&state);
         let reader = channel.try_clone().expect("channel");

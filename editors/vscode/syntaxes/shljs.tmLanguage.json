@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-  "name": "shljs",
+  "name": "ShlJS",
   "scopeName": "source.shljs",
   "comment": "shljs: JavaScript with command lines (docs/PLAN-ja.md 3, 5.9). The JavaScript is VS Code's own grammar; the injection finds command lines, lines whose first non-blank characters are `$ `, outside strings and comments.",
   "patterns": [
