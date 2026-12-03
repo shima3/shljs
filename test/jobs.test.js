@@ -67,7 +67,7 @@ function session() {
     until,
     output: () => out,
     async end() {
-      // Ctrl-D ends shljs; the end of the input ends cat and script.
+      // Ctrl-D ends ShlJS; the end of the input ends cat and script.
       child.stdin.end("\x04");
       await new Promise((resolve) => child.on("close", resolve));
       rmSync(home, { recursive: true, force: true });

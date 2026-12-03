@@ -1,7 +1,7 @@
 {
   "name": "shljs",
-  "displayName": "shljs",
-  "description": "Syntax colouring for shljs: JavaScript with command lines",
+  "displayName": "ShlJS",
+  "description": "Syntax colouring for ShlJS: JavaScript with command lines",
   "version": "0.1.0",
   "publisher": "shima3",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "languages": [
       {
         "id": "shljs",
-        "aliases": ["shljs"],
+        "aliases": ["ShlJS", "shljs"],
         "extensions": [".shljs"],
         "firstLine": "^#!.*\\bshljs\\b",
         "configuration": "./language-configuration.json"

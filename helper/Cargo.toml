@@ -3,7 +3,7 @@ name = "shljs-job"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "The job control helper of shljs (docs/PLAN-ja.md 4.4, 5.7)"
+description = "The job control helper of ShlJS (docs/PLAN-ja.md 4.4, 5.7)"
 
 [dependencies]
 

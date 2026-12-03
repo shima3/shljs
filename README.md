@@ -1,6 +1,6 @@
-# shljs
+# ShlJS
 
-shljs (Shell-like JavaScript) is JavaScript with shell command lines. A line that begins with `$ ` (after any indentation) at the start of a statement runs a command:
+ShlJS (Shell-like JavaScript) is JavaScript with shell command lines. A line that begins with `$ ` (after any indentation) at the start of a statement runs a command:
 
 ```js
 command function upper(args, input, out) {
@@ -20,7 +20,7 @@ A script gets the classes of the runtime with `import { DataStream, ShellError }
 - A failed command throws an exception that carries the exit status.
 - It has an interactive mode with job control.
 
-shljs is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
+ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
 
 ## Running
 
@@ -42,11 +42,11 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a te
 npm run build-helper
 ```
 
-Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (shljs warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows (docs/PLAN-ja.md, 5.8 and 6), shljs runs commands with `noglob` added to `MSYS`, so that commands of Git Bash (MSYS) such as `printf` and `sh` do not expand `*` or `{a,b}` in their arguments; they still parse quotes and `\` in their command line again, so those may not reach them as written. Output put into a data stream is read as UTF-8, or else in the code page of the console (Shift_JIS for 932). `cd` takes paths of Git Bash (`/c/Users`). A command function that reads the console ends its input at a line of Ctrl-D or Ctrl-Z alone (Enter after it); an external command that reads the console ends as that command does (Node.js does not end on Ctrl-Z). There are no signals and no job control.
+Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (ShlJS warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows (docs/PLAN-ja.md, 5.8 and 6), ShlJS runs commands with `noglob` added to `MSYS`, so that commands of Git Bash (MSYS) such as `printf` and `sh` do not expand `*` or `{a,b}` in their arguments; they still parse quotes and `\` in their command line again, so those may not reach them as written. Output put into a data stream is read as UTF-8, or else in the code page of the console (Shift_JIS for 932). `cd` takes paths of Git Bash (`/c/Users`). A command function that reads the console ends its input at a line of Ctrl-D or Ctrl-Z alone (Enter after it); an external command that reads the console ends as that command does (Node.js does not end on Ctrl-Z). There are no signals and no job control.
 
 ## Editors
 
-`editors/` has syntax colouring for shljs files (`*.shljs`, and scripts that begin with `#!...shljs`): command lines are coloured as in a shell, the rest as JavaScript (docs/PLAN-ja.md, 5.9).
+`editors/` has syntax colouring for ShlJS files (`*.shljs`, and scripts that begin with `#!...shljs`): command lines are coloured as in a shell, the rest as JavaScript (docs/PLAN-ja.md, 5.9).
 
 - VS Code (`editors/vscode`): link the folder into the extensions of VS Code and reload the window.
 

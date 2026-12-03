@@ -1,9 +1,9 @@
-//! shljs-job, the helper for job control of shljs (docs/PLAN-ja.md 4.4,
-//! 5.7). It is in job.rs. shljs has no job control on Windows, so the
+//! shljs-job, the helper for job control of ShlJS (docs/PLAN-ja.md 4.4,
+//! 5.7). It is in job.rs. ShlJS has no job control on Windows, so the
 //! helper builds only on Unix (macOS, Linux).
 
 #[cfg(not(unix))]
-compile_error!("shljs-job builds only on Unix (macOS, Linux): shljs has no job control on Windows");
+compile_error!("shljs-job builds only on Unix (macOS, Linux): ShlJS has no job control on Windows");
 
 #[cfg(unix)]
 mod job;
