@@ -658,9 +658,10 @@ async function execute({ stages, fds, file, line }) {
   // With job control (PLAN 5.7), the external commands run through the
   // helper, in a process group of their own.
   let plan = jobControl && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
-  // On macOS, the helper joins external commands by OS pipes (PLAN 5.15).
-  const joins = stages.some((s, k) => s.io[1] === NEXT && !s.fn && !stages[k + 1].fn && s.io[2] !== NEXT);
-  if (!plan && mac && joins && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
+  // The external commands joined by an OS pipe to the next: on Linux by a
+  // FIFO; on macOS by the helper (PLAN 5.15).
+  const joined = (stage, k) => stage.io[1] === NEXT && !stage.fn && !stages[k + 1].fn && stage.io[2] !== NEXT;
+  if (!plan && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
   const background = jobStore.getStore();
   let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
@@ -676,7 +677,6 @@ async function execute({ stages, fds, file, line }) {
     try {
       let input = stages[0].io[0];
       // The OS pipes between external commands on Linux.
-      const joined = (stage, k) => stage.io[1] === NEXT && !stage.fn && !stages[k + 1].fn && stage.io[2] !== NEXT;
       const pipes = linux && !plan ? osPipes(stages.filter(joined).length) : [];
       for (const p of pipes) fds.push(p.read, p.write);
       stages.forEach((stage, k) => {

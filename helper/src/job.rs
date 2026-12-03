@@ -22,9 +22,10 @@
 //!
 //! With --pipes (docs/PLAN-ja.md 5.15), shljs-job only joins the commands by
 //! OS pipes, for a script on macOS: the commands stay in the process group
-//! of ShlJS, get no terminal, and keep the handling of signals that
-//! shljs-job got; Ctrl-Z is not watched. shljs-job itself ignores SIGINT and
-//! SIGQUIT, so that it tells ShlJS how the commands ended.
+//! of ShlJS and get no terminal; Ctrl-Z is not watched. shljs-job itself
+//! ignores SIGINT and SIGQUIT, so that it tells ShlJS how the commands
+//! ended. The commands get the default handling of signals, as when Node.js
+//! starts them (it sets the default before exec).
 //!
 //! It uses no crates: a few calls of the C library are declared here.
 
@@ -183,19 +184,16 @@ pub fn main() {
         unsafe { fcntl(fd, F_SETFD, FD_CLOEXEC) };
     }
     // shljs-job gives the terminal back from the background, and does not
-    // stop with the job. With --pipes, the commands get the handling that
-    // shljs-job got (the default, or ignored), and Ctrl-C does not end
-    // shljs-job.
-    let kept: [usize; 5] = unsafe {
-        [
-            if pipes { signal(SIGINT, SIG_IGN) } else { SIG_DFL },
-            if pipes { signal(SIGQUIT, SIG_IGN) } else { SIG_DFL },
-            signal(SIGTSTP, SIG_IGN),
-            signal(SIGTTIN, SIG_IGN),
-            signal(SIGTTOU, SIG_IGN),
-        ]
-    };
-    let kept = kept.map(|h| if pipes && h == SIG_IGN { SIG_IGN } else { SIG_DFL });
+    // stop with the job. With --pipes, Ctrl-C does not end shljs-job.
+    unsafe {
+        if pipes {
+            signal(SIGINT, SIG_IGN);
+            signal(SIGQUIT, SIG_IGN);
+        }
+        signal(SIGTTOU, SIG_IGN);
+        signal(SIGTTIN, SIG_IGN);
+        signal(SIGTSTP, SIG_IGN);
+    }
     let shell = unsafe { getpgrp() };
     let tty = if pipes { None } else { File::options().read(true).write(true).open("/dev/tty").ok() };
     let tty_fd = tty.as_ref().map(|t| t.as_raw_fd());
@@ -236,9 +234,9 @@ pub fn main() {
             command.process_group(pgid.unwrap_or(0));
         }
         unsafe {
-            command.pre_exec(move || {
-                for (s, h) in [SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU].into_iter().zip(kept) {
-                    signal(s, h);
+            command.pre_exec(|| {
+                for s in [SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU] {
+                    signal(s, SIG_DFL);
                 }
                 Ok(())
             });
