@@ -99,21 +99,22 @@ and `/' get punctuation syntax."
   (js-syntax-propertize start end)
   (let ((from (shljs--command-start start)))
     (goto-char from)
+    ;; syntax-ppss changes the match data: take what is needed first.
     (while (re-search-forward "^[ \t]*\\(\\$\\)[ \t]" end t)
-      (let ((b (match-beginning 1)))
+      (let ((b (match-beginning 1)) (after (match-end 0)))
         (if (nth 8 (save-excursion (syntax-ppss b)))
-            (goto-char (match-end 0))
+            (goto-char after)
           (shljs--propertize-command b))))
     ;; The body of a control statement on the same line (PLAN 5.13).
     (goto-char from)
     (while (re-search-forward shljs--body-command-re end t)
-      (let ((b (match-beginning 1)))
+      (let ((b (match-beginning 1)) (after (match-end 1)))
         (if (or (get-text-property b 'shljs-command)
                 (nth 8 (save-excursion (syntax-ppss b)))
                 (save-excursion
-                  (goto-char (match-end 1))
+                  (goto-char after)
                   (looking-at "[ \t]+\\(?:in\\|of\\|instanceof\\)\\_>")))
-            (goto-char (match-end 1))
+            (goto-char after)
           (shljs--propertize-command b))))))
 
 (defun shljs--extend-region (start end)
