@@ -48,6 +48,7 @@ export function startRepl({ shell = false } = {}) {
   };
   server.context.__shljs = runtime;
   server.context.__shljs_file = "repl";
+  server.context.env = process.env;
   const evaluate = server.eval;
   const warn = (message) => process.stderr.write(`shljs: warning: ${message}\n`);
 
