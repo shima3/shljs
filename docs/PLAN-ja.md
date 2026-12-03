@@ -323,7 +323,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - 文が終わっていない入力（acorn が入力の終わりで止まったとき、閉じていない注釈、テンプレートリテラル、`${`、行の終わりの `\`）は、続きの行を読む。
 - モード：JavaScript のモードはプロンプト `> `、シェルのモードは `$ `。シェルのモードでは、入力の最初の行に `$ ` を補う（すでに `$ ` で始まる行はそのまま）。`$` だけの行で切り替える（6 の項目はこれで決めた）。
 - 前の入力でトップレベルに定義した async の関数（変換器が async にしたものを含む）の名前を覚えておき、後の入力でそれを呼べば `await` を補う。同じ名前を async でないもので定義し直せば忘れる。
-- 失敗：捕まえられなかった `ShellError` は `shljs: メッセージ` とだけ標準エラーに出し、次の入力に進む。ほかの例外は Node.js の `repl` と同じく `Uncaught ...` と出す。入力の例外は `repl` の評価の戻りに届かないので、`repl` の内部の `_handleError` を包んで受け取る（文書にない API。Node.js 26 で確かめた）。
+- 失敗：捕まえられなかった `ShellError` は `shljs: メッセージ` とだけ標準エラーに出し、次の入力に進む。ほかの例外は Node.js の `repl` と同じく `Uncaught ...` と出す。入力の例外は `repl` の評価の戻りに届かないので、`repl` の内部の `_handleError` を包んで受け取る（文書にない API。Node.js 26 で確かめた。22 と 24 は 5.10）。
 - 端末から使うとき、入力を評価している間は端末の raw モードを外し、`repl` が端末を読むのを止める。そのため、Ctrl-C は走っているコマンドに SIGINT として届き（shljs はそれを無視し、コマンド型関数は 3.9 のとおりに止まる）、コマンドは端末から読める（`$ cat`）。ジョブ制御（Ctrl-Z、`jobs`、`fg`、`bg`）は段階 7 で作った（5.7）。
 - 端末でないとき（パイプやファイルから読むとき）、Node.js の `repl` は、`await` を含む入力の終わりを待たずに次の行を読む（`node -i` も同じ）。そこで、標準入力の行を一つずつ、前の入力が終わってから `repl` に渡す。続きでない空の行は渡さない。そのため、端末でないときは、コマンドは対話モードの標準入力を読めない（`$ cat` の後の行は `cat` でなく対話モードに渡る。`bash < file` とは違う。shima3/shljs#6 の I7 のレビュー）。
 - シェルのモード（と `$ ` で始まる行）では、Tab はファイル名を補う（Node.js の `repl` の JavaScript の補完のままだと、`cat` が `catch` に補われた。shima3/shljs#6 でユーザーが I7 の端末で見つけた）。JavaScript のモードでは JavaScript を補う。入力のプレビュー（Tab の前に補う候補や式の値を薄く見せる、Node.js の `repl` の `preview`）は止めた。シェルのモードで、打った文字と違うファイル名が見えて紛らわしかったため（shima3/shljs#6 の I7 のレビュー）。`repl` はこれを起動のときにしか決められないので、JavaScript のモードでも止まる。
@@ -343,7 +343,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - Ctrl-C：端末はジョブのプロセスグループにあるので、Ctrl-C はジョブの外部コマンドにだけ届く。段のどれかが SIGINT で終われば、同じパイプラインのコマンド型関数も 3.9 のとおりに止める（`shljs: cat: interrupted` と出る）。外部コマンドとパイプでつながったコマンド型関数は、端末がジョブのグループにあるので、端末を読めない（確かめていない）。
 - ジョブの番号は、表にある番号の最大に 1 を足したもの（bash と同じ）。
 - macOS では、`cat &` を `fg` すると `cat: stdin: Interrupted system call` で終わる。bash でも同じになる（macOS の `cat` のふるまい）。
-- テスト：`test/jobs.test.js`。ヘルパーだけのテスト（段の終了状態、起動できないコマンド、`2>&1`、誤った引数）と、`script` で作った疑似端末での対話モードのテスト（Ctrl-Z、`jobs`、`bg`、`fg`、`&` のジョブの `Done` と `Exit`、今のジョブ、Ctrl-C）。Windows とヘルパーがないときは飛ばす。Linux の `script` の書き方（`-qfc`）は確かめていない。
+- テスト：`test/jobs.test.js`。ヘルパーだけのテスト（段の終了状態、起動できないコマンド、`2>&1`、誤った引数）と、`script` で作った疑似端末での対話モードのテスト（Ctrl-Z、`jobs`、`bg`、`fg`、`&` のジョブの `Done` と `Exit`、今のジョブ、Ctrl-C）。Windows とヘルパーがないときは飛ばす。Linux の `script` の書き方（`-qfc`）は、Ubuntu 24.04 で通った（5.10）。
 ### 5.8 段階 8：Windows（2026-12-03）
 
 範囲は、2026-12-03 にユーザーが選んだ案（三つのうちの中くらい）のとおり：6 に挙げた Windows の違いのうち、直しやすいものだけを直し、残りは制限として書く。作るのは I7。
@@ -365,6 +365,16 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - VS Code（`editors/vscode`）：拡張機能。マーケットプレイスには出さず、フォルダーから入れる（README）。TextMate の文法（`syntaxes/shljs.tmLanguage.json`）は、VS Code の JavaScript の文法（`source.js`）をそのまま使い、コマンド行を `injections` で加える。そのため、関数やブロックの中のコマンド行にも効き、JavaScript の文字列と注釈の中には効かない。vscode-textmate は各行の終わりに改行を足して読み、`$` はその改行の後にも当たるので、コマンド行の終わりは改行の前とした。
 - Emacs（`editors/emacs/shljs-mode.el`、Emacs 29 以降）：js-mode から派生したモード。js-mode のままでは、コマンド行の `/*`（`$ ls /*`）が注釈を、`'`（`$ echo it's`）が文字列を始めて、その後のファイルの色と字下げが崩れる。そこで、`syntax-propertize` で、コマンド行に `shljs-command` という属性を付け、その中の引用符と `/` を句読点の構文にする。色はコマンド行を自分で読んで付ける（JavaScript のキーワードの色も消す：`$ echo for`）。字下げは js-mode のものを使い、コマンド行の後の行を式の続きとみなさないようにし（`$ wc -l` や `$ sleep 1 &` の後で字下げが深くならない）、行末の `\` で続く行は一段深くする。
 - テスト：`test/grammar.test.js` は vscode-textmate と vscode-oniguruma（devDependencies）で文法のトークンを確かめる。JavaScript の文法は npm にないので小さな代わりの文法で試し、VS Code が入っていれば（macOS、Windows、Linux のいつもの場所を探す。初めは macOS の場所だけだった。shima3/shljs#9 の I7 のレビュー）その文法でも試す。`test/emacs.test.js` は `emacs --batch` で `test/emacs/shljs-mode-test.el`（ERT）を流す。Emacs がなければ飛ばす。このほか、M4 で `test/scripts/*.shljs` のすべての行について、`$ ` で始まる行（とその続き）だけがコマンド行になることを、VS Code の文法と Emacs の両方で確かめた（テストにはない）。VS Code と Emacs の画面での見え方は、M4 では見ていない。
+
+### 5.10 Linux と Node.js 22、24（2026-12-03）
+
+I7 の WSL 2 の Ubuntu 24.04 で、Linux で初めてテストを流した（ユーザーの求め）。Node.js は 22.23.5、24.23.0、26.14.0。見つかった三つを I7 で直した。
+
+- `npm test`：`node --test test/` は、Node.js 26 ではディレクトリの中のテストを流すが、22 と 24 ではディレクトリをモジュールとして読もうとして失敗する。`node --test "test/*.test.js"` とした（glob は Node.js が展開するので、Windows の `cmd.exe` でも同じ）。
+- 対話モードの失敗の表示：入力の中で投げられた例外を、Node.js 26 の `repl` は `_handleError` で出すが、22 と 24 にはそれがなく、`repl` のドメインの `error` の聞き手が出す。そのため、22 と 24 では `ShellError` がスタックつきの `Uncaught ShellError` と出て、その後の入力が評価されなかった。`_handleError` がなければドメインの聞き手を包むようにした（どちらも文書にない API）。また、続きの行のプロンプトは 24 から `| `、22 では `... ` なので、テストは両方を受け付ける。
+- 外部コマンドどうしのパイプ：Node.js（libuv）は、子のパイプに OS のパイプではなくソケット（socketpair）を使う。Linux では、読み残しのあるまま読む側が閉じると、ソケットがリセットされ、書く側には SIGPIPE ではなく ECONNRESET が届く。`yes | head -n 2` は毎回 `yes: standard output: Connection reset by peer` と出て、終了状態 1 で失敗した（bash では `yes` が SIGPIPE で終わり、成功）。macOS ではこうならない。そこで Linux では、外部コマンドどうしを FIFO で作った OS のパイプでつなぐ。FIFO は一時ディレクトリ（`shljs-XXXXXX`）に `mkfifo` でまとめて 32 個作っておき、使うときに読む側と書く側を開いて（`r+` で開いてから開くので待たない）すぐ消す。shljs が終わるとき、残りを消す。`mkfifo` がなければ、今までどおりソケットでつなぐ。シグナルで殺されたときは、一時ディレクトリが残る。FIFO を開くのに途中で失敗したとき（EMFILE など）は、開いた記述子を閉じ、取り出した FIFO を消して、例外を投げる。macOS では FIFO を使わない：標準入力が FIFO の node は、書く側が終わっても EOF を受け取らなかった（shima3/shljs#11、M4 で確かめた）。
+- 速さ：`mkfifo` を毎回起動すると、2 段のパイプラインが一本あたり約 4.5 ms 遅くなった（200 本で 1.1 秒が 2.0 秒）。32 個まとめて作ると、main との差は 2〜4% になった（Ubuntu、Node.js 26、main と交互に 5 回ずつ）。
+- ジョブ制御とエディター：ユーザーが build-essential と emacs-nox を入れ、rustup で入れた cargo でヘルパーを作ると、ヘルパーと疑似端末のジョブ制御のテスト（3 件）と Emacs のテストも、Node.js 22、24、26 で通った（46 件が通り、飛ばしたのは VS Code の文法と Windows の 2 件）。
 
 ## 6. 決めていないこと
 

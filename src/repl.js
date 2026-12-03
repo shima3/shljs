@@ -112,25 +112,37 @@ export function startRepl({ shell = false } = {}) {
     });
   }
   // An error thrown by an input does not reach the callback of eval: the
-  // repl shows it with _handleError (not a documented API; Node.js 26). A
-  // command that failed is shown by its message, without a stack.
-  const handleError = server._handleError;
-  server._handleError = function (error) {
+  // repl shows it with _handleError (Node.js 26), or with the listener of
+  // "error" on its domain (Node.js 22 and 24). Neither is a documented API.
+  // A command that failed is shown by its message, without a stack.
+  const shown = (error) => {
     leave();
     buffering = false;
-    if (error instanceof runtime.JobStopped) {
-      process.stderr.write(`\n${error.message}\n`);
-      this.clearBufferedCommand();
-      this.displayPrompt();
-    } else if (error instanceof runtime.ShellError) {
-      process.stderr.write(`shljs: ${error.message}\n`);
-      this.clearBufferedCommand();
-      this.displayPrompt();
-    } else {
-      handleError.call(this, error);
+    let mine = true;
+    if (error instanceof runtime.JobStopped) process.stderr.write(`\n${error.message}\n`);
+    else if (error instanceof runtime.ShellError) process.stderr.write(`shljs: ${error.message}\n`);
+    else mine = false;
+    if (mine) {
+      server.clearBufferedCommand();
+      server.displayPrompt();
     }
-    ready();
+    return mine;
   };
+  if (typeof server._handleError === "function") {
+    const handleError = server._handleError;
+    server._handleError = function (error) {
+      if (!shown(error)) handleError.call(this, error);
+      ready();
+    };
+  } else {
+    const domain = server._domain;
+    const listeners = domain.listeners("error");
+    domain.removeAllListeners("error");
+    domain.on("error", function (error) {
+      if (!shown(error)) for (const f of listeners) f.call(this, error);
+      ready();
+    });
+  }
   server.on("exit", () => process.exit(0));
   if (!terminal) feed(input, () => buffering, (f) => { ready = f; });
   return server;

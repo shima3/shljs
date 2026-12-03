@@ -169,7 +169,8 @@ test("the interactive mode", () => {
     "console.log('never')",
     "",
   ].join("\n"));
-  assert.equal(r.stdout, [
+  // The prompt of a continued input is "| " from Node.js 24, "... " before.
+  assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), [
     "> > > hi2",
     "> | | | | > in f",
     "> 8",
