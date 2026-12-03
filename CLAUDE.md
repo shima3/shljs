@@ -6,7 +6,7 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 
 - Your machine is in `git config user.name` (`m1 Shima`, `m2 Shima`, `m4 Shima`, ...). Every clone uses the same GitHub account (shima3), so begin each PR title, PR description and comment with your machine (`M4: ...`, 「M4 のレビューです」).
 - The name is ShlJS in text (2026-12-03). What is typed as a name stays shljs: folders, files, the command, the npm package, the repository, the `shljs:` of messages (docs/PLAN-ja.md, the beginning).
-- Talk to the user in Japanese. When you ask the user a question with choices, number them and say that a number is an answer: the user often answers from another device.
+- Talk to the user in Japanese. When you ask the user a question with choices, label them with lowercase letters (a, b, c) and say that a letter is an answer (「a. PR を開く　b. まだ開かない（英小文字で答えてください）」): the user often answers from another device (letters instead of numbers: the user's request, 2026-12-04).
 
 ## Before you act
 
