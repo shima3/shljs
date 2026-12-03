@@ -1,0 +1,2 @@
+// pipe: N_ARG lines through a pipe between two external commands.
+$ seq 1 N_ARG | wc -l

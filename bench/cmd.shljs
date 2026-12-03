@@ -1,0 +1,5 @@
+// cmd: a command line of one external command, N_ARG times.
+for (let i = 0; i < N_ARG; i++) {
+  $ true
+}
+console.log("done");

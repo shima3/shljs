@@ -1,0 +1,7 @@
+// capture: the output of a command into a name (>$ [line]), N_ARG times.
+let n = 0;
+for (let i = 0; i < N_ARG; i++) {
+  $ echo ${i} >$ [line]
+  n += line.length;
+}
+console.log(n);
