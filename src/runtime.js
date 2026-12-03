@@ -234,7 +234,7 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
         throw bad(`'${r.op}' needs a file name${r.op === ">" ? " or a data stream" : ""}, not ${describe(t)}`);
       }
     } else if (r.op === ">$") {
-      // capture() closes it, with the error of the pipeline if it failed.
+      // capture() or background() closes it when the pipeline ends.
       io[1] = { sink: capture, close: false };
     } else if (r.op === ">&") {
       io[2] = io[1] === "inherit" ? { fd: 1 } : io[1];
@@ -747,17 +747,6 @@ export async function run(file, line, words, redirs = [], rest = []) {
   await execute(prepare(file, line, [[words, redirs], ...rest], null));
 }
 
-// Runs a command line whose output goes into a new data stream (`>$ name`),
-// and returns the stream at once, without waiting for the command. The
-// stream is closed when the command ends; if it failed, the reader gets the
-// error after the last line (PLAN 3.6).
-export function capture(file, line, words, redirs = [], rest = []) {
-  const s = new DataStream();
-  const prep = prepare(file, line, [[words, redirs], ...rest], s);
-  execute(prep).then(() => s.close(), (e) => s.close(e));
-  return s;
-}
-
 // The built-in commands (PLAN 3.10, 5.4): the transpiler puts builtin(name)
 // in place of the first word, and `NAME=${...}` of export as assign().
 class Builtin {
@@ -846,15 +835,68 @@ function runPipeline(file, line, [words, redirs = [], rest = []], sink = null) {
   return execute(prepare(file, line, [[words, redirs], ...rest], sink));
 }
 
-// A list with `>$ name` (PLAN 5.4): returns the stream at once, and runs the
-// list while the script goes on, with or without `&`. The output of the
-// pipeline that has `>$` goes into the stream, which is closed when the whole
-// list ends (empty if that pipeline did not run), with the error of the list
-// if it failed. wait does not wait for it.
-export function captureList(file, line, items) {
+// Whether a pipeline ([words, redirs, rest] as run takes them) has `>$`.
+const hasCapture = ([, redirs = [], rest = []]) => [redirs, ...rest.map((r) => r[1] ?? [])].some((rs) => rs.some((r) => r.op === ">$"));
+
+// A command line with `>$` (PLAN 5.11), run as a list (items as list takes
+// them) and waited for. into tells where the output goes:
+// - {set}: `>$ name`. A new data stream goes into the name at once, through
+//   set(stream); the line waits; the stream is closed when the pipeline
+//   that has `>$` ends (or when the list ends, if that pipeline did not
+//   run), and a failure is thrown at the line, not to the reader.
+// - {count, assign}: `>$ [pattern]`. The output is read as the
+//   destructuring of JavaScript reads an iterable: count values (Infinity
+//   with `...`); if more come, the reader stops, which stops the writer
+//   (not a failure, PLAN 3.4, 3.8). When the
+//   pipeline ends, even if it failed, assign(values) puts them into the
+//   names, before the rest of the list runs; if it did not run, nothing is
+//   put.
+export async function capture(file, line, items, into) {
   const s = new DataStream();
-  list(file, line, items, s).then(() => s.close(), (e) => s.close(e));
-  return s;
+  let reading = null;
+  let values = null;
+  if (into.set) {
+    into.set(s);
+  } else {
+    values = [];
+    // The reader stops when a value comes after those it takes, not as soon
+    // as it has them: a writer that ends after the last of them is not
+    // stopped, and its status counts (`grep -c` writes 0 and fails). This
+    // is how a pipe stops a writer with SIGPIPE.
+    reading = (async () => {
+      for await (const x of s) {
+        if (values.length >= into.count) break;
+        values.push(x);
+      }
+    })();
+  }
+  const captured = async () => {
+    s.close();
+    if (reading) {
+      await reading.catch(() => {});
+      into.assign(values);
+    }
+  };
+  try {
+    await list(file, line, items, s, captured);
+  } catch (e) {
+    if (e instanceof JobStopped) {
+      // Ctrl-Z (PLAN 5.11): a name keeps its stream, which the job writes
+      // to when it goes on; a pattern gets nothing, and its writer stops.
+      if (into.set) Promise.resolve(e.job.done).then(() => s.close(), () => s.close());
+      else s.cancel();
+      throw e;
+    }
+    end();
+    throw e;
+  }
+  end();
+  // If the pipeline with `>$` did not run: a name gets an empty stream, and
+  // a pattern nothing.
+  function end() {
+    if (into.set) s.close();
+    else if (!s.closed) s.cancel();
+  }
 }
 
 // Runs a list of pipelines (PLAN 5.4): items are [op, pipeline], op being
@@ -863,7 +905,10 @@ export function captureList(file, line, items) {
 // (between `;`), `a && b` runs b only if a succeeded, and `a || b` only if a
 // failed; a failure throws only if it is the last pipeline of the and-or
 // list. Only a ShellError counts as a failure; other errors go on.
-export async function list(file, line, items, sink = null) {
+// With sink, the output of the pipeline that has `>$` goes into it, and
+// captured() is awaited when that pipeline has ended, whether it failed or
+// not, unless Ctrl-Z stopped it (PLAN 5.11).
+export async function list(file, line, items, sink = null, captured = null) {
   let failed = false;
   for (let k = 0; k < items.length; k++) {
     const [op, pipeline] = items[k];
@@ -871,8 +916,16 @@ export async function list(file, line, items, sink = null) {
     else if (op === "&&" && failed) continue;
     else if (op === "||" && !failed) continue;
     const lastOfAndOr = k === items.length - 1 || items[k + 1][0] === ";";
+    const args = pipeline();
+    const capturing = sink !== null && hasCapture(args);
     try {
-      await runPipeline(file, line, pipeline(), sink);
+      try {
+        await runPipeline(file, line, args, capturing ? sink : null);
+      } catch (e) {
+        if (capturing && captured && !(e instanceof JobStopped)) await captured();
+        throw e;
+      }
+      if (capturing && captured) await captured();
       failed = false;
     } catch (e) {
       if (!(e instanceof ShellError) || lastOfAndOr) throw e;
@@ -881,11 +934,20 @@ export async function list(file, line, items, sink = null) {
   }
 }
 
-// Starts a list with `&` and goes on at once (PLAN 3.8, 5.4).
-export function background(file, line, items, text = "") {
+// Starts a list with `&` and goes on at once (PLAN 3.8, 5.4). With set, the
+// line has `>$ name`: a new data stream goes into the name at once, and is
+// closed when the pipeline that has `>$` ends; wait waits for the list, and
+// gets its failure, as for any `&` (PLAN 5.11).
+export function background(file, line, items, text = "", set = null) {
   const entry = { error: null };
+  let run = () => list(file, line, items);
+  if (set) {
+    const s = new DataStream();
+    set(s);
+    run = () => list(file, line, items, s, () => s.close()).finally(() => s.close());
+  }
   if (!jobControl) {
-    entry.done = list(file, line, items).then(() => {}, (e) => { entry.error = e; });
+    entry.done = run().then(() => {}, (e) => { entry.error = e; });
     jobs.push(entry);
     return;
   }
@@ -894,7 +956,7 @@ export function background(file, line, items, text = "") {
   entry.job = job;
   job.add();
   process.stderr.write(`[${job.id}] ${job.text}\n`);
-  job.done = jobStore.run(job, () => list(file, line, items));
+  job.done = jobStore.run(job, run);
   entry.done = job.done.then(() => {}, (e) => { entry.error = e; });
   job.watch();
   jobs.push(entry);

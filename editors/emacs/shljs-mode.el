@@ -133,6 +133,18 @@ For `syntax-propertize-extend-region-functions'."
             (shljs--face p (line-end-position) 'font-lock-comment-face)
             (goto-char (line-end-position))
             (when (eq (char-before) ?\\) (forward-char 1)))
+           ;; `>$ [pattern]' (PLAN 5.11): names, empty places, `...name', `...'.
+           ((looking-at "\\(>\\$\\)[ \t]+\\[\\([^]\n]*\\)]")
+            (shljs--face (match-beginning 1) (match-end 1) 'shljs-operator-face)
+            (let ((end (match-end 0))
+                  (inner (match-end 2)))
+              (goto-char (match-beginning 2))
+              (while (re-search-forward "\\.\\.\\.\\|[[:alpha:]_$][[:alnum:]_$]*" inner t)
+                (shljs--face (match-beginning 0) (match-end 0)
+                             (if (eq (char-after (match-beginning 0)) ?.)
+                                 'shljs-operator-face
+                               'shljs-variable-face)))
+              (goto-char end)))
            ((looking-at "\\([<>]\\$\\)[ \t]+\\([[:alpha:]_$][[:alnum:]_$]*\\)")
             (shljs--face (match-beginning 1) (match-end 1) 'shljs-operator-face)
             (shljs--face (match-beginning 2) (match-end 2) 'shljs-variable-face)

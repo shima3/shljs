@@ -73,6 +73,37 @@
     "redirection": {
       "patterns": [
         {
+          "comment": "`>$ [pattern]` (PLAN 5.11): names, empty places, `...name` and `...`.",
+          "match": "(>\\$)[ \\t]+(\\[)([^\\]\\n]*)(\\])",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.redirect.shljs"
+            },
+            "2": {
+              "name": "punctuation.definition.binding-pattern.array.shljs"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "match": "\\.\\.\\.",
+                  "name": "keyword.operator.rest.shljs"
+                },
+                {
+                  "match": "[A-Za-z_$][\\w$]*",
+                  "name": "variable.other.readwrite.shljs"
+                },
+                {
+                  "match": ",",
+                  "name": "punctuation.separator.comma.shljs"
+                }
+              ]
+            },
+            "4": {
+              "name": "punctuation.definition.binding-pattern.array.shljs"
+            }
+          }
+        },
+        {
           "comment": "`<$ name` and `>$ name`.",
           "match": "(<\\$|>\\$)[ \\t]+([A-Za-z_$][\\w$]*)",
           "captures": {

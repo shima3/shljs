@@ -67,6 +67,16 @@
     (should (shljs-test-has 'shljs-variable-face "lines"))
     (should-not (get-text-property (progn (search-forward "const") (match-beginning 0)) 'shljs-command))))
 
+(ert-deftest shljs-capture-pattern ()
+  "`>$ [pattern]' (PLAN 5.11)."
+  (shljs-test-with "$ grep -c x f >$ [num, , ...rest] && echo\nconst m = 1;\n"
+    (should (shljs-test-has 'shljs-operator-face ">$"))
+    (should (shljs-test-has 'shljs-variable-face "num"))
+    (should (shljs-test-has 'shljs-variable-face "rest"))
+    (should (shljs-test-has 'shljs-operator-face "..."))
+    (should (shljs-test-has 'shljs-operator-face "&&"))
+    (should-not (get-text-property (progn (search-forward "const") (match-beginning 0)) 'shljs-command))))
+
 (ert-deftest shljs-not-command-lines ()
   (dolist (text '("const s = \"$ ls\";\n" "// $ ls\n" "/*\n$ ls\n*/\n" "const t = `\n$ ls\n`;\n" "$x = 1;\n"))
     (shljs-test-with text

@@ -135,3 +135,37 @@ test("jobs of &: Done, Exit and the current job", { skip: skip || (scriptMissing
     await s.end();
   }
 });
+
+test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "no script(1)") }, async () => {
+  const s = session();
+  try {
+    await s.until(/\$ $/);
+    // >$ name: the stream stays in the name, and fg writes the rest into it.
+    s.send("sh -c 'echo a; sleep 1; echo b' >$ out\r");
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x1a");
+    await s.until(/\[1\]\+  Stopped  sh -c [^\n]*\n\$ $/);
+    s.send("fg\r");
+    await s.until(/fg\nsh -c [^\n]*\n\$ $/);
+    s.send("$\r");
+    await s.until(/\n> $/);
+    s.send("(await Array.fromAsync(out)).join()\r");
+    await s.until(/'a,b'\n> $/);
+    // >$ [pattern]: nothing is put, and the writer stops when it goes on.
+    s.send("$\r");
+    await s.until(/\n\$ $/);
+    s.send("sh -c 'echo x; sleep 1; echo y; echo z >&2' >$ [p]\r");
+    await new Promise((r) => setTimeout(r, 300));
+    s.send("\x1a");
+    await s.until(/\[1\]\+  Stopped  sh -c [^\n]*\n\$ $/);
+    s.send("fg\r");
+    await s.until(/fg\nsh -c [^\n]*\n\$ $/);
+    s.send("$\r");
+    await s.until(/\n> $/);
+    s.send("typeof p\r");
+    await s.until(/'undefined'\n> $/);
+    assert.doesNotMatch(s.output(), /\nz\n/);
+  } finally {
+    await s.end();
+  }
+});

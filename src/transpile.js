@@ -480,6 +480,15 @@ function parseCommandLine(sc, pos) {
           throw sc.error(`put a blank between '${op}' and the name of the variable; for a file named by an environment variable, write ${c} \`\${env.NAME}/x\``, at);
         }
         while (isBlank(src[i] ?? "")) i++;
+        if (op === ">$" && src[i] === "[") {
+          // `>$ [pattern]` (PLAN 5.11).
+          const pattern = readPattern(sc, src, i, at);
+          i = pattern.end;
+          const after = src[i];
+          if (after !== undefined && !/[ \t\r\n;&|]/.test(after)) throw sc.error("'>$ [...]': a blank, ';', '&', '|' or the end of the line must follow ']'", i);
+          redirs.push({ fd, op, pattern, at });
+          continue;
+        }
         const m = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(src.slice(i));
         const after = src[i + (m ? m[0].length : 0)];
         if (!m || (after !== undefined && !/[ \t\r\n;&|]/.test(after))) {
@@ -551,7 +560,43 @@ function parseCommandLine(sc, pos) {
   for (const item of items) checkPipeline(sc, item.stages, pos, background);
   const captures = items.flatMap((it) => it.stages.flatMap((st) => st.redirs.filter((r) => r.op === ">$")));
   if (captures.length > 1) throw sc.error("only one '>$' can be in a command line", captures[1].at);
+  if (background && captures.length > 0 && captures[0].pattern) {
+    throw sc.error("'>$ [...]' cannot be in a line with '&': use '>$ name &'", captures[0].at);
+  }
   return { items, background, end: i };
+}
+
+// The pattern of `>$ [...]` at src[i] (PLAN 5.11): names, empty places, and
+// last `...name` or `...` alone, as in the destructuring of JavaScript (a
+// comma at the end adds no place). Returns {elements, rest, names, count,
+// end}: elements are names or null (an empty place), rest is a name, true
+// (`...`) or null, count is how many values it reads (Infinity with rest).
+function readPattern(sc, src, i, at) {
+  const bad = (why) => sc.error(`'>$ [...]': ${why}`, at);
+  let close = i + 1;
+  while (close < src.length && !"]\n[".includes(src[close])) close++;
+  if (src[close] !== "]") throw bad(src[close] === "[" ? "a pattern in a pattern is not supported" : "']' is missing");
+  const slots = src.slice(i + 1, close).split(",").map((x) => x.trim());
+  if (slots.length > 1 && slots.at(-1) === "") slots.pop();
+  if (slots.length === 1 && slots[0] === "") throw bad("write at least one name, or '...'");
+  const elements = [];
+  let rest = null;
+  slots.forEach((x, k) => {
+    const m = /^(\.\.\.)?\s*([A-Za-z_$][A-Za-z0-9_$]*)?$/.exec(x);
+    if (!m || (m[1] === undefined && m[2] === undefined && x !== "")) {
+      throw bad(`${x}: only names, empty places, '...name' and '...' can be in it (no members, defaults or nested patterns)`);
+    }
+    if (m[1] !== undefined) {
+      if (k !== slots.length - 1) throw bad("'...' must be last");
+      rest = m[2] ?? true;
+    } else {
+      elements.push(m[2] ?? null);
+    }
+  });
+  const names = [...elements.filter((x) => x !== null), ...(typeof rest === "string" ? [rest] : [])];
+  const twice = names.find((x, k) => names.indexOf(x) !== k);
+  if (twice) throw bad(`${twice} is in it twice`);
+  return { elements, rest, names, count: rest === null ? elements.length : Infinity, end: close + 1 };
 }
 
 // The rules of a pipeline that parseCommandLine checks when it has read it.
@@ -598,29 +643,42 @@ function generate(sc, edit, how) {
   const argsOf = (stages) => `${stages[0]}${stages.length > 1 ? `, [${stages.slice(1).map((x) => `[${x}]`).join(", ")}]` : ""}`;
   // (pipeline sets capture, so these come first.)
   const pipelines = cmd.items.map(pipeline);
-  let call;
-  if (cmd.items.length > 1 || cmd.background) {
-    // A list: each pipeline as a function, so that its words are worked out
-    // only when it runs (PLAN 5.4).
-    const items = cmd.items.map((item, k) => `[${JSON.stringify(item.op)}, () => [${argsOf(pipelines[k])}]]`);
-    const fn = capture ? "captureList" : cmd.background ? "background" : "list";
-    // The text of a `&` line, for jobs (PLAN 5.7).
-    const shown = fn === "background" ? `, ${JSON.stringify(sc.src.slice(edit.start + 1, edit.end).trim().replace(/\s*&\s*(#.*)?$/, ""))}` : "";
-    call = `__shljs.${fn}(__shljs_file, ${line}, [${items.join(", ")}]${shown})`;
-  } else {
-    call = `__shljs.${capture ? "capture" : "run"}(__shljs_file, ${line}, ${argsOf(pipelines[0])})`;
-  }
+  // A list: each pipeline as a function, so that its words are worked out
+  // only when it runs (PLAN 5.4).
+  const items = () => `[${cmd.items.map((item, k) => `[${JSON.stringify(item.op)}, () => [${argsOf(pipelines[k])}]]`).join(", ")}]`;
+  // The text of a `&` line, for jobs (PLAN 5.7).
+  const shown = () => JSON.stringify(sc.src.slice(edit.start + 1, edit.end).trim().replace(/\s*&\s*(#.*)?$/, ""));
   let text;
   if (capture) {
-    // `>$ name`: the command runs while the script goes on (PLAN 3.6, 5.4).
-    const kind = how(capture.target);
-    if (kind === "const" || kind === "import") {
-      throw sc.error(`'>$ ${capture.target}': ${capture.target} is a ${kind === "import" ? "binding of an import" : "constant"}`, capture.at);
+    // `>$ name` and `>$ [pattern]` (PLAN 5.11): the names that are not
+    // declared where the line stands are declared on it with let.
+    const names = capture.pattern ? capture.pattern.names : [capture.target];
+    const fresh = [];
+    for (const name of names) {
+      const kind = how(name);
+      if (kind === "const" || kind === "import") {
+        throw sc.error(`'>$': ${name} is a ${kind === "import" ? "binding of an import" : "constant"}`, capture.at);
+      }
+      // kind "switch": declared in a block around the switch (scope.js).
+      if (!kind) fresh.push(name);
     }
-    // kind "switch": declared in a block around the switch (scope.js).
-    text = `${kind ? "" : "let "}${capture.target} = ${call};`;
+    const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
+    if (capture.pattern) {
+      const p = capture.pattern;
+      const rest = p.rest === null ? [] : [p.rest === true ? "...[]" : `...${p.rest}`];
+      const target = `[${[...p.elements.map((x) => x ?? ""), ...rest].join(", ")}${p.rest === null && p.elements.at(-1) === null ? "," : ""}]`;
+      const count = p.count === Infinity ? "Infinity" : String(p.count);
+      text = `${decl}await __shljs.capture(__shljs_file, ${line}, ${items()}, { count: ${count}, assign: (__shljs_v) => { ${target} = __shljs_v; } });`;
+    } else if (cmd.background) {
+      text = `${decl}__shljs.background(__shljs_file, ${line}, ${items()}, ${shown()}, (__shljs_s) => { ${capture.target} = __shljs_s; });`;
+    } else {
+      text = `${decl}await __shljs.capture(__shljs_file, ${line}, ${items()}, { set: (__shljs_s) => { ${capture.target} = __shljs_s; } });`;
+    }
+  } else if (cmd.items.length > 1 || cmd.background) {
+    const fn = cmd.background ? "background" : "list";
+    text = `${fn === "background" ? "" : "await "}__shljs.${fn}(__shljs_file, ${line}, ${items()}${fn === "background" ? `, ${shown()}` : ""});`;
   } else {
-    text = `${cmd.background ? "" : "await "}${call};`;
+    text = `await __shljs.run(__shljs_file, ${line}, ${argsOf(pipelines[0])});`;
   }
   return keepLines(sc.src.slice(edit.start, edit.end), text);
 }

@@ -49,6 +49,22 @@ test("--emit", () => {
   assert.equal(r.status, 0);
 });
 
+test(">$ [pattern] and >$ name wait (PLAN 5.11)", () => {
+  const r = run("destructure.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    '["3"]', '["a","c",["d"]]', '["a","b","undefined"]', '[["a","b"]]', '["p"]', '["h"]',
+    "k=7",
+    '["kept"]',
+    '["caught",4,"partial"]', '["count","0"]',
+    '["0","1"]', '[{"i":0},{"i":1}]',
+    '["b2"]',
+    '[true,["w1","w2"]]',
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("redirections and data streams", () => {
   const r = run("redirect.shljs");
   for (const f of ["out.tmp", "err.tmp"]) rmSync(new URL(`./scripts/${f}`, import.meta.url), { force: true });
@@ -61,7 +77,7 @@ test("redirections and data streams", () => {
     "S1", "S2",
     "merged err", "merged out",
     '["one","two"]',
-    "f partial", "caught 4 line 36",
+    "caught 4 line 40", "f partial",
     "stopped after 3",
     "out", "ERR",
     "1 no-such-file.tmp: No such file or directory",
@@ -117,13 +133,13 @@ test("lists, background commands and built-in commands", () => {
     "caught 1 export: '1A': not a valid identifier",
     "not-in-x", "x1 in-x", "x1 closed",
     "x2 closed",
-    "x3 in-x", "x3 caught 9",
+    "x3 line caught 9", "x3 in-x", "x3 closed",
     "x4 started", "x4 late", "x4 closed",
     "end",
     "",
   ].join("\n"));
   const exec = process.execPath;
-  assert.equal(r.stderr, `shljs: list.shljs:42: ${exec}: exit status 7\nshljs: list.shljs:88: ${exec}: exit status 8\n`);
+  assert.equal(r.stderr, `shljs: list.shljs:42: ${exec}: exit status 7\nshljs: list.shljs:94: ${exec}: exit status 8\n`);
   assert.equal(r.status, 0);
 });
 

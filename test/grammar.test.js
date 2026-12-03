@@ -118,6 +118,14 @@ function cases(name, js) {
     has(t, "lines", "variable.other.readwrite.shljs");
     assert.ok(inCommand(t, "lines"));
     assert.ok(!tokenize(g, "$ grep x \\\n  y\nconst n = 1;").some(([text, s]) => text.includes("const") && s.includes("meta.command-line.shljs")));
+    // >$ [pattern] (PLAN 5.11).
+    const p = tokenize(g, "$ grep -c x f >$ [n, , ...rest] && echo\nconst m = 1;");
+    has(p, ">$", "keyword.operator.redirect.shljs");
+    has(p, "n", "variable.other.readwrite.shljs");
+    has(p, "rest", "variable.other.readwrite.shljs");
+    has(p, "...", "keyword.operator.rest.shljs");
+    has(p, "&&", "keyword.operator.list.shljs");
+    assert.ok(inCommand(p, "rest"));
   });
 
   test(`grammar (${name}): not command lines`, async () => {
