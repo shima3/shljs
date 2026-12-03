@@ -1,0 +1,2 @@
+// startup: the time to start (no size).
+console.log("hi");

@@ -62,6 +62,10 @@ Unlike `$(...)` of bash, a pattern without `...` takes only as many values as it
 
 Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (ShlJS warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows (docs/PLAN-ja.md, 5.8 and 6), ShlJS runs commands with `noglob` added to `MSYS`, so that commands of Git Bash (MSYS) such as `printf` and `sh` do not expand `*` or `{a,b}` in their arguments; they still parse quotes and `\` in their command line again, so those may not reach them as written. Output put into a data stream is read as UTF-8, or else in the code page of the console (Shift_JIS for 932). `cd` takes paths of Git Bash (`/c/Users`). A command function that reads the console ends its input at a line of Ctrl-D or Ctrl-Z alone (Enter after it); an external command that reads the console ends as that command does (Node.js does not end on Ctrl-Z). There are no signals and no job control.
 
+## Benchmarks
+
+`bench/run.sh` measures ShlJS against ConJS of [ConMa](https://github.com/shima3/conma), which has command lines of the same form, and against Node.js for plain JavaScript (bench/README.md).
+
 ## Editors
 
 `editors/` has syntax colouring for ShlJS files (`*.shljs`, and scripts that begin with `#!...shljs`): command lines are coloured as in a shell, the rest as JavaScript (docs/PLAN-ja.md, 5.9).
