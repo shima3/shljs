@@ -10,6 +10,15 @@ on:
   push:
     branches: [main]
 
+# The jobs only check out and test: the token needs no write access.
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the push before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: ${{ matrix.os }}, Node.js ${{ matrix.node }}
