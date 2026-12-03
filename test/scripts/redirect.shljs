@@ -33,16 +33,19 @@ $ ${node} -e ${print} two > ${into}
 into.close();
 console.log(JSON.stringify(await Array.fromAsync(into)));
 
-$ ${node} -e ${fail} >$ failing
+// A line with >$ waits; a failure is thrown at the line, and the stream
+// keeps what was written (PLAN 5.11).
+let failing;
 try {
-  for await (const l of failing) console.log(`f ${l}`);
+  $ ${node} -e ${fail} >$ failing
 } catch (e) {
   console.log(`caught ${e.status} line ${e.line}`);
 }
-
-// A long output, of which the reader takes 3 lines. (A node that writes in
-// an endless loop would not notice the closed pipe, as yes does.)
-$ ${node} -e "for (let i = 0; i < 200000; i++) console.log(i)" >$ endless
+for await (const l of failing) console.log(`f ${l}`);
+// A long output, of which the reader takes 3 lines: with &, the line goes
+// on at once. (A node that writes in an endless loop would not notice the
+// closed pipe, as yes does.)
+$ ${node} -e "for (let i = 0; i < 200000; i++) console.log(i)" >$ endless &
 let n = 0;
 for await (const l of endless) if (++n === 3) break;
 console.log(`stopped after ${n}`);

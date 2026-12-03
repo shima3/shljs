@@ -147,21 +147,21 @@ test("redirection errors", () => {
 
 test(">$ declares the variable or assigns to a visible one", () => {
   const line = (src, n) => body(src).split("\n")[n - 1].trim();
-  assert.match(line("$ ls >$ xs", 1), /^let xs = __shljs\.capture\(__shljs_file, 1, \["ls"\], \[\{ fd: 1, op: ">\$" \}\]\);$/);
-  assert.match(line("let xs;\n$ ls >$ xs", 2), /^xs = __shljs\.capture/);
-  assert.match(line("let xs;\nif (a) {\n  $ ls >$ xs\n}", 3), /^xs = __shljs\.capture/);
+  assert.equal(line("$ ls >$ xs", 1), 'let xs; await __shljs.capture(__shljs_file, 1, [[null, () => [["ls"], [{ fd: 1, op: ">$" }]]]], { set: (__shljs_s) => { xs = __shljs_s; } });');
+  assert.match(line("let xs;\n$ ls >$ xs", 2), /^await __shljs\.capture/);
+  assert.match(line("let xs;\nif (a) {\n  $ ls >$ xs\n}", 3), /^await __shljs\.capture/);
   // A later declaration in an outer block is visible too, as in JavaScript.
-  assert.match(line("if (a) {\n  $ ls >$ xs\n}\nlet xs;", 2), /^xs = /);
-  assert.match(line("function f(xs) {\n  $ ls >$ xs\n}", 2), /^xs = /);
-  assert.match(line("async function f() {\n  $ ls >$ xs\n}\nvar xs;", 2), /^xs = /);
-  assert.match(line("{\n  var xs;\n}\n$ ls >$ xs", 4), /^xs = /);
-  assert.match(line("for (let xs of a) {\n  $ ls >$ xs\n}", 2), /^xs = /);
-  assert.match(line("const {a: [xs]} = o;\n{\n  let ys;\n}\n$ ls >$ ys", 5), /^let ys = /);
-  assert.match(line("try {\n} catch (xs) {\n  $ ls >$ xs\n}", 3), /^xs = /);
+  assert.match(line("if (a) {\n  $ ls >$ xs\n}\nlet xs;", 2), /^await /);
+  assert.match(line("function f(xs) {\n  $ ls >$ xs\n}", 2), /^await /);
+  assert.match(line("async function f() {\n  $ ls >$ xs\n}\nvar xs;", 2), /^await /);
+  assert.match(line("{\n  var xs;\n}\n$ ls >$ xs", 4), /^await /);
+  assert.match(line("for (let xs of a) {\n  $ ls >$ xs\n}", 2), /^await /);
+  assert.match(line("const {a: [xs]} = o;\n{\n  let ys;\n}\n$ ls >$ ys", 5), /^let ys; await /);
+  assert.match(line("try {\n} catch (xs) {\n  $ ls >$ xs\n}", 3), /^await /);
   // The first >$ of a scope declares the name; the later ones assign.
-  assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 1), /^let xs = /);
-  assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 2), /^xs = /);
-  assert.match(line("$ ls >$ xs\n{\n  $ pwd >$ xs\n}", 3), /^xs = /);
+  assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 1), /^let xs; await /);
+  assert.match(line("$ ls >$ xs\n$ pwd >$ xs", 2), /^await /);
+  assert.match(line("$ ls >$ xs\n{\n  $ pwd >$ xs\n}", 3), /^await /);
   // In a switch, the name is declared for the whole switch, in a block around
   // it (the user's choice on 2026-12-02, shima3/shljs#2, with the block, as
   // a let cannot stand before the first case), since a case may be entered
@@ -169,11 +169,11 @@ test(">$ declares the variable or assigns to a visible one", () => {
   const sw = "$ echo >$ ys\nswitch (a) {\ncase 1:\n  $ ls >$ xs\n  break\ncase 2:\n  $ pwd >$ xs\n}";
   assert.equal(line(sw, 2), "{ let xs; switch (a) {");
   assert.equal(line(sw, 8), "} }");
-  assert.match(line(sw, 4), /^xs = /);
-  assert.match(line(sw, 7), /^xs = /);
+  assert.match(line(sw, 4), /^await /);
+  assert.match(line(sw, 7), /^await /);
   assert.equal(line("lbl: switch (a) {\ncase 1:\n  $ ls >$ xs\n  $ ls >$ ys\n}", 1), "lbl: { let xs, ys; switch (a) {");
-  assert.match(line("switch (a) {\ncase 1: {\n  $ ls >$ xs\n}\n}", 3), /^let xs = /);
-  assert.match(line("{\n  $ ls >$ xs\n}\n$ pwd >$ xs", 4), /^let xs = /);
+  assert.match(line("switch (a) {\ncase 1: {\n  $ ls >$ xs\n}\n}", 3), /^let xs; await /);
+  assert.match(line("{\n  $ ls >$ xs\n}\n$ pwd >$ xs", 4), /^let xs; await /);
   fails("const xs = 1;\n$ ls >$ xs", /xs is a constant/);
   fails("import xs from 'y';\n$ ls >$ xs", /binding of an import/);
 });
@@ -186,7 +186,7 @@ test("pipelines", () => {
   assert.equal(body("$ ls -l | ${f} a ${x} | wc > out"),
     'await __shljs.run(__shljs_file, 1, ["ls", "-l"], [], [[[__shljs.v((f)), "a", __shljs.v((x))], []], [["wc"], [{ fd: 1, op: ">", target: "out" }]]]);');
   assert.equal(body("$ a 2>&1 | b"), 'await __shljs.run(__shljs_file, 1, ["a"], [{ fd: 2, op: ">&", target: 1 }], [[["b"], []]]);');
-  assert.match(body("$ a | b >$ xs"), /^let xs = __shljs\.capture\(__shljs_file, 1, \["a"\], \[\], \[\[\["b"\], \[\{ fd: 1, op: ">\$" \}\]\]\]\);$/);
+  assert.equal(body("$ a | b >$ xs"), 'let xs; await __shljs.capture(__shljs_file, 1, [[null, () => [["a"], [], [[["b"], [{ fd: 1, op: ">$" }]]]]]], { set: (__shljs_s) => { xs = __shljs_s; } });');
   fails("$ a |", /missing after '\|'/);
   fails("$ | a", /missing before '\|'/);
   fails("$ a > x | b", /only the last command of a pipeline can redirect its output/);
@@ -234,11 +234,36 @@ test("lists of pipelines", () => {
   fails("$ ;", /missing before ';'/);
   fails("$ a | && b", /missing after '\|'/);
   fails("$ a > && b", /needs a file/);
+  // A line with >$ waits, unless it ends in & (PLAN 5.11).
   assert.equal(body("$ a && b >$ x"),
-    'let x = __shljs.captureList(__shljs_file, 1, [[null, () => [["a"], []]], ["&&", () => [["b"], [{ fd: 1, op: ">$" }]]]]);');
-  assert.equal(body("$ a >$ x &"), 'let x = __shljs.captureList(__shljs_file, 1, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]]]);');
-  assert.equal(body("$ a >$ x;b"), 'let x = __shljs.captureList(__shljs_file, 1, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]], [";", () => [["b"], []]]]);');
+    'let x; await __shljs.capture(__shljs_file, 1, [[null, () => [["a"], []]], ["&&", () => [["b"], [{ fd: 1, op: ">$" }]]]], { set: (__shljs_s) => { x = __shljs_s; } });');
+  assert.equal(body("$ a >$ x &"), 'let x; __shljs.background(__shljs_file, 1, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]]], "a >$ x", (__shljs_s) => { x = __shljs_s; });');
+  assert.equal(body("$ a >$ x;b"), 'let x; await __shljs.capture(__shljs_file, 1, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]], [";", () => [["b"], []]]], { set: (__shljs_s) => { x = __shljs_s; } });');
   fails("$ a >$ x; b >$ y", /only one '>\$'/);
+});
+
+test(">$ [pattern] (PLAN 5.11)", () => {
+  const capture = (target, count, line = 1) => `await __shljs.capture(__shljs_file, ${line}, [[null, () => [["a"], [{ fd: 1, op: ">$" }]]]], { count: ${count}, assign: (__shljs_v) => { ${target} = __shljs_v; } });`;
+  assert.equal(body("$ a >$ [n]"), `let n; ${capture("[n]", 1)}`);
+  assert.equal(body("$ a >$ [x, , y, ...r]"), `let x, y, r; ${capture("[x, , y, ...r]", "Infinity")}`);
+  assert.equal(body("$ a >$ [x, ...]"), `let x; ${capture("[x, ...[]]", "Infinity")}`);
+  assert.equal(body("$ a >$ [...]"), capture("[...[]]", "Infinity"));
+  assert.equal(body("$ a >$ [ x , ]"), `let x; ${capture("[x]", 1)}`);
+  assert.equal(body("$ a >$ [x, ,]"), `let x; ${capture("[x, ,]", 2)}`);
+  assert.equal(body("$ a >$ [, x]"), `let x; ${capture("[, x]", 2)}`);
+  assert.equal(body("let x;\n$ a >$ [x, y]").split("\n")[1], `let y; ${capture("[x, y]", 2, 2)}`);
+  fails("$ a >$ []", /write at least one name/);
+  fails("$ a >$ [o.x]", /only names/);
+  fails("$ a >$ [n = 0]", /only names/);
+  fails("$ a >$ [a, [b]]", /a pattern in a pattern/);
+  fails("$ a >$ [a, ...[]]", /a pattern in a pattern/);
+  fails("$ a >$ [...r, b]", /'\.\.\.' must be last/);
+  fails("$ a >$ [a, a]", /a is in it twice/);
+  fails("$ a >$ [a", /'\]' is missing/);
+  fails("$ a >$ [a]b", /must follow '\]'/);
+  fails("$ a >$ [a] &", /cannot be in a line with '&'/);
+  fails("$ a >$ [a]; b >$ c", /only one '>\$'/);
+  fails("const a = 1;\n$ b >$ [a]", /a is a constant/);
 });
 
 test("built-in commands", () => {

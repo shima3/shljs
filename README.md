@@ -16,7 +16,7 @@ $ ls | ${upper} >$ names
 A script gets the classes of the runtime with `import { DataStream, ShellError } from "shljs"`.
 
 - External commands and command functions (written in JavaScript) join in the same pipeline. JavaScript values flow between command functions as they are; they become lines only at the boundary with an external command.
-- `>$ name` puts the output into a data stream in a variable, without waiting for the command to end.
+- `>$ name` puts the output into a data stream in a variable; with `&` at the end, the script goes on while the command runs. `>$ [n]` destructures the output into names (docs/PLAN-ja.md, 5.11).
 - A failed command throws an exception that carries the exit status.
 - It has an interactive mode with job control.
 
@@ -41,6 +41,16 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a te
 ```sh
 npm run build-helper
 ```
+
+A command line waits for its commands to end unless it ends in `&`, and one with `>$` does too: `$ grep x f >$ hits` waits, a failure is thrown at the line, and `hits` holds all the lines. To read the lines while the command runs (an output that does not end, or one too large to keep), write `$ tail -f log >$ s &` and read `s`; `wait` gets its failure. `>$ [pattern]` puts the output into names as JavaScript destructures an iterable:
+
+```js
+$ grep -c TODO ${f} >$ [n]               // like n=$(grep -c TODO f) of bash
+$ ls >$ [...names]                       // all the lines
+$ git pull >$ [first, ...]               // the first line; the rest read and dropped
+```
+
+Unlike `$(...)` of bash, a pattern without `...` takes only as many values as it has places: when the command writes one more, it is stopped (as `head` stops it), and that is not a failure. Write `...` to let it run to the end. The names are set before the rest of the line runs (`$ grep -c x f >$ [n] && echo ${n}`); a pipeline that does not run (after `&&` or `||`) sets nothing.
 
 Outside a command function, read a data stream with `for await`. Write `await out.put(x)` in a command function that writes much. A function given to `forEach` or `setTimeout` that runs commands is not waited for (ShlJS warns about it): use `for ... of` instead. Calls of methods (`obj.m()`) and of functions from other files do not get `await`: write it. On Windows (docs/PLAN-ja.md, 5.8 and 6), ShlJS runs commands with `noglob` added to `MSYS`, so that commands of Git Bash (MSYS) such as `printf` and `sh` do not expand `*` or `{a,b}` in their arguments; they still parse quotes and `\` in their command line again, so those may not reach them as written. Output put into a data stream is read as UTF-8, or else in the code page of the console (Shift_JIS for 932). `cd` takes paths of Git Bash (`/c/Users`). A command function that reads the console ends its input at a line of Ctrl-D or Ctrl-Z alone (Enter after it); an external command that reads the console ends as that command does (Node.js does not end on Ctrl-Z). There are no signals and no job control.
 

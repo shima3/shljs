@@ -65,7 +65,8 @@ try {
   console.log(`caught ${e.status} ${e.message}`);
 }
 // >$ in a list: only that pipeline's output goes into the stream, which is
-// closed when the list ends; a failure goes to its reader.
+// closed when that pipeline ends; the line waits, and a failure is thrown at
+// the line (PLAN 5.11).
 async function show(name, s) {
   try {
     for await (const l of s) console.log(`${name} ${l}`);
@@ -78,7 +79,12 @@ $ ${say} not-in-x && ${say} in-x >$ x1
 await show("x1", x1);
 $ ${node} -e ${fail(1)} && ${say} skipped >$ x2
 await show("x2", x2);
-$ ${say} in-x >$ x3; ${node} -e ${fail(9)}
+let x3;
+try {
+  $ ${say} in-x >$ x3; ${node} -e ${fail(9)}
+} catch (e) {
+  console.log(`x3 line caught ${e.status}`);
+}
 await show("x3", x3);
 $ ${node} -e "setTimeout(() => console.log('late'), 100)" >$ x4 &
 console.log("x4 started");

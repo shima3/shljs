@@ -1,0 +1,59 @@
+// >$ [pattern] (PLAN 5.11): the output read as JavaScript destructures an
+// iterable. node prints the lines, so that the test runs the same on Windows.
+const node = process.execPath;
+const print = "for (const a of process.argv.slice(1)) console.log(a)";
+const show = (...xs) => console.log(JSON.stringify(xs));
+
+$ ${node} -e ${print} 3 >$ [n]
+show(n);
+$ ${node} -e ${print} a b c d >$ [a, , c, ...rest]
+show(a, c, rest);
+$ ${node} -e ${print} a b >$ [x, y, z]
+show(x, y, z ?? "undefined");
+$ ${node} -e ${print} a b >$ [...all]
+show(all);
+$ ${node} -e ${print} p q r >$ [first, ...]
+show(first);
+$ ${node} -e ${print} p q r >$ [...]
+$ ${node} -e ${print} h i >$ [h, ,]
+show(h);
+
+// The name is set before the rest of the list runs.
+$ ${node} -e ${print} 7 >$ [k] && ${node} -e ${print} ${`k=${k}`}
+
+// Skipped: nothing is put; a name declared before keeps its value.
+let kept = "kept";
+$ ${node} -e "process.exit(1)" && ${node} -e ${print} new >$ [kept] || true
+show(kept);
+
+// A failure: what was read is put, then the line throws.
+let got;
+try {
+  $ ${node} -e "console.log('partial'); process.exit(4)" >$ [got]
+} catch (e) {
+  show("caught", e.status, got);
+}
+$ ${node} -e "console.log('0'); process.exit(1)" >$ [count] || true
+show("count", count);
+
+// The writer of more than the pattern takes is stopped, not failed.
+$ ${node} -e "for (let i = 0; i < 200000; i++) console.log(i)" >$ [s0, s1]
+show(s0, s1);
+command function endless(args, input, out) {
+  for (let i = 0; ; i++) await out.put({ i });
+}
+$ ${endless} >$ [o0, o1]
+show(o0, o1);
+
+// Declared in a block, and assigned in an inner one.
+{
+  $ ${node} -e ${print} b1 >$ [blockName]
+  {
+    $ ${node} -e ${print} b2 >$ [blockName]
+  }
+  show(blockName);
+}
+
+// >$ name waits too, and its stream is closed.
+$ ${node} -e ${print} w1 w2 >$ waited
+show(waited.closed, await Array.fromAsync(waited));
