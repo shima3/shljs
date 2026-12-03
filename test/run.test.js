@@ -65,6 +65,19 @@ test(">$ [pattern] and >$ name wait (PLAN 5.11)", () => {
   assert.equal(r.status, 0);
 });
 
+test("env is process.env", () => {
+  const r = run("env.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "from-env\nfrom-env\nfrom-export true\nmine\n");
+  assert.equal(r.status, 0);
+});
+
+test("env in the interactive mode", () => {
+  const r = repl('env.SHLJS_G = "g"\n$ ${process.execPath} -e "console.log(process.env.SHLJS_G)"\n');
+  assert.equal(r.stdout, "> 'g'\n> g\n> ");
+  assert.equal(r.status, 0);
+});
+
 test("redirections and data streams", () => {
   const r = run("redirect.shljs");
   for (const f of ["out.tmp", "err.tmp"]) rmSync(new URL(`./scripts/${f}`, import.meta.url), { force: true });
