@@ -5,8 +5,9 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, createReadStream, createWriteStream, openSync } from "node:fs";
-import { constants, homedir } from "node:os";
+import { closeSync, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, unlinkSync } from "node:fs";
+import { constants, homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 // The error of a command that failed (PLAN 3.8). `||` and `&&` will catch
@@ -384,6 +385,51 @@ function windowsEnv() {
 }
 const spawnOptions = windows ? () => ({ env: windowsEnv() }) : () => ({});
 
+// Linux (PLAN 5.10). Node.js joins a child to its parent by a socket, not a
+// pipe; a reader that ends with bytes left unread resets the socket, so that
+// the writer gets ECONNRESET ("yes: standard output: Connection reset by
+// peer") instead of SIGPIPE. Two external commands are joined there by OS
+// pipes, which shljs makes of FIFOs. A run of mkfifo takes about 4 ms, so it
+// makes FIFOS of them at a time; each is opened at both ends and unlinked
+// when it is used, and those left are unlinked when shljs exits.
+const linux = process.platform === "linux";
+const FIFOS = 32;
+let fifoDir = null;
+let fifoCount = 0;
+let fifoBroken = false;
+const fifos = [];
+function osPipes(count) {
+  if (count === 0 || fifoBroken) return [];
+  if (fifos.length < count) {
+    if (fifoDir === null) {
+      fifoDir = mkdtempSync(join(tmpdir(), "shljs-"));
+      process.on("exit", () => {
+        for (const path of fifos) try { unlinkSync(path); } catch {}
+        try { rmdirSync(fifoDir); } catch {}
+      });
+    }
+    const paths = Array.from({ length: Math.max(count, FIFOS) }, () => join(fifoDir, String(fifoCount++)));
+    const r = spawnSync("mkfifo", ["-m", "600", ...paths], { stdio: "ignore" });
+    if (r.error || r.status !== 0) {
+      // Without mkfifo, the commands are joined by sockets as elsewhere.
+      fifoBroken = true;
+      for (const path of paths) try { unlinkSync(path); } catch {}
+      return [];
+    }
+    fifos.push(...paths);
+  }
+  return fifos.splice(0, count).map((path) => {
+    // Opened for reading and writing first, so that neither end waits for
+    // the other; the ends the commands get block as pipes do.
+    const both = openSync(path, "r+");
+    const read = openSync(path, "r");
+    const write = openSync(path, "w");
+    closeSync(both);
+    unlinkSync(path);
+    return { read, write };
+  });
+}
+
 // A line of output: UTF-8 if it is valid UTF-8; else, on Windows, in the code
 // page of the console (PLAN 5.8), else UTF-8 with replacement characters.
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -569,17 +615,23 @@ async function execute({ stages, fds, file, line }) {
   try {
     try {
       let input = stages[0].io[0];
+      // The OS pipes between external commands on Linux.
+      const joined = (stage, k) => stage.io[1] === NEXT && !stage.fn && !stages[k + 1].fn && stage.io[2] !== NEXT;
+      const pipes = linux && !plan ? osPipes(stages.filter(joined).length) : [];
+      for (const p of pipes) fds.push(p.read, p.write);
       stages.forEach((stage, k) => {
         const next = stages[k + 1];
         let out = stage.io[1];
         let err = stage.io[2];
         let link = null;
         let relay = false;
+        let pipe = null;
         if (out === NEXT) {
           // External commands are joined by an OS pipe, unless the standard
           // error goes into it too; a command function by a data stream.
           if (!stage.fn && !next.fn && err !== NEXT) {
-            out = { pipe: true };
+            pipe = pipes.shift() ?? null;
+            out = pipe ? { fd: pipe.write } : { pipe: true };
             relay = windows;
           } else {
             link = new DataStream();
@@ -599,12 +651,13 @@ async function execute({ stages, fds, file, line }) {
         started.push({ stage, ...s });
         if (next) {
           if (link) input = { source: link };
+          else if (pipe) input = { fd: pipe.read };
           else if (relay) input = { bytes: s.child.stdout, writer: s };
           else input = { os: s.child.stdout };
           // A redirection of the input of a later command wins over the pipe.
           if (next.io[0] !== "inherit") {
             if (link) link.cancel();
-            else s.child.stdout.destroy();
+            else if (!pipe) s.child.stdout.destroy();
             input = next.io[0];
           }
         }
