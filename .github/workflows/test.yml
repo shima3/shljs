@@ -1,0 +1,48 @@
+# CI: npm test on Linux, macOS and Windows, for every pull request and every
+# push of main (CLAUDE.md, Before you act). What it does not run: the test of
+# the grammar with VS Code's own JavaScript grammar (no VS Code here), the
+# code page 932 on Windows (the runners are in English), the interactive mode
+# from a real terminal, and Emacs on macOS and Windows.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The jobs only check out and test: the token needs no write access.
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the push before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Node.js ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Node.js that package.json allows (engines), and the newest.
+          - { os: ubuntu-latest, node: "22.15", emacs: true }
+          - { os: ubuntu-latest, node: "26", emacs: true }
+          - { os: macos-latest, node: "24" }
+          - { os: windows-latest, node: "24" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      # The helper of job control builds on macOS and Linux only (README).
+      - if: runner.os != 'Windows'
+        run: npm run build-helper
+      - if: matrix.emacs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends emacs-nox
+      # In Git Bash on Windows, so that test/windows.test.js finds its printf.
+      - run: npm test
+        shell: bash
