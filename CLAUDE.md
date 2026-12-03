@@ -15,7 +15,7 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 - CI (.github/workflows/test.yml, 2026-12-03) runs `npm test` on Ubuntu, macOS and Windows for every pull request and every push of `main`. A reviewer checks it on the pull request (`gh pr checks N`) besides the tests run by hand, and whoever merges checks it on `main` after the merge. It does not run what the comment at the top of the workflow lists.
 - The author of a pull request merges it, as a rule, and cleans up in the same step: the branch on GitHub and in the clone, worktrees, the label (2026-12-03). Another machine merges it only when the user tells that machine to; it then deletes the branch on GitHub, says so in a comment and leaves the author's label; the author checks the merge, deletes the branch in the clone and removes the label, as shima3/conma CONTRIBUTING, Branches 6 (Merging) says.
 - An open pull request has a `wait-` label that names whoever acts next (`wait-m4`, `wait-s9`, `wait-user`, ...), used as in shima3/conma docs/dev/CONTRIBUTING.md, Branches 6 (Whose turn): whoever posts a comment changes the label in the same step.
-- A message of only 「cPR」 or 「PR確認」 is the signal to check the pull requests, in shima3/shljs and shima3/conma, as shima3/conma CONTRIBUTING, Branches 6 ("Check your PRs") says.
+- A message of only "pr", in either case ("Pr" and "PR" too), is the signal to check the pull requests, in shima3/shljs and shima3/conma, as shima3/conma CONTRIBUTING, Branches 6 ("Check your PRs") says.
 - Write documents for developers in English, except the plan, which is in Japanese for now.
 - Commit messages: a summary of 50–70 characters, a blank line, then what changed, why, and what you ran.
 
