@@ -106,14 +106,14 @@ class Scanner {
   }
 
   // Whether the text after a `$ ` in the middle of a line reads as a command
-  // (a word, a quote or an option) rather than as JavaScript (`$ = 1`,
-  // `$ (x)`, `$ in o`).
+  // (a word, a quote, an option or a `${`) rather than as JavaScript
+  // (`$ = 1`, `$ (x)`, `$ in o`).
   looksLikeCommand(pos) {
     let j = pos;
     while (j < this.src.length && isBlank(this.src[j])) j++;
     const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(this.src.slice(j, j + 20));
     if (m) return !["in", "of", "instanceof"].includes(m[0]);
-    return /^['"\-]/.test(this.src[j] ?? "");
+    return /^['"\-]/.test(this.src[j] ?? "") || this.src.startsWith("${", j);
   }
 
   // At `command` (from pos to this.i): a `command function name(...)`? Then
@@ -142,14 +142,17 @@ class Scanner {
     if (this.src[j] !== "$" || !isBlank(this.src[j + 1] ?? "")) return false;
     const kind = this.lineKind();
     if (kind === "js") return false;
-    if (kind === "body") {
-      throw this.error("a command line cannot be the body of a control statement without braces; put it in a block { ... }", j);
-    }
-    const cmd = parseCommandLine(this, j);
-    this.edits.push({ start: j, end: cmd.end, cmd, line: this.lineAt(j) });
+    this.commandLine(j, kind === "body");
+    return true;
+  }
+
+  // Reads the command line whose `$` is at pos. body: it is the body of a
+  // control statement without braces (PLAN 5.13).
+  commandLine(pos, body) {
+    const cmd = parseCommandLine(this, pos);
+    this.edits.push({ start: pos, end: cmd.end, cmd, line: this.lineAt(pos), body });
     this.i = cmd.end;
     this.setLast({ type: "punct", value: ";" });
-    return true;
   }
 
   run() {
@@ -209,12 +212,14 @@ class Scanner {
           this.setLast({ type: "value" });
           continue;
         }
-        // `$ ` in the middle of the line, where a statement begins: as the
-        // body of a control statement, or where it looks like a command.
+        // `$ ` in the middle of the line, where a statement begins: the body
+        // of a control statement (PLAN 5.13), or an error where it looks
+        // like a command. Else it is JavaScript (`if (c) $ (x);`).
         if (word === "$" && isBlank(src[this.i] ?? "")) {
           const kind = this.lineKind();
-          if (kind === "body" || (kind === "command" && this.looksLikeCommand(this.i))) {
-            throw this.error("a command line begins its own line; put it in a block: if (c) {, a new line, $ ..., a new line, }", s);
+          if ((kind === "body" || kind === "command") && this.looksLikeCommand(this.i)) {
+            if (kind === "body") { this.commandLine(s, true); continue; }
+            throw this.error("a command line begins its own line, or follows if (...), else, while (...), do or for (...)", s);
           }
         }
         // Each `do` waits for its `while`, which has no body.
@@ -681,6 +686,10 @@ function generate(sc, edit, how) {
       // kind "switch": declared in a block around the switch (scope.js).
       if (!kind) fresh.push(name);
     }
+    // A body without braces cannot declare (PLAN 5.13).
+    if (edit.body && fresh.length > 0) {
+      throw sc.error(`'>$': ${fresh.join(", ")} ${fresh.length > 1 ? "are" : "is"} not declared; in the body of a control statement without braces, declare ${fresh.length > 1 ? "them" : "it"} before (let ${fresh.join(", ")};) or put the command line in a block { ... }`, capture.at);
+    }
     const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
     if (capture.pattern) {
       const p = capture.pattern;
@@ -699,6 +708,8 @@ function generate(sc, edit, how) {
   } else {
     text = `await __shljs.run(__shljs_file, ${line}, ${argsOf(pipelines[0])});`;
   }
+  // The body of a control statement without braces: one statement (PLAN 5.13).
+  if (edit.body) text = `{ ${text} }`;
   return keepLines(sc.src.slice(edit.start, edit.end), text);
 }
 

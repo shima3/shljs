@@ -34,6 +34,8 @@ bin/shljs.js --sh                    # the interactive mode (shell)
 npm test
 ```
 
+A command line can also be the body of `if (...)`, `else`, `while (...)`, `do` or `for (...)` without braces, on the same line or the next: `for (const f of files) $ rm ${f}` (docs/PLAN-ja.md, 5.13). It runs to the end of the line, so `else` and the `while` of `do` go on the next line: in `if (c) $ a else $ b`, `else $ b` are arguments of `a`. On the same line, a `$ ` followed by `(`, `.`, `=`, `/` or a backquote stays JavaScript (`if (c) $ (x);`); write such a command line on the next line. There, `>$` cannot declare a name: declare it before (`let n; if (c) $ grep -c x f >$ [n]`).
+
 The global name `env` is `process.env`: `${env.HOME}` reads an environment variable, and `env.NAME = "x"` (like `$ export NAME=x`) passes it to the commands run later.
 
 `NAME=value` before a command gives it an environment variable for that command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date` (docs/PLAN-ja.md, 5.12). It works for external commands, not for command functions.

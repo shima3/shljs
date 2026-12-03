@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "ShlJS",
   "scopeName": "source.shljs",
-  "comment": "shljs: JavaScript with command lines (docs/PLAN-ja.md 3, 5.9). The JavaScript is VS Code's own grammar; the injection finds command lines, lines whose first non-blank characters are `$ `, outside strings and comments.",
+  "comment": "shljs: JavaScript with command lines (docs/PLAN-ja.md 3, 5.9). The JavaScript is VS Code's own grammar; the injection finds command lines, lines whose first non-blank characters are `$ ` (or a `$ ` after `)`, `else` or `do`, PLAN 5.13), outside strings and comments.",
   "patterns": [
     {
       "include": "source.js"
@@ -19,11 +19,14 @@
   },
   "repository": {
     "command-line": {
-      "comment": "From `$ ` to the end of the line; a `\\` at the end goes on to the next line. vscode-textmate adds a newline to each line, and `$` matches after it too: the end is before the newline.",
+      "comment": "From `$ ` to the end of the line; a `\\` at the end goes on to the next line. vscode-textmate adds a newline to each line, and `$` matches after it too: the end is before the newline. It also begins at a `$ ` after `)`, `else` or `do` on the same line, the body of a control statement without braces (PLAN 5.13), when a word, a quote, `-` or `${` follows, as the transpiler reads it.",
       "name": "meta.command-line.shljs",
-      "begin": "^\\s*(\\$)(?=[ \\t])",
+      "begin": "^\\s*(\\$)(?=[ \\t])|(?<=\\)|\\belse|\\bdo)[ \\t]+(\\$)(?=[ \\t]+(?!(?:in|of|instanceof)\\b)(?:[A-Za-z_'\"\\-]|\\$\\{))",
       "beginCaptures": {
         "1": {
+          "name": "keyword.other.command-line.shljs"
+        },
+        "2": {
           "name": "keyword.other.command-line.shljs"
         }
       },

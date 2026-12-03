@@ -11,7 +11,9 @@
 ;; shljs-mode is js-mode with the command lines of shljs: lines whose
 ;; first non-blank characters are `$ ', outside strings and comments, to
 ;; the end of the line (a `\' at the end goes on to the next line).
-;; docs/PLAN-ja.md 3.1 and 5.9.
+;; A `$ ' after `)', `else' or `do' on the same line begins one too, as
+;; the body of a control statement without braces (`if (c) $ ls').
+;; docs/PLAN-ja.md 3.1, 5.9 and 5.13.
 ;;
 ;; In a command line, quotes and `/' do not start JavaScript strings,
 ;; regular expressions or comments (`$ ls /*' would start a comment in
@@ -74,24 +76,46 @@
       (forward-line -1))
     (point)))
 
+(defconst shljs--body-command-re
+  "\\(?:)\\|\\_<else\\|\\_<do\\)[ \t]+\\(\\$\\)[ \t]+\\(?:[A-Za-z_'\"-]\\|\\${\\)"
+  "A `$ ' after `)', `else' or `do' on the same line, before a word, a quote,
+`-' or `${': the body of a control statement without braces (PLAN 5.13).")
+
+(defun shljs--propertize-command (b)
+  "Mark the command line from B (at its `$') to its end; return the end."
+  (let ((e (progn (goto-char b) (shljs--command-end))))
+    (put-text-property b e 'shljs-command t)
+    (put-text-property b e 'font-lock-multiline t)
+    (goto-char b)
+    (while (re-search-forward "[\"'`/]" e t)
+      (put-text-property (match-beginning 0) (match-end 0)
+                         'syntax-table (string-to-syntax ".")))
+    (goto-char e)))
+
 (defun shljs-syntax-propertize (start end)
   "Propertize from START to END as js-mode does, then the command lines.
 A command line gets the text property `shljs-command', and its quotes
 and `/' get punctuation syntax."
   (js-syntax-propertize start end)
-  (goto-char (shljs--command-start start))
-  (while (re-search-forward "^[ \t]*\\(\\$\\)[ \t]" end t)
-    (let ((b (match-beginning 1)))
-      (if (nth 8 (save-excursion (syntax-ppss b)))
-          (goto-char (match-end 0))
-        (let ((e (progn (goto-char b) (shljs--command-end))))
-          (put-text-property b e 'shljs-command t)
-          (put-text-property b e 'font-lock-multiline t)
-          (goto-char b)
-          (while (re-search-forward "[\"'`/]" e t)
-            (put-text-property (match-beginning 0) (match-end 0)
-                               'syntax-table (string-to-syntax ".")))
-          (goto-char e))))))
+  (let ((from (shljs--command-start start)))
+    (goto-char from)
+    ;; syntax-ppss changes the match data: take what is needed first.
+    (while (re-search-forward "^[ \t]*\\(\\$\\)[ \t]" end t)
+      (let ((b (match-beginning 1)) (after (match-end 0)))
+        (if (nth 8 (save-excursion (syntax-ppss b)))
+            (goto-char after)
+          (shljs--propertize-command b))))
+    ;; The body of a control statement on the same line (PLAN 5.13).
+    (goto-char from)
+    (while (re-search-forward shljs--body-command-re end t)
+      (let ((b (match-beginning 1)) (after (match-end 1)))
+        (if (or (get-text-property b 'shljs-command)
+                (nth 8 (save-excursion (syntax-ppss b)))
+                (save-excursion
+                  (goto-char after)
+                  (looking-at "[ \t]+\\(?:in\\|of\\|instanceof\\)\\_>")))
+            (goto-char after)
+          (shljs--propertize-command b))))))
 
 (defun shljs--extend-region (start end)
   "Extend START back to the beginning of a command line that it is in.

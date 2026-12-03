@@ -145,6 +145,20 @@ function cases(name, js) {
     has(u, "${", "punctuation.definition.template-expression.begin.shljs");
   });
 
+  test(`grammar (${name}): the body of a control statement (PLAN 5.13)`, async () => {
+    const g = await load(js);
+    for (const src of ["if (c) $ rm -f x", "for (const f of fs) $ rm ${f}", "} else $ rm x", "do $ rm x", "if (c) $ ${f} x"]) {
+      const t = tokenize(g, src);
+      assert.ok(t.some(([text, s]) => text === "$" && s.includes("keyword.other.command-line.shljs")), src);
+    }
+    has(tokenize(g, "if (c) $ rm -f x"), "rm", "entity.name.function.command.shljs");
+    has(tokenize(g, "if (c)\n  $ rm -f x"), "rm", "entity.name.function.command.shljs");
+    for (const src of ["if (c) $ (1);", "if (c) $ = 1;", "while (a) $ in o;", "f(x) $.y;", "if (c) $ .ajax();"]) {
+      const t = tokenize(g, src);
+      assert.ok(t.every(([, s]) => !s.includes("meta.command-line.shljs")), src);
+    }
+  });
+
   test(`grammar (${name}): not command lines`, async () => {
     const g = await load(js);
     for (const src of ["const s = \"$ ls\";", "// $ ls", "/*\n$ ls\n*/", "const t = `\n$ ls\n`;", "$x = 1;"]) {

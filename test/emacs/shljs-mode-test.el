@@ -110,6 +110,31 @@
       (should (equal (buffer-string)
                      "function f() {\n  if (c) {\n    $ ls -l\n    $ sleep 1 &\n    $ grep x \\\n      y\n    const n = 1;\n  }\n}\n")))))
 
+(ert-deftest shljs-body-command-lines ()
+  "A command line as the body of a control statement (PLAN 5.13)."
+  (shljs-test-with "if (c) $ rm -f 'a b' /*\nfor (const f of fs) $ ${f} x\nif (d) {} else $ echo e\nconst n = 1;\n"
+    (should (shljs-test-has 'shljs-command-line-face "$"))
+    (should (shljs-test-has 'shljs-command-face "rm"))
+    (should (shljs-test-has 'font-lock-string-face "'a"))
+    (should (shljs-test-has 'shljs-command-line-face "$" 1))
+    (should (shljs-test-has 'shljs-command-face "echo"))
+    ;; `/*' in the command line starts no comment.
+    (let ((p (progn (search-forward "const") (match-beginning 0))))
+      (should-not (nth 8 (syntax-ppss p)))
+      (should-not (get-text-property p 'shljs-command))))
+  (dolist (text '("if (c) $ (1);\n" "if (c) $ = 1;\n" "while (a) $ in o;\n" "if (c) $ .ajax();\n"))
+    (shljs-test-with text
+      (should-not (text-property-any (point-min) (point-max) 'shljs-command t)))))
+
+(ert-deftest shljs-body-indentation ()
+  "The command line on the line after `if (c)' or `else' is its body (PLAN 5.13)."
+  (shljs-test-with "function f() {\nif (c)\n$ ls -l\nelse\n$ echo e &\nif (d) $ ls\nconst n = 1;\n}\n"
+    (setq indent-tabs-mode nil)
+    (setq-local js-indent-level 2)
+    (indent-region (point-min) (point-max))
+    (should (equal (buffer-string)
+                   "function f() {\n  if (c)\n    $ ls -l\n  else\n    $ echo e &\n  if (d) $ ls\n  const n = 1;\n}\n"))))
+
 (ert-deftest shljs-auto-mode ()
   (should (eq (cdr (assoc "\\.shljs\\'" auto-mode-alist)) 'shljs-mode)))
 
