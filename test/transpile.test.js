@@ -75,16 +75,47 @@ test("not command lines", () => {
   same("{ $ in o }");
 });
 
-test("a control statement without braces", () => {
-  fails("if (a)\n  $ ls", /body of a control statement/);
-  fails("while (a)\n$ ls", /body of a control statement/);
-  fails("t.do = 1;\nwhile (false)\n$ echo x", /body of a control statement/);
-  fails("if (a) {} else\n$ ls", /body of a control statement/);
-  fails("if (x) $ echo a", /begins its own line/);
-  fails("for (;;) $ echo a", /begins its own line/);
+test("a control statement without braces (PLAN 5.13)", () => {
+  const R = (n, w) => `{ await __shljs.run(__shljs_file, ${n}, ${w}, []); }`;
+  assert.equal(body("if (a)\n  $ ls"), `if (a)\n  ${R(2, '["ls"]')}`);
+  assert.equal(body("if (x) $ echo a"), `if (x) ${R(1, '["echo", "a"]')}`);
+  assert.equal(body("for (;;) $ echo a"), `for (;;) ${R(1, '["echo", "a"]')}`);
+  assert.equal(body("for (const f of fs) $ rm ${f}"), `for (const f of fs) ${R(1, '["rm", __shljs.v((f))]')}`);
+  assert.equal(body("for await (const f of fs) $ ${f}"), `for await (const f of fs) ${R(1, "[__shljs.v((f))]")}`);
+  assert.equal(body("while (a)\n$ ls"), `while (a)\n${R(2, '["ls"]')}`);
+  assert.equal(body("t.do = 1;\nwhile (false)\n$ echo x"), `t.do = 1;\nwhile (false)\n${R(3, '["echo", "x"]')}`);
+  assert.equal(body("if (a) {} else\n$ ls"), `if (a) {} else\n${R(2, '["ls"]')}`);
+  assert.equal(body("if (a) $ x\nelse if (b) $ y\nelse $ z"),
+    `if (a) ${R(1, '["x"]')}\nelse if (b) ${R(2, '["y"]')}\nelse ${R(3, '["z"]')}`);
+  assert.equal(body("if (a) if (b) $ x\nelse $ y"), `if (a) if (b) ${R(1, '["x"]')}\nelse ${R(2, '["y"]')}`);
+  assert.equal(body("do $ git fetch\nwhile (r())"), `do ${R(1, '["git", "fetch"]')}\nwhile (r())`);
+  assert.equal(body("do\n  $ a\nwhile (r());\n$ b"), `do\n  ${R(2, '["a"]')}\nwhile (r());\nawait __shljs.run(__shljs_file, 4, ["b"], []);`);
+  // A continued line keeps the lines; the line after is not in the body.
+  assert.equal(body("if (a)\n  $ ls \\\n  -l\n$ b"), `if (a)\n  ${R(2, '["ls", "-l"]')}\n\nawait __shljs.run(__shljs_file, 4, ["b"], []);`);
+  // else on the same line is a word of the command.
+  assert.equal(body("if (a) $ x else $ y"), `if (a) ${R(1, '["x", "else", "$", "y"]')}`);
+  assert.equal(body("if (a) $ cd x"), `if (a) { await __shljs.run(__shljs_file, 1, [__shljs.builtin("cd"), "x"], []); }`);
+  assert.equal(body("if (a) $ sleep 1 &"), `if (a) { __shljs.background(__shljs_file, 1, [[null, () => [["sleep", "1"], []]]], "sleep 1"); }`);
+  assert.equal(body("if (a) $ a && b"), `if (a) { await __shljs.list(__shljs_file, 1, [[null, () => [["a"], []]], ["&&", () => [["b"], []]]]); }`);
+  // >$ into a declared name; an undeclared one is an error.
+  assert.equal(body("let n; if (a) $ c >$ [n]"),
+    'let n; if (a) { await __shljs.capture(__shljs_file, 1, [[null, () => [["c"], [{ fd: 1, op: ">$" }]]]], { count: 1, assign: (__shljs_v) => { [n] = __shljs_v; } }); }');
+  fails("if (a) $ c >$ [n]", /'>\$': n is not declared; in the body of a control statement without braces/);
+  fails("if (a)\n  $ c >$ x", /'>\$': x is not declared/);
+  fails("let n; if (a) $ c >$ [n, m]", /'>\$': m is not declared/);
+  // JavaScript stays JavaScript.
+  const same = (src) => assert.equal(body(src), src);
+  same("let $; if (true) $ = 1;");
+  same("if (true) $ (1);");
+  same("if (c) $ .ajax();");
+  same("while (a) $ in o;");
+  same("if (c) $ `t`;");
+  // Elsewhere, a command line begins its own line.
   fails("if (o) { do { $ echo in-do } while (false) }", /begins its own line/);
   fails("f(); $ ls -l", /begins its own line/);
+  fails("x = 1; $ ${f}", /begins its own line/);
   fails("{ $ 'a' }", /begins its own line/);
+  fails("do {} while (a) $ ls", /begins its own line/);
 });
 
 test("regular expressions and division", () => {

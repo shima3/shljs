@@ -1,0 +1,29 @@
+// A command line as the body of a control statement without braces (PLAN 5.13).
+for (const w of ["a", "b"]) $ echo for ${w}
+if (true) $ echo if
+else $ echo else-not
+if (false)
+  $ echo if-not
+else
+  $ echo else
+let i = 0;
+while (i++ < 2) $ echo while ${i}
+do $ echo do
+while (false)
+if (false) $ echo not
+$ echo after
+let n;
+if (true) $ printf 'x\nx\n' >$ [n, ...]
+console.log("n", n);
+let $ = 0;
+if (true) $ = 5;
+console.log("$", $);
+function f(c) {
+  if (c) $ echo in f
+}
+await f(true);
+try {
+  if (true) $ sh -c "exit 3"
+} catch (e) {
+  console.log("status", e.status);
+}

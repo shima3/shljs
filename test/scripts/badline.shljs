@@ -1,2 +1,2 @@
-if (true)
-  $ ls
+const x = 1;
+f(); $ ls

@@ -37,9 +37,19 @@ test("a first word that is not a string", () => {
   assert.equal(r.status, 1);
 });
 
+test("a command line as the body of a control statement (PLAN 5.13)", () => {
+  const r = run("body.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "for a", "for b", "if", "else", "while 1", "while 2", "do", "after",
+    "n x", "$ 5", "in f", "status 3", "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("a transpile error", () => {
   const r = run("badline.shljs");
-  assert.equal(r.stderr, "shljs: badline.shljs:2: a command line cannot be the body of a control statement without braces; put it in a block { ... }\n");
+  assert.equal(r.stderr, "shljs: badline.shljs:2: a command line begins its own line, or follows if (...), else, while (...), do or for (...)\n");
   assert.equal(r.status, 2);
 });
 
