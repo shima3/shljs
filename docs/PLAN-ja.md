@@ -530,7 +530,7 @@ while (await retry())
 - 同じ行で、`$ ` の後が `(`、`.`、`=`、`/`、`` ` `` のときは JavaScript のまま（`if (c) $ /bin/ls` は割り算になる）。そういうコマンド行は次の行に書く。README にも書いた。
 - エラーのメッセージ：行の途中の `$ ` のものを「a command line begins its own line, or follows if (...), else, while (...), do or for (...)」に変えた。ブロックに入れるよう促すものはなくなった。
 - エディター：VS Code の構文定義は、`)`、`else`、`do` の後の同じ行の `$ ` を、変換器と同じ見分け方でコマンド行とする（`)` が制御構文のものかどうかは見ない）。Emacs の `shljs-mode` も同じ。次の行に書いたものは、今までどおり行頭の `$ ` として色が付く。
-- テスト：`test/transpile.test.js`（各構文、`else if`、`do ... while`、`\` で続けた行、同じ行の `else`、`&`、`&&`、組み込みコマンド、`>$` のエラー、JavaScript のままのもの）、`test/scripts/body.shljs`（走らせて）、`test/grammar.test.js`、`test/emacs/shljs-mode-test.el`（色と、`if (c)` と `else` の次の行の字下げ）。M1（macOS）には Emacs がなく、Emacs のテストは流していない。
+- テスト：`test/transpile.test.js`（各構文、`else if`、`do ... while`、`\` で続けた行、同じ行の `else`、`&`、`&&`、組み込みコマンド、`>$` のエラー、JavaScript のままのもの）、`test/scripts/body.shljs`（走らせて）、`test/grammar.test.js`、`test/emacs/shljs-mode-test.el`（色と、`if (c)` と `else` の次の行の字下げ）。M1（macOS、Node.js 26、ヘルパーあり）で通った（Emacs がないので、Emacs のテストを除く）。I7 のレビュー（shima3/shljs#19）で、Windows と WSL 2 の Ubuntu 24.04（Emacs 29.3、ヘルパーあり）でも通った。Emacs のテストは、I7 が見つけた `syntax-ppss` が match data を書き換える誤りを直した後に通った。
 
 ## 6. 決めていないこと
 
