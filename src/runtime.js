@@ -391,7 +391,9 @@ const spawnOptions = windows ? () => ({ env: windowsEnv() }) : () => ({});
 // peer") instead of SIGPIPE. Two external commands are joined there by OS
 // pipes, which shljs makes of FIFOs. A run of mkfifo takes about 4 ms, so it
 // makes FIFOS of them at a time; each is opened at both ends and unlinked
-// when it is used, and those left are unlinked when shljs exits.
+// when it is used, and those left are unlinked when shljs exits. Not on
+// macOS: there node does not see the end of a FIFO as its standard input
+// when the writer ends (shima3/shljs#11, M4), and macOS has no such reset.
 const linux = process.platform === "linux";
 const FIFOS = 32;
 let fifoDir = null;
@@ -418,16 +420,31 @@ function osPipes(count) {
     }
     fifos.push(...paths);
   }
-  return fifos.splice(0, count).map((path) => {
-    // Opened for reading and writing first, so that neither end waits for
-    // the other; the ends the commands get block as pipes do.
-    const both = openSync(path, "r+");
-    const read = openSync(path, "r");
-    const write = openSync(path, "w");
-    closeSync(both);
-    unlinkSync(path);
-    return { read, write };
-  });
+  const paths = fifos.splice(0, count);
+  const pipes = [];
+  const opened = [];
+  try {
+    for (const path of paths) {
+      // Opened for reading and writing first, so that neither end waits for
+      // the other; the ends the commands get block as pipes do.
+      const both = openSync(path, "r+");
+      opened.push(both);
+      const read = openSync(path, "r");
+      opened.push(read);
+      const write = openSync(path, "w");
+      opened.push(write);
+      closeSync(both);
+      opened.splice(opened.indexOf(both), 1);
+      pipes.push({ read, write });
+    }
+  } catch (e) {
+    // EMFILE and the like: nothing opened here is kept.
+    for (const fd of opened) try { closeSync(fd); } catch {}
+    throw e;
+  } finally {
+    for (const path of paths) try { unlinkSync(path); } catch {}
+  }
+  return pipes;
 }
 
 // A line of output: UTF-8 if it is valid UTF-8; else, on Windows, in the code
