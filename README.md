@@ -75,11 +75,11 @@ HELLO WORLD
 > $ echo ${n}
 42
 > $
-$ ls | wc -l
-14
+$ echo ${n + 1}
+43
 ```
 
-For job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux, build the helper with `npm run build-helper` (it needs Rust's cargo; see Running). On Windows, run ShlJS with the commands of Git Bash in the `PATH` (Running, the end).
+For job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux, build the helper with `npm run build-helper` (it needs Rust's cargo; see Running). On macOS it also joins external commands in a pipeline by OS pipes; without it, `yes` in `yes | head` fails now and then (Running). On Windows, run ShlJS with the commands of Git Bash in the `PATH` (Running, the end).
 
 ## Running
 
