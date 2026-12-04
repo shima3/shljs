@@ -57,7 +57,7 @@
     },
     "command-env": {
       "comment": "`NAME=value` before the first word of a pipeline (PLAN 5.12), and the command after them.",
-      "match": "(?:\\G|(?<=\\|\\||&&|[|;]))[ \\t]*((?:(?<![^ \\t])[A-Za-z_][A-Za-z0-9_]*=(?:[^\\s|&;<>'\"`$\\\\]|\\\\.|'[^'\\n]*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|`[^`\\n]*`|\\$\\{[^}\\n]*\\})*[ \\t]*)+)(?:(cd|export|exit|wait|jobs|fg|bg)|([^\\s|&;<>'\"`#$\\\\]+))?(?=[\\s|&;<>$'\"`\\\\]|$)",
+      "match": "(?:\\G|(?<=\\|\\||&&|[|;]))[ \\t]*((?:(?<![^ \\t])[A-Za-z_][A-Za-z0-9_]*=(?:[^\\s|&;<>'\"`$\\\\]|\\\\.|'[^'\\n]*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|`[^`\\n]*`|\\$\\{[^}\\n]*\\})*[ \\t]*)+)(?:(cd|export|exit|wait|jobs|fg|bg|alias|unalias)|([^\\s|&;<>'\"`#$\\\\]+))?(?=[\\s|&;<>$'\"`\\\\]|$)",
       "captures": {
         "1": {
           "patterns": [
@@ -87,7 +87,7 @@
     },
     "command-name": {
       "comment": "The first word of a pipeline: after `$ `, `|`, `&&`, `||` or `;`.",
-      "match": "(?:\\G|(?<=\\|\\||&&|[|;]))[ \\t]*(?:(cd|export|exit|wait|jobs|fg|bg)|([^\\s|&;<>'\"`#$\\\\]+))(?=[\\s|&;<>]|$)",
+      "match": "(?:\\G|(?<=\\|\\||&&|[|;]))[ \\t]*(?:(cd|export|exit|wait|jobs|fg|bg|alias|unalias)|([^\\s|&;<>'\"`#$\\\\]+))(?=[\\s|&;<>]|$)",
       "captures": {
         "1": {
           "name": "support.function.builtin.shljs"

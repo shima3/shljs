@@ -39,7 +39,7 @@ ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for j
 
 ## Running
 
-Stage 7 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`), lists of them (`&&`, `||`, `;`, `&` at the end), and the built-in commands `cd`, `export`, `exit`, `wait`, `jobs`, `fg` and `bg`. A function that has a command line becomes `async`, and its calls in the same file get `await` (docs/PLAN-ja.md, 5.5). It needs Node.js 22.15 or later and the package acorn (`npm install`):
+Stage 7 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`), lists of them (`&&`, `||`, `;`, `&` at the end), and the built-in commands `cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias` and `unalias`. A function that has a command line becomes `async`, and its calls in the same file get `await` (docs/PLAN-ja.md, 5.5). It needs Node.js 22.15 or later and the package acorn (`npm install`):
 
 ```
 bin/shljs.js script.shljs [ARG ...]
@@ -55,6 +55,8 @@ A command line can also be the body of `if (...)`, `else`, `while (...)`, `do` o
 The global name `env` is `process.env`: `${env.HOME}` reads an environment variable, and `env.NAME = "x"` (like `$ export NAME=x`) passes it to the commands run later.
 
 `NAME=value` before a command gives it an environment variable for that command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date` (docs/PLAN-ja.md, 5.12). It works for external commands, not for command functions.
+
+`alias NAME=words` makes an alias, as in bash: `$ alias ll='ls -l'`, then `$ ll src` (docs/PLAN-ja.md, 5.18). `alias NAME=${...}` keeps the value: a command function (`$ alias up=${upper}`, then `$ ls | up`), an array of words, or a string (one word). `alias -f NAME...` is `NAME=${NAME}` for each name: `$ alias -f up`. An alias replaces a bare first word when the command runs, once; a quoted first word (`'ll'`) or `${"ll"}` is not replaced. An alias holds words only: no pipes, redirections or `&&` (write a command function for those). `alias` alone lists the aliases, and `unalias NAME` removes one.
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 

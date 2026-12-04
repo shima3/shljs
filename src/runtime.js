@@ -193,6 +193,12 @@ const NEXT = { next: true };
 // Works out one command of a pipeline and its redirections, opening the
 // files (into fds), before anything starts.
 function prepareStage(file, line, words, redirs, capture, last, fds) {
+  // An alias replaces a bare first word, and so does the alias that it
+  // begins with, but not the same name twice (PLAN 5.18).
+  for (const seen = new Set(); typeof words[0] === "string" && aliases.has(words[0]) && !seen.has(words[0]);) {
+    seen.add(words[0]);
+    words = [...aliases.get(words[0]).words, ...words.slice(1)];
+  }
   const first = words[0];
   let name;
   let fn = null;
@@ -799,9 +805,10 @@ class Builtin {
 }
 export const builtin = (name) => new Builtin(name);
 class Assign {
-  constructor(name, value) { this.name = name; this.value = value; }
+  constructor(name, value, byName) { this.name = name; this.value = value; this.byName = byName; }
 }
-export const assign = (name, value) => new Assign(name, value instanceof Value ? value.value : value);
+// byName: from `alias -f NAME` (PLAN 5.18).
+export const assign = (name, value, byName = false) => new Assign(name, value instanceof Value ? value.value : value, byName);
 
 // The commands started with `&` that wait has not waited for: {done, error,
 // file, line}.
@@ -836,7 +843,8 @@ async function runBuiltin(file, line, b, words) {
     for (const [n, value] of pairs) process.env[n] = value;
     return;
   }
-  if (words.some((w) => w instanceof Assign)) throw fail("NAME=${...} is for export", 2, []);
+  if (name === "alias" || name === "unalias") return runAlias(name, words, fail);
+  if (words.some((w) => w instanceof Assign)) throw fail("NAME=${...} is for export and alias", 2, []);
   const args = externalArgs(words);
   if (name === "cd") {
     if (args.length > 1) throw fail("too many arguments", 1, args);
@@ -871,6 +879,107 @@ async function runBuiltin(file, line, b, words) {
     for (const j of failed.slice(1)) report(j.error);
     if (failed.length > 0) throw failed[0].error;
   }
+}
+
+// The aliases (PLAN 5.18): name -> {words, shown}. words are what replace
+// the first word: strings (literal words) and Values; shown is the
+// definition as alias prints it.
+const aliases = new Map();
+const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias"]);
+const ALIAS_NAME = /^[^\s=/'"`$\\|&;<>()]+$/;
+const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+function showValue(x) {
+  if (typeof x === "function") return x.name || "(command function)";
+  if (Array.isArray(x)) return `[${x.map(showValue).join(", ")}]`;
+  return JSON.stringify(x) ?? String(x);
+}
+
+// Splits the text of `alias NAME=text` into words as a command line does:
+// blanks, '...', "..." and \ (PLAN 5.18). A quoted word becomes a Value, as
+// a quoted first word of a command line, so that no alias replaces it.
+// Returns null for an unterminated quote.
+function splitWords(text) {
+  const words = [];
+  let word = null;
+  let quoted = false;
+  const end = () => { if (word !== null) words.push(quoted ? new Value(word) : word); word = null; quoted = false; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (/\s/.test(c)) { end(); continue; }
+    word ??= "";
+    if (c === "'") {
+      const e = text.indexOf("'", i + 1);
+      if (e < 0) return null;
+      word += text.slice(i + 1, e);
+      quoted = true;
+      i = e;
+    } else if (c === '"') {
+      let j = i + 1;
+      for (; j < text.length && text[j] !== '"'; j++) {
+        if (text[j] === "\\" && j + 1 < text.length && '$`"\\'.includes(text[j + 1])) j++;
+        word += text[j];
+      }
+      if (j >= text.length) return null;
+      quoted = true;
+      i = j;
+    } else if (c === "\\" && i + 1 < text.length) {
+      word += text[++i];
+      quoted = true;
+    } else {
+      word += c;
+    }
+  }
+  end();
+  return words;
+}
+
+function runAlias(name, words, fail) {
+  const shown = words.map((w) => (w instanceof Assign ? `${w.name}=\${${showValue(w.value)}}` : externalArgs([w]).join(" ")));
+  const print = (n) => process.stdout.write(`alias ${n}=${aliases.get(n).shown}\n`);
+  if (name === "unalias") {
+    if (words.length === 0) throw fail("write unalias NAME...", 2, shown);
+    if (words.some((w) => w instanceof Assign)) throw fail("write unalias NAME...", 2, shown);
+    const missing = externalArgs(words).filter((n) => !aliases.delete(n));
+    if (missing.length > 0) throw fail(`${missing.join(" ")}: not found`, 1, shown);
+    return;
+  }
+  if (words.length === 0) {
+    for (const n of [...aliases.keys()].sort()) print(n);
+    return;
+  }
+  const defs = [];
+  const missing = [];
+  for (const w of words) {
+    let n, def;
+    if (w instanceof Assign) {
+      n = w.name;
+      const x = w.value;
+      if (w.byName && !isCommand(x)) throw fail(`-f ${n}: ${n} is ${typeof x === "function" ? "a function that is not a command function" : describe(x)}; alias -f takes command functions`, 2, shown);
+      if (isCommand(x) || typeof x === "string") def = { words: [new Value(x)], shown: `\${${showValue(x)}}` };
+      else if (Array.isArray(x) && x.length > 0) def = { words: x.map((e) => new Value(e)), shown: `\${${showValue(x)}}` };
+      else throw fail(`${n}: the value is ${typeof x === "function" ? "a function that is not a command function" : describe(x)}; write a command function, an array or a string`, 2, shown);
+    } else {
+      const text = externalArgs([w])[0];
+      const k = text.indexOf("=");
+      if (k < 0) {
+        if (aliases.has(text)) print(text);
+        else missing.push(text);
+        continue;
+      }
+      n = text.slice(0, k);
+      const list = splitWords(text.slice(k + 1));
+      if (list === null) throw fail(`${n}: unterminated quote in ${quote(text.slice(k + 1))}`, 2, shown);
+      if (list.length === 0) throw fail(`${n}: write the command after =`, 2, shown);
+      def = { words: list, shown: quote(text.slice(k + 1)) };
+    }
+    if (!ALIAS_NAME.test(n)) throw fail(`'${n}': not a valid alias name`, 1, shown);
+    if (BUILTIN_NAMES.has(n)) throw fail(`${n}: a built-in command cannot be an alias`, 1, shown);
+    const head = def.words[0];
+    if (BUILTIN_NAMES.has(head instanceof Value ? head.value : head)) throw fail(`${n}: an alias cannot run the built-in command ${head instanceof Value ? head.value : head}`, 1, shown);
+    defs.push([n, def]);
+  }
+  for (const [n, def] of defs) aliases.set(n, def);
+  if (missing.length > 0) throw fail(`${missing.join(" ")}: not found`, 1, shown);
 }
 
 // Runs one pipeline of a list: [words, redirs, rest] as run takes them.

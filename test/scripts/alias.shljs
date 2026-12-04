@@ -1,0 +1,47 @@
+// Aliases (PLAN 5.18).
+command function up(args, input, out) {
+  for (const x of input) out.put(`${args.join("")}${x.toUpperCase()}`);
+}
+$ alias sy='echo said:' hi=${up} two=${["echo", "a b"]} pr=${"printf"}
+$ sy hello
+$ echo x | hi -
+$ two c
+$ pr '%s|' p q
+$ echo
+$ alias
+$ alias sy
+if (false) {
+  $ alias nope=true
+}
+$ alias nope || echo no nope
+$ alias echo='echo E:'
+$ echo once
+$ 'echo' quoted
+$ ${"echo"} value
+$ unalias echo sy
+$ sy gone || echo sy is gone
+$ alias cd=ls || echo no cd
+$ alias c=cd || echo no c
+$ alias bad=${42} || echo no 42
+{
+  command function low(args, input, out) {
+    for (const x of input) out.put(x.toLowerCase());
+  }
+  $ alias -f low
+}
+$ echo ABC | low
+// Not printf: MSYS commands on Windows parse quotes and \ again (PLAN 5.8).
+command function show(args) {
+  console.log(args.map((x) => `[${x}]`).join(""));
+}
+$ alias -f show
+$ alias q="show '1 2' \"a\\\"b\" c\\ d"
+$ q
+$ alias q
+$ alias a=b b='echo B' c=c
+$ a x
+$ alias l1=l2 l2=l1
+$ l1 || echo l1 loops
+const str = "echo";
+$ alias -f str || echo no str
+$ alias u='echo "x' || echo no u

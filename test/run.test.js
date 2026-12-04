@@ -259,3 +259,23 @@ test("jobs, fg and bg without job control", () => {
   assert.equal(r.stdout, `1 jobs: ${why}\n1 fg: ${why}\n1 bg: ${why}\n`);
   assert.equal(r.status, 0);
 });
+
+test("alias and unalias (PLAN 5.18)", () => {
+  const r = run("alias.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "said: hello", "-X", "a b c", "p|q|",
+    "alias hi=${up}", 'alias pr=${"printf"}', "alias sy='echo said:'", 'alias two=${["echo", "a b"]}',
+    "alias sy='echo said:'", "no nope",
+    "E: once", "quoted", "value", "sy is gone", "no cd", "no c", "no 42", "abc",
+    "[1 2][a\"b][c d]", "alias q='show '\\''1 2'\\'' \"a\\\"b\" c\\ d'",
+    "B x", "l1 loops", "no str", "no u", "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
+test("alias: a value that cannot be one", () => {
+  const r = run("aliasbad.shljs");
+  assert.match(r.stderr, /alias: x: the value is an object; write a command function, an array or a string/);
+  assert.equal(r.status, 2);
+});
