@@ -1,0 +1,25 @@
+// Aliases (PLAN 5.18).
+command function up(args, input, out) {
+  for (const x of input) out.put(`${args.join("")}${x.toUpperCase()}`);
+}
+$ alias sy='echo said:' hi=${up} two=${["echo", "a b"]} pr=${"printf"}
+$ sy hello
+$ echo x | hi -
+$ two c
+$ pr '%s|' p q
+$ echo
+$ alias
+$ alias sy
+if (false) {
+  $ alias nope=true
+}
+$ alias nope || echo no nope
+$ alias echo='echo E:'
+$ echo once
+$ 'echo' quoted
+$ ${"echo"} value
+$ unalias echo sy
+$ sy gone || echo sy is gone
+$ alias cd=ls || echo no cd
+$ alias c=cd || echo no c
+$ alias bad=${42} || echo no 42

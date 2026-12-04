@@ -319,8 +319,8 @@ test("NAME=value before a command (PLAN 5.12)", () => {
     'await __shljs.run(__shljs_file, 1, ["sort", "f"], [{ op: "env", name: "A", target: "1" }, { op: "env", name: "B", target: "x y" }, { op: "env", name: "C", target: __shljs.v((n)) }, { op: "env", name: "D", target: (`d${n}`) }, { op: "env", name: "E", target: "" }], [[["wc", "-l"], [{ op: "env", name: "X", target: "2" }, { fd: 1, op: ">", target: "o" }]]]);');
   // After the command, or with the name quoted, it is a word.
   assert.equal(body("$ make CC=gcc"), 'await __shljs.run(__shljs_file, 1, ["make", "CC=gcc"], []);');
-  assert.equal(body('$ "A"=1 cmd'), 'await __shljs.run(__shljs_file, 1, ["A=1", "cmd"], []);');
-  assert.equal(body("$ A\\=1 cmd"), 'await __shljs.run(__shljs_file, 1, ["A=1", "cmd"], []);');
+  assert.equal(body('$ "A"=1 cmd'), 'await __shljs.run(__shljs_file, 1, [__shljs.v("A=1"), "cmd"], []);');
+  assert.equal(body("$ A\\=1 cmd"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("A=1"), "cmd"], []);');
   fails("$ A=1", /NAME=value needs a command after it/);
   fails("$ ls | A=1", /NAME=value needs a command after it/);
   fails("$ A=1 && ls", /NAME=value needs a command after it/);
@@ -396,4 +396,13 @@ test("warnings about async functions", () => {
   assert.deepEqual(warnings("function f() {\n$ ls\n}\nexport { f };\ntypeof f;\no = { f: 1 };\nconst { f: g } = o;"), []);
   // A command function given as ${...} is not a function call.
   assert.deepEqual(warnings("command function c() {}\n$ ls | ${c}"), []);
+});
+
+test("alias: NAME=${...}, and a quoted first word is a value (PLAN 5.18)", () => {
+  assert.equal(body("$ alias ll=${f} l.s=${[\"ls\"]} x='a b'"),
+    'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("ll", __shljs.v((f))), __shljs.assign("l.s", __shljs.v(([\"ls\"]))), "x=a b"], []);');
+  assert.equal(body("$ 'll' a | \"ls\" b | l\\l"),
+    'await __shljs.run(__shljs_file, 1, [__shljs.v("ll"), "a"], [], [[[__shljs.v("ls"), "b"], []], [[__shljs.v("ll")], []]]);');
+  fails("$ alias | cat", /built-in command alias cannot be in a pipeline/);
+  fails("$ export a.b=${x}", /join a \$\{\.\.\.\}/);
 });

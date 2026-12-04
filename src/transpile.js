@@ -354,7 +354,7 @@ class Scanner {
   }
 }
 
-const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg"]);
+const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias"]);
 const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
 
 // Parses the command line whose `$` is at pos. Returns {items, background,
@@ -387,7 +387,7 @@ function parseCommandLine(sc, pos) {
     const m = word.value.type === "literal" && beforeCommand() && NAME_IS.exec(word.value.text);
     if (pending) { pending.target = word.value; redirs.push(pending); pending = null; }
     else if (m && m[0].length <= word.plain) words.push({ type: "assign", name: m[1], value: { type: "literal", text: word.value.text.slice(m[0].length) } });
-    else words.push(word.value);
+    else words.push(word.quoted && word.value.type === "literal" ? { ...word.value, quoted: true } : word.value);
     word = null;
   };
   const addLiteral = (text, at, quoted = false) => {
@@ -405,9 +405,11 @@ function parseCommandLine(sc, pos) {
     stages.push({ words: words.slice(k), env: words.slice(0, k).map(({ name, value }) => ({ name, value })), redirs, at });
   };
   const addSpecial = (value, at) => {
-    // `export NAME=${...}` (PLAN 5.4), and `NAME=${...}` before a command (5.12).
-    const m = word && !word.quoted && word.value.type === "literal" && /^([A-Za-z_][A-Za-z0-9_]*)=$/.exec(word.value.text);
-    const exporting = words.length > 0 && words[0].type === "literal" && words[0].text === "export";
+    // `export NAME=${...}` (PLAN 5.4), `alias NAME=${...}` (5.18), and
+    // `NAME=${...}` before a command (5.12).
+    const head = words.length > 0 && words[0].type === "literal" ? words[0].text : null;
+    const exporting = head === "export" || head === "alias";
+    const m = word && !word.quoted && word.value.type === "literal" && (head === "alias" ? /^([^\s=]+)=$/ : /^([A-Za-z_][A-Za-z0-9_]*)=$/).exec(word.value.text);
     if (m && (exporting || beforeCommand()) && !pending) {
       word = { value: { type: "assign", name: m[1], value }, quoted: true };
       return;
@@ -653,7 +655,10 @@ function generate(sc, edit, how) {
   const { cmd, line } = edit;
   let capture = null;
   const pipeline = (item) => item.stages.map((st) => {
-    const words = st.words.map((w, k) => (k === 0 && isBuiltin(w) ? `__shljs.builtin(${JSON.stringify(w.text)})` : wordCode(w)));
+    // A quoted first word is a value, as `${"..."}`, so that no alias
+    // replaces it (PLAN 5.18).
+    const first = (w) => (isBuiltin(w) ? `__shljs.builtin(${JSON.stringify(w.text)})` : w.type === "literal" && w.quoted ? `__shljs.v(${JSON.stringify(w.text)})` : wordCode(w));
+    const words = st.words.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
       if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;
