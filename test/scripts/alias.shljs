@@ -30,9 +30,13 @@ $ alias bad=${42} || echo no 42
   $ alias -f low
 }
 $ echo ABC | low
-$ alias q="printf '[%s]' '1 2' \"a\\\"b\" c\\ d"
+// Not printf: MSYS commands on Windows parse quotes and \ again (PLAN 5.8).
+command function show(args) {
+  console.log(args.map((x) => `[${x}]`).join(""));
+}
+$ alias -f show
+$ alias q="show '1 2' \"a\\\"b\" c\\ d"
 $ q
-$ echo
 $ alias q
 $ alias a=b b='echo B' c=c
 $ a x
