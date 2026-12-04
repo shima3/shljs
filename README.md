@@ -60,7 +60,7 @@ The global name `env` is `process.env`: `${env.HOME}` reads an environment varia
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 
-Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only):
+Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04 and 26.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only):
 
 ```sh
 npm run build-helper
