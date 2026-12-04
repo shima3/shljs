@@ -68,7 +68,7 @@ export class DataStream {
 
   // Adds a value. Returns a promise that lets the other commands of the
   // pipeline run: a writer that goes on for long awaits it (`await
-  // out.put(x)`), as JavaScript runs nothing else while a loop goes on
+  // output.put(x)`), as JavaScript runs nothing else while a loop goes on
   // without await.
   put(value) {
     if (this.#interrupted) throw new Interrupted();
@@ -138,7 +138,7 @@ export class DataStream {
   }
 }
 
-// Command functions (`command function f(args, input, out)`) carry this mark,
+// Command functions (`command function f(args, input, output)`) carry this mark,
 // which the transpiled code puts on them (PLAN 3.3).
 const COMMAND = Symbol("shljs.command");
 // (It returns nothing, so that the interactive mode does not show f.)
