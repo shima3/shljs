@@ -157,7 +157,7 @@ test("pipelines and command functions", () => {
     '5 [5,0] /' + 'NODE/: exit status 5',
     '5 [5,0] /' + 'NODE/: exit status 5',
     "RangeError boom",
-    "plain is not a command function; define it with command function",
+    "plain is not a command function; define it with command function, or mark it with command() from \"shljs\"",
     "the command ${...} is a number, not a string or a command function",
     "the command function status returned a string, not an exit status (an integer)",
     "'2>' works only for an external command; count is a command function",
