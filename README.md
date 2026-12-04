@@ -15,6 +15,21 @@ $ ls | ${upper} >$ names
 
 A script gets the classes of the runtime with `import { DataStream, ShellError } from "shljs"`.
 
+A command function exported from a `.shljs` file is a command function where it is imported too. A function of a plain JavaScript module becomes one with `command` (docs/PLAN-ja.md, 3.3); write it as an `async function` that reads its input with `for await`, since ShlJS does not transpile it:
+
+```js
+// lower.js
+export async function lower(args, input, out) {
+  for await (const x of input) out.put(x.toLowerCase());
+}
+
+// script.shljs
+import { command } from "shljs";
+import { lower } from "./lower.js";
+command(lower);
+$ echo ABC | ${lower}
+```
+
 - External commands and command functions (written in JavaScript) join in the same pipeline. JavaScript values flow between command functions as they are; they become lines only at the boundary with an external command.
 - `>$ name` puts the output into a data stream in a variable; with `&` at the end, the script goes on while the command runs. `>$ [n]` destructures the output into names (docs/PLAN-ja.md, 5.11).
 - A failed command throws an exception that carries the exit status.
