@@ -50,8 +50,8 @@ npm install
 Write a script, `hello.shljs`:
 
 ```js
-command function upper(args, input, out) {
-  for (const x of input) out.put(x.toUpperCase());
+command function upper(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
 }
 
 const name = "world";
