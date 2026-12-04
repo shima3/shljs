@@ -356,6 +356,9 @@ class Scanner {
 
 const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias"]);
 const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
+// `alias -f NAME...` (PLAN 5.18): each NAME as NAME=${NAME}.
+const aliasF = (words) => words[0].text === "alias" && words[1]?.type === "literal" && !words[1].quoted && words[1].text === "-f";
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 // Parses the command line whose `$` is at pos. Returns {items, background,
 // end}, where end is the index of the newline that ends it (or the end of the
@@ -627,6 +630,12 @@ function checkPipeline(sc, stages, pos, background) {
   stages.forEach((st, k) => {
     if (isBuiltin(st.words[0])) {
       const name = st.words[0].text;
+      if (aliasF(st.words)) {
+        const names = st.words.slice(2);
+        if (names.length === 0) throw sc.error("alias -f needs the names of command functions", pos);
+        const bad = names.find((w) => w.type !== "literal" || w.quoted || !IDENTIFIER.test(w.text));
+        if (bad) throw sc.error(`alias -f takes names of command functions, as bare words: ${bad.type === "literal" ? bad.text : "a ${...} or a template literal"} is not one; write NAME=\${...}`, pos);
+      }
       if (stages.length > 1) throw sc.error(`the built-in command ${name} cannot be in a pipeline`, pos);
       if (st.redirs.length > 0) throw sc.error(`the built-in command ${name} cannot take redirections`, pos);
       if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
@@ -658,7 +667,9 @@ function generate(sc, edit, how) {
     // A quoted first word is a value, as `${"..."}`, so that no alias
     // replaces it (PLAN 5.18).
     const first = (w) => (isBuiltin(w) ? `__shljs.builtin(${JSON.stringify(w.text)})` : w.type === "literal" && w.quoted ? `__shljs.v(${JSON.stringify(w.text)})` : wordCode(w));
-    const words = st.words.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
+    const words = aliasF(st.words)
+      ? [first(st.words[0]), ...st.words.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})))`)]
+      : st.words.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
       if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;

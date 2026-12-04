@@ -23,3 +23,10 @@ $ sy gone || echo sy is gone
 $ alias cd=ls || echo no cd
 $ alias c=cd || echo no c
 $ alias bad=${42} || echo no 42
+{
+  command function low(args, input, out) {
+    for (const x of input) out.put(x.toLowerCase());
+  }
+  $ alias -f low
+}
+$ echo ABC | low

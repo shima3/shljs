@@ -267,7 +267,7 @@ test("alias and unalias (PLAN 5.18)", () => {
     "said: hello", "-X", "a b c", "p|q|",
     "alias hi=${up}", 'alias pr=${"printf"}', "alias sy='echo said:'", 'alias two=${["echo", "a b"]}',
     "alias sy='echo said:'", "no nope",
-    "E: once", "quoted", "value", "sy is gone", "no cd", "no c", "no 42", "",
+    "E: once", "quoted", "value", "sy is gone", "no cd", "no c", "no 42", "abc", "",
   ].join("\n"));
   assert.equal(r.status, 0);
 });

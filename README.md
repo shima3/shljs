@@ -41,7 +41,7 @@ The global name `env` is `process.env`: `${env.HOME}` reads an environment varia
 
 `NAME=value` before a command gives it an environment variable for that command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date` (docs/PLAN-ja.md, 5.12). It works for external commands, not for command functions.
 
-`alias NAME=words` makes an alias, as in bash: `$ alias ll='ls -l'`, then `$ ll src` (docs/PLAN-ja.md, 5.18). `alias NAME=${...}` keeps the value: a command function (`$ alias up=${upper}`, then `$ ls | up`), an array of words, or a string (one word). An alias replaces a bare first word when the command runs, once; a quoted first word (`'ll'`) or `${"ll"}` is not replaced. An alias holds words only: no pipes, redirections or `&&` (write a command function for those). `alias` alone lists the aliases, and `unalias NAME` removes one.
+`alias NAME=words` makes an alias, as in bash: `$ alias ll='ls -l'`, then `$ ll src` (docs/PLAN-ja.md, 5.18). `alias NAME=${...}` keeps the value: a command function (`$ alias up=${upper}`, then `$ ls | up`), an array of words, or a string (one word). `alias -f NAME...` is `NAME=${NAME}` for each name: `$ alias -f up`. An alias replaces a bare first word when the command runs, once; a quoted first word (`'ll'`) or `${"ll"}` is not replaced. An alias holds words only: no pipes, redirections or `&&` (write a command function for those). `alias` alone lists the aliases, and `unalias NAME` removes one.
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 

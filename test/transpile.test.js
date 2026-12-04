@@ -404,5 +404,11 @@ test("alias: NAME=${...}, and a quoted first word is a value (PLAN 5.18)", () =>
   assert.equal(body("$ 'll' a | \"ls\" b | l\\l"),
     'await __shljs.run(__shljs_file, 1, [__shljs.v("ll"), "a"], [], [[[__shljs.v("ls"), "b"], []], [[__shljs.v("ll")], []]]);');
   fails("$ alias | cat", /built-in command alias cannot be in a pipeline/);
+  assert.equal(body("$ alias -f ll up"),
+    'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("ll", __shljs.v((ll))), __shljs.assign("up", __shljs.v((up)))], []);');
+  fails("$ alias -f", /alias -f needs the names/);
+  fails("$ alias -f 'x'", /x is not one/);
+  fails("$ alias -f l.s", /l\.s is not one/);
+  fails("$ alias -f ${x}", /a \$\{\.\.\.\} or a template literal is not one/);
   fails("$ export a.b=${x}", /join a \$\{\.\.\.\}/);
 });
