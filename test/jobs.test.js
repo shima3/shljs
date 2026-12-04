@@ -87,11 +87,15 @@ test("macOS: yes | head under load, by the helper's pipes", { skip: process.plat
 });
 
 // The interactive mode in a pseudo-terminal. script wants its standard
-// input to be a pipe, not the socket that node gives, hence cat.
+// input to be a pipe, not the socket that node gives, hence the relay. It is
+// node, not cat: the cat of uutils coreutils (Ubuntu 26.04) keeps what it
+// reads from a socket until the end when it writes to a pipe, so the keys
+// did not reach script (WSL, 2026-12-05).
 function session() {
+  const relay = `"${process.execPath}" -e 'process.stdin.pipe(process.stdout)'`;
   const command = process.platform === "darwin"
-    ? `cat | script -q /dev/null "${process.execPath}" bin/shljs.js --sh | cat`
-    : `cat | script -qfc '"${process.execPath}" bin/shljs.js --sh' /dev/null | cat`;
+    ? `${relay} | script -q /dev/null "${process.execPath}" bin/shljs.js --sh | ${relay}`
+    : `${relay} | script -qfc '"${process.execPath}" bin/shljs.js --sh' /dev/null | ${relay}`;
   const home = mkdtempSync(join(tmpdir(), "shljs-jobs-"));
   const child = spawn("sh", ["-c", command], { cwd: root, env: { ...process.env, HOME: home, SHLJS_JOB_HELPER: helper } });
   let out = "";
