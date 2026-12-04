@@ -668,7 +668,7 @@ function generate(sc, edit, how) {
     // replaces it (PLAN 5.18).
     const first = (w) => (isBuiltin(w) ? `__shljs.builtin(${JSON.stringify(w.text)})` : w.type === "literal" && w.quoted ? `__shljs.v(${JSON.stringify(w.text)})` : wordCode(w));
     const words = aliasF(st.words)
-      ? [first(st.words[0]), ...st.words.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})))`)]
+      ? [first(st.words[0]), ...st.words.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
       : st.words.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
