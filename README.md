@@ -37,6 +37,50 @@ $ echo ABC | ${lower}
 
 ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
 
+## Quick start
+
+ShlJS is not on npm yet: clone it and install acorn. It needs Node.js 22.15 or later.
+
+```sh
+git clone https://github.com/shima3/shljs.git
+cd shljs
+npm install
+```
+
+Write a script, `hello.shljs`:
+
+```js
+command function upper(args, input, out) {
+  for (const x of input) out.put(x.toUpperCase());
+}
+
+const name = "world";
+$ echo hello ${name} | ${upper}
+$ ls >$ [...files]
+console.log(`${files.length} files here`);
+```
+
+and run it:
+
+```
+$ bin/shljs.js hello.shljs
+HELLO WORLD
+14 files here
+```
+
+`bin/shljs.js --emit hello.shljs` prints the JavaScript it becomes. With no script, `bin/shljs.js` starts the interactive mode, in JavaScript; a command line there begins with `$ `, and a line of `$` alone switches to the shell, where it needs none:
+
+```
+> const n = 6 * 7
+> $ echo ${n}
+42
+> $
+$ ls | wc -l
+14
+```
+
+For job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux, build the helper with `npm run build-helper` (it needs Rust's cargo; see Running). On Windows, run ShlJS with the commands of Git Bash in the `PATH` (Running, the end).
+
 ## Running
 
 Stage 7 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`), lists of them (`&&`, `||`, `;`, `&` at the end), and the built-in commands `cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias` and `unalias`. A function that has a command line becomes `async`, and its calls in the same file get `await` (docs/PLAN-ja.md, 5.5). It needs Node.js 22.15 or later and the package acorn (`npm install`):
