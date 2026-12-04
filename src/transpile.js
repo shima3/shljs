@@ -126,7 +126,7 @@ class Scanner {
     }
     const kind = this.lineKind();
     if (kind !== "command" || this.stack.some((b) => b.kind !== "block")) {
-      throw this.error("a command function is defined by a statement of its own: command function name(args, input, out) { ... }", pos);
+      throw this.error("a command function is defined by a statement of its own: command function name(args, input, output) { ... }", pos);
     }
     const end = this.i + m[0].length - m[1].length;
     this.edits.push({ start: pos, end, fn: m[1], line: this.lineAt(pos) });
