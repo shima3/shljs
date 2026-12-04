@@ -27,9 +27,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest Node.js that package.json allows (engines), and the newest.
-          - { os: ubuntu-latest, node: "22.15", emacs: true }
-          - { os: ubuntu-latest, node: "26", emacs: true }
+          # The oldest Node.js that package.json allows (engines) on the
+          # older Ubuntu LTS that is supported, and the newest on the newest
+          # LTS (docs/PLAN-ja.md 5.10). The versions are written, so that
+          # a new ubuntu-latest does not change them unseen.
+          - { os: ubuntu-24.04, node: "22.15", emacs: true }
+          - { os: ubuntu-26.04, node: "26", emacs: true }
           - { os: macos-latest, node: "24" }
           - { os: windows-latest, node: "24" }
     steps:
