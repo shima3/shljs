@@ -200,7 +200,7 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
     if (typeof first.value === "string") name = first.value;
     else if (isCommand(first.value)) { fn = first.value; name = fn.name || "(command function)"; }
     else if (typeof first.value === "function") {
-      throw new TypeError(`${file}:${line}: ${first.value.name || "the function"} is not a command function; define it with command function`);
+      throw new TypeError(`${file}:${line}: ${first.value.name || "the function"} is not a command function; define it with command function, or mark it with command() from "shljs"`);
     } else {
       throw new TypeError(`${file}:${line}: the command \${...} is ${describe(first.value)}, not a string or a command function`);
     }
