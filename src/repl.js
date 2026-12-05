@@ -5,18 +5,15 @@
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { findHelper } from "./helper.js";
 import * as runtime from "./runtime.js";
 import { transpile, TranspileError } from "./transpile.js";
 
 const PROMPTS = { js: "> ", sh: "$ " };
-
-// The helper for job control (PLAN 5.7), built by `npm run build-helper`.
-const HELPER = join(dirname(fileURLToPath(import.meta.url)), "..", "helper", "target", "release", "shljs-job");
 
 export function startRepl({ shell = false } = {}) {
   let mode = shell ? "sh" : "js";
@@ -29,9 +26,11 @@ export function startRepl({ shell = false } = {}) {
   const terminal = Boolean(process.stdin.isTTY);
   // Job control: from a terminal, not on Windows, with the helper built.
   if (terminal && process.platform !== "win32") {
-    const helper = process.env.SHLJS_JOB_HELPER || HELPER;
-    if (existsSync(helper)) runtime.enableJobControl(helper);
-    else process.stderr.write("shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with `npm run build-helper`\n");
+    // The helper (PLAN 5.7, 5.19). Without it, the notice says how to get
+    // cargo, since npm install does not show what its script said.
+    const helper = findHelper();
+    if (helper) runtime.enableJobControl(helper);
+    else process.stderr.write("shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with `npm run build-helper`, which needs Rust's cargo (rustup, `brew install rust` or `apt install cargo`)\n");
   }
   const input = terminal ? process.stdin : new PassThrough();
   let ready = () => {};

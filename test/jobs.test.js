@@ -1,18 +1,21 @@
 // Tests of job control (PLAN 5.7): the helper shljs-job alone, and the
 // interactive mode in a pseudo-terminal made by script(1). They are skipped
-// on Windows and when the helper is not built (`npm run build-helper`).
+// on Windows and when there is no helper (`npm run build-helper`). The
+// helper is the one ShlJS finds (src/helper.js): in a package installed from
+// `npm pack`, the shipped one (PLAN 5.19, .github/workflows/helpers.yml).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findHelper } from "../src/helper.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const helper = join(root, "helper", "target", "release", "shljs-job");
-const skip = process.platform === "win32" ? "not on Windows" : !existsSync(helper) ? "the helper is not built" : false;
+const helper = findHelper();
+const skip = process.platform === "win32" ? "not on Windows" : !helper ? "no helper" : false;
 
 // Runs the helper with args; returns the lines of its channel (fd 3).
 function runHelper(args) {

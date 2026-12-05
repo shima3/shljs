@@ -5,11 +5,11 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdtempSync, openSync, rmdirSync, unlinkSync } from "node:fs";
+import { closeSync, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, unlinkSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { findHelper } from "./helper.js";
 
 // env is process.env, a global name for scripts (PLAN 3.5): `${env.HOME}`
 // reads a variable, and `env.NAME = "x"` passes it to later commands. A
@@ -435,8 +435,7 @@ const mac = process.platform === "darwin";
 let pipeHelper;
 function macHelper() {
   if (pipeHelper === undefined) {
-    const path = process.env.SHLJS_JOB_HELPER || join(dirname(fileURLToPath(import.meta.url)), "..", "helper", "target", "release", "shljs-job");
-    pipeHelper = existsSync(path) ? path : null;
+    pipeHelper = findHelper();
   }
   return pipeHelper;
 }

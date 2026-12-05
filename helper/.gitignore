@@ -1,1 +1,4 @@
 target/
+# The helpers built by .github/workflows/helpers.yml for the package
+# (docs/PLAN-ja.md 5.19); the clone builds its own with cargo.
+bin/
