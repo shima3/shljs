@@ -371,7 +371,9 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
       if (s.captured.has(name)) return null;
     }
     if (knownCommands?.get(name) === "command") return "known";
-    const spaces = namespaces(scope);
+    // default is the key of the default export, not a name there (M4's
+    // review, shima3/shljs#44).
+    const spaces = name === "default" ? [] : namespaces(scope);
     return spaces.length > 0 ? { spaces } : null;
   }
 

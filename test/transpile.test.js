@@ -490,4 +490,6 @@ test("import command * as: names looked up in the namespaces (PLAN 5.20)", () =>
   assert.equal(lines[6], '  await __shljs.run(__shljs_file, 7, [__shljs.lookup("z", [ns2])], []);');
   // Without a namespace, as before.
   assert.equal(body("$ z\n"), 'await __shljs.run(__shljs_file, 1, ["z"], []);\n');
+  // default is the key of the default export, not a name there.
+  assert.equal(body('import command * as ns from "m";\n$ default\n').split("\n")[1], 'await __shljs.run(__shljs_file, 2, ["default"], []);');
 });

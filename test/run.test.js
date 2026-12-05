@@ -446,3 +446,22 @@ test("the interactive mode remembers command functions by their names (PLAN 5.20
   // The prompt of a continued input is "| " from Node.js 24, "... " before.
   assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), "> | | > ABC\n> $ xyz\n$ > > external\n> whisper\n> ");
 });
+
+test("an input that fails with a SyntaxError does not forget the names (PLAN 5.20)", () => {
+  const r = withRc({ "rc.shljs": 'import command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
+    "command function up(args, input, output) {",
+    "  await output.put(\"UP\");",
+    "}",
+    "const up = 1",
+    "const lib = {}",
+    "$ up",
+    "$ whisper",
+    "",
+  ].join("\n"));
+  // (The repl shows the SyntaxError on stdout.)
+  assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), [
+    "> | | > Uncaught SyntaxError: Identifier 'up' has already been declared",
+    "> Uncaught SyntaxError: Identifier 'lib' has already been declared",
+    "> UP", "> whisper", "> ",
+  ].join("\n"));
+});
