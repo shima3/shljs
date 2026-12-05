@@ -699,10 +699,10 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 - 対話モードのときだけ、設定ファイル（中身は `.shljs` の文法）を、最初のプロンプトの前に、入力と同じ文脈（`repl` の文脈）で実行する。そこで定義した `const`、関数、`alias` は、後の入力から見える。スクリプトの実行では読まない（bash の `.bashrc` と同じ）。
 - 変換は、入力一つと同じにする。ファイル全体を一つの入力として変換し、トップレベルの async 関数の名前を覚える（5.6）。`import` 文は、入力と同じく書けない（`await import("...")` と書く）。それが不便なら、設定ファイルだけは `import` 文を `await import` に書き換えるかを決める。
+- 場所（2026-12-05、ユーザーが決めた）：`~/.config/shljs/rc.shljs`。`XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/shljs/rc.shljs`。macOS と Windows も同じで、Windows の `~` は `%USERPROFILE%`（ShlJS は Git Bash と使うので、`%APPDATA%` に分けない）。探すのはこの一か所だけで、`~/.shljsrc` は探さない。ファイルがなければ、何も言わずに始める。拡張子が `.shljs` なので、エディターの色分け（5.9）がそのまま効く。
 - 失敗（変換のエラー、例外、`ShellError`）は、ファイルの名前と行を付けて出し、対話モードを続ける。
 - `--norc` で読まない。対話モードを走らせるテストは、`--norc` を付けるか、`HOME` を一時ディレクトリにする。今の `test/jobs.test.js` は後者でよいが、`test/run.test.js` の対話モードのテスト（`repl(...)`）は `HOME` を変えずに走らせるので、作るときに `--norc` を足す。そうしないと、開発する人の設定ファイルでテストの結果が変わる（M1 のレビュー、shima3/shljs#39）。
 - 決めること：
-  - 場所：`~/.shljsrc`（bash に似せる）か、`$XDG_CONFIG_HOME/shljs/init.shljs`（既定 `~/.config/shljs/init.shljs`）か。両方を探すなら、その順。Windows では `%USERPROFILE%` の下か。
   - 環境変数（`SHLJS_RC` など）で場所を変えられるようにするか。
   - `--sh` で起動したとき、設定ファイルはシェルのモードとして読むか、JavaScript として読むか（S5 の案：いつも `.shljs` のファイルとして読む。コマンド行は `$ ` で書く）。
 
@@ -750,6 +750,6 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - `export 変数名=${式}` を書けるか。2026-12-03、書けることにした（5.4）。
 - ShlJS が無視したシグナル（`nohup` の SIGHUP、非対話の sh の `&` の SIGINT など）を、外部コマンドにも無視させるか。今は、Node.js の `spawn` もヘルパーも既定に戻す（2026-12-04、5.15）。
 - PATH の中に探せないディレクトリがあって、コマンドが見つからないとき、bash と同じく 127（command not found）にするか。今は `execvp` のとおり 126（permission denied）になる（2026-12-05、WSL、5.10）。
-- 対話モードの設定ファイル、プロンプト、コマンド型関数を名前だけで呼ぶこと、`command function` を `command` にすること（2026-12-05、ユーザーの案。5.20）。
+- 対話モードの設定ファイル（場所は決めた）、プロンプト、コマンド型関数を名前だけで呼ぶこと、`command function` を `command` にすること（2026-12-05、ユーザーの案。5.20）。
 - ライセンス（ConMa と同じ MIT を想定）。
 - Windows をどこまで対象にするか。2026-12-03、段階 8 で直しやすいものだけ直すことにした（5.8）。そこで、glob は `MSYS=noglob` で止め、`>$` の文字化けはコンソールのコードページで読んで直し、`cd` は Git Bash の形のパスを読むようにした。PowerShell の Ctrl-Z は Windows の Node.js のふるまいと分かった。残るのは、MSYS のコマンドが引用符と `\` を解釈し直すこと、シグナルと Ctrl-C、ジョブ制御、パイプのほかの組み合わせである。以下は段階 8 の前に書いたもの。I7 の確かめたところ（shima3/shljs#1、2026-12-02）では、Windows の `spawn` は引数を一本のコマンド行にまとめて渡し、Git Bash（MSYS）のコマンド（`printf`、`sh`、`echo` など）はそれを自分で分け直すときに、glob（`*`、`{a,b}`）、引用符、`\` を解釈する。そのため、`${x}` の値や引用した文字列をそのまま渡すという 3.5 の約束が、MSYS のコマンドには守れない（`node` のような Windows のプログラムには、引数がそのまま届く）。`MSYS=noglob` で glob は止まるが、引用符と `\` は直らない。また、シグナルがないので、3.8 の終了状態（128 + シグナルの番号）と 3.9 の Ctrl-C は Windows では成り立たない（MSYS の `sh` が自分に SIGTERM を送ると、Node.js には code 3840、signal null が届く）。出力は UTF-8 として読む（5.2）ので、Windows のコードページ（I7 では 932）で出すコマンド（`cmd /c echo` や `chcp` など）の日本語は、`>$` で文字化けする（shima3/shljs#2 の I7 のレビュー）。対話モードでは、PowerShell の端末で、標準入力を読むコマンド（`node -e "process.stdin.pipe(process.stdout)"`）が Ctrl-Z と Enter で終わらなかった（shima3/shljs#6、ユーザーが I7 で試した。ShlJS を通さないときと比べておらず、原因は分かっていない）。パイプについては、外部コマンドどうしを親が中継すること（OS のパイプより遅い）と、読む側が止まった書き手を失敗としないこと（5.3）で合わせたが、ほかの組み合わせ（Windows のプログラムどうし、`2>&1 |`）は確かめていない。組み込みの `cd` は `process.chdir` を使うので、Windows の形のパス（`C:\Users`）しか読めず、Git Bash の形（`/c/Users`）はエラーになる（shima3/shljs#4 の I7 のレビュー）。
