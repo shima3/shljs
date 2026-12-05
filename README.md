@@ -39,13 +39,16 @@ ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for j
 
 ## Quick start
 
-ShlJS is not on npm yet: clone it and install acorn. It needs Node.js 22.15 or later.
+ShlJS is not on npm yet: clone it and install it with npm. It needs Node.js 22.15 or later.
 
 ```sh
 git clone https://github.com/shima3/shljs.git
 cd shljs
 npm install
+npm install -g .
 ```
+
+`npm install` installs acorn and, on macOS and Linux, builds the helper of job control if Rust's cargo is there (see below). `npm install -g .` puts the command `shljs` among npm's global commands, as a link to the clone: after `git pull`, it runs the new code. npm 11 warns there that it did not run the install script of shljs (`allowScripts`); you need not allow it, since `npm install` has built the helper. To try ShlJS without it, write `bin/shljs.js` in place of `shljs`.
 
 Write a script, `hello.shljs`:
 
@@ -63,12 +66,12 @@ console.log(`${files.length} files here`);
 and run it:
 
 ```
-$ bin/shljs.js hello.shljs
+$ shljs hello.shljs
 HELLO WORLD
 14 files here
 ```
 
-`bin/shljs.js --emit hello.shljs` prints the JavaScript it becomes. With no script, `bin/shljs.js` starts the interactive mode, in JavaScript; a command line there begins with `$ `, and a line of `$` alone switches to the shell, where it needs none:
+`shljs --emit hello.shljs` prints the JavaScript it becomes. With no script, `shljs` starts the interactive mode, in JavaScript; a command line there begins with `$ `, and a line of `$` alone switches to the shell, where it needs none:
 
 ```
 > const n = 6 * 7
@@ -79,7 +82,7 @@ $ echo ${n + 1}
 43
 ```
 
-For job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux, build the helper with `npm run build-helper` (it needs Rust's cargo; see Running). On macOS it also joins external commands in a pipeline by OS pipes; without it, `yes` in `yes | head` fails now and then (Running). On Windows, run ShlJS with the commands of Git Bash in the `PATH` (Running, the end).
+Job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux needs the helper. If `npm install` could not build it (no cargo), the interactive mode says so at the start: install cargo and run `npm run build-helper` (Running). On macOS it also joins external commands in a pipeline by OS pipes; without it, `yes` in `yes | head` fails now and then (Running). On Windows, run ShlJS with the commands of Git Bash in the `PATH` (Running, the end).
 
 ## Running
 
@@ -104,7 +107,7 @@ The global name `env` is `process.env`: `${env.HOME}` reads an environment varia
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 
-Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04 and 26.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only):
+Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04 and 26.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only). `npm install` builds it when cargo is there, and goes on without it when not (docs/PLAN-ja.md 5.7); to build it later:
 
 ```sh
 npm run build-helper

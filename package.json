@@ -11,7 +11,8 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
-    "build-helper": "cargo build --release --manifest-path helper/Cargo.toml"
+    "build-helper": "cargo build --release --manifest-path helper/Cargo.toml",
+    "postinstall": "node helper/postinstall.js"
   },
   "license": "MIT",
   "dependencies": {

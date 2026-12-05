@@ -43,6 +43,8 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci
       # The helper of job control builds on macOS and Linux only (README).
+      # npm ci has built it already (postinstall), but goes on when that
+      # fails; this step stops the job then (docs/PLAN-ja.md 5.7).
       - if: runner.os != 'Windows'
         run: npm run build-helper
       - if: matrix.emacs
