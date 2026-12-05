@@ -135,6 +135,19 @@
     (should (equal (buffer-string)
                    "function f() {\n  if (c)\n    $ ls -l\n  else\n    $ echo e &\n  if (d) $ ls\n  const n = 1;\n}\n"))))
 
+(ert-deftest shljs-function-dollar ()
+  (shljs-test-with "function$ up(args, input, output) {\n  $ ls\n}\nfunction$ = function$ in o;\n// function$ x\nconst s = 'function$ y';\n"
+    (should (shljs-test-has 'font-lock-keyword-face "function$"))
+    (should (shljs-test-has 'font-lock-function-name-face "up"))
+    (should (shljs-test-has 'shljs-command-face "ls"))
+    (should-not (shljs-test-has 'font-lock-keyword-face "function$" 1))
+    (should-not (shljs-test-has 'font-lock-keyword-face "function$" 2))
+    (should (shljs-test-has 'font-lock-comment-face "function$" 3))
+    (should (shljs-test-has 'font-lock-string-face "function$" 4))
+    (let ((index (funcall imenu-create-index-function)))
+      (should (equal (car (assoc "up" index)) "up"))
+      (should-not (assoc "in" index)))))
+
 (ert-deftest shljs-auto-mode ()
   (should (eq (cdr (assoc "\\.shljs\\'" auto-mode-alist)) 'shljs-mode)))
 

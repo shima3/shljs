@@ -248,6 +248,43 @@ A matcher of `font-lock-keywords' that colours by itself and returns nil."
             (setq pos e))))))
   nil)
 
+;;; function$
+
+(defconst shljs--function-regexp
+  "\\_<\\(function\\$\\)[ \t]+\\([A-Za-z_$][A-Za-z0-9_$]*\\)\\_>"
+  "`function$ name', which defines a command function (PLAN 3.3, 5.20).")
+
+(defun shljs--function-p ()
+  "Non-nil if the last match of `shljs--function-regexp' defines a function.
+Not a property (`o.function$'), an operator after the name `function$'
+\(`function$ in o'), a string, a comment or a command line."
+  (save-match-data
+    (let ((b (match-beginning 0)))
+      (and (not (eq (char-before b) ?.))
+           (not (member (match-string 2) '("in" "of" "instanceof" "as")))
+           (not (nth 8 (syntax-ppss b)))
+           (not (get-text-property b 'shljs-command))))))
+
+(defun shljs--match-function (limit)
+  "Find the next `function$ name' before LIMIT, for `font-lock-keywords'.
+js-mode reads `function$' as one name, so it is coloured here as the
+keyword `function' and a function name are."
+  (let (found)
+    (while (and (not found) (re-search-forward shljs--function-regexp limit t))
+      (setq found (shljs--function-p)))
+    found))
+
+(defun shljs--imenu-create-index ()
+  "The index of js-mode, with the functions of `function$' first."
+  (let ((index (js--imenu-create-index))
+        (fns nil))
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward shljs--function-regexp nil t)
+        (when (shljs--function-p)
+          (push (cons (match-string-no-properties 2) (copy-marker (match-beginning 2))) fns))))
+    (append (nreverse fns) index)))
+
 ;;; Indentation
 
 (defun shljs--command-line-at-p (pos)
@@ -294,7 +331,12 @@ The end of a command line (`-l', `&') is not a JavaScript operator."
   (add-hook 'syntax-propertize-extend-region-functions #'shljs--extend-region nil t)
   (setq-local indent-line-function #'shljs-indent-line)
   (setq-local font-lock-multiline t)
-  (font-lock-add-keywords nil '((shljs--fontify-commands)) 'append))
+  (setq-local imenu-create-index-function #'shljs--imenu-create-index)
+  (font-lock-add-keywords nil '((shljs--match-function
+                                 (1 font-lock-keyword-face t)
+                                 (2 font-lock-function-name-face t))
+                                (shljs--fontify-commands))
+                          'append))
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.shljs\\'" . shljs-mode))

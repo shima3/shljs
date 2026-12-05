@@ -7,32 +7,32 @@ const upper = "process.stdin.on('data', (d) => process.stdout.write(d.toString()
 // Used before its declaration: command functions are hoisted with their mark.
 $ ${node} -e ${print} early | ${tag} E
 
-command function tag(args, input, out) {
+function$ tag(args, input, out) {
   for await (const x of input) out.put(`${args[0]}:${x}`);
 }
-command function numbers(args, input, out) {
+function$ numbers(args, input, out) {
   for (let i = 1; i <= args[0]; i++) out.put(i);
 }
-command function show(args, input, out) {
+function$ show(args, input, out) {
   for await (const x of input) out.put(`${typeof x} ${JSON.stringify(x)}`);
 }
-command function take(args, input, out) {
+function$ take(args, input, out) {
   let n = 0;
   for await (const x of input) {
     out.put(x);
     if (++n === Number(args[0])) return;
   }
 }
-command function forever(args, input, out) {
+function$ forever(args, input, out) {
   for (let i = 0; ; i++) await out.put(i);
 }
-command function status(args, input, out) {
+function$ status(args, input, out) {
   return args[0];
 }
-command function boom(args, input, out) {
+function$ boom(args, input, out) {
   throw new RangeError("boom");
 }
-command function count(args, input, out) {
+function$ count(args, input, out) {
   let n = 0;
   for await (const x of input) n++;
   out.put(`${n} lines`);

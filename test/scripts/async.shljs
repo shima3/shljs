@@ -10,7 +10,7 @@ function twice(name) {
 const square = (n) => {
   $ ${node} -e `console.log(${n * n})`
 };
-command function upper(args, input, out) {
+function$ upper(args, input, out) {
   for (const x of input) out.put(x.toUpperCase());
 }
 class C {

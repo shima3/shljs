@@ -228,20 +228,26 @@ test("pipelines", () => {
 });
 
 test("command functions", () => {
-  const out = t("command function up(args, input, out) {\n  out.put(1)\n}\n$ ${up}");
+  const out = t("function$ up(args, input, out) {\n  out.put(1)\n}\n$ ${up}");
   const lines = out.split("\n");
   assert.match(lines[0], /const __shljs_file = "t\.shljs"; __shljs\.command\(up\); async function up\(args, input, out\) \{$/);
   assert.equal(lines.length, 4);
   // In a block or a function, the mark goes at its head, where the function
   // is hoisted to.
-  assert.equal(body("{\n  command function f(a, i, o) {}\n}"), "{ __shljs.command(f);\n  async function f(a, i, o) {}\n}");
-  assert.equal(body("async function g() {\n  command function f(a, i, o) {}\n}"),
+  assert.equal(body("{\n  function$ f(a, i, o) {}\n}"), "{ __shljs.command(f);\n  async function f(a, i, o) {}\n}");
+  assert.equal(body("async function g() {\n  function$ f(a, i, o) {}\n}"),
     "async function g() { __shljs.command(f);\n  async function f(a, i, o) {}\n}");
   // `command` is still a name elsewhere.
   assert.equal(body("const command = 1;\nf(command)"), "const command = 1;\nf(command)");
-  fails("export command function f(a, i, o) {}", /export command function is not supported yet/);
-  fails("x = command function f() {}", /statement of its own/);
-  fails("switch (a) {\ncase 1:\n  command function f(a, i, o) {}\n}", /^t\.shljs:3: .*switch/);
+  fails("export function$ f(a, i, o) {}", /export function\$ is not supported yet/);
+  // function$ is a name, unless a name follows on the same line (PLAN 5.20).
+  assert.equal(body("let function$ = 1;\nfunction$ = function$ * 2;\nif (function$ in o) f(function$);\n"), "let function$ = 1;\nfunction$ = function$ * 2;\nif (function$ in o) f(function$);\n");
+  fails("function$\nf(a, i, o) {}", /^t\.shljs:1: write the name of a function\$ on its line/);
+  fails("command function f(a, i, o) {}", /^t\.shljs:1: command function is now written function\$/);
+  fails("function $ f(a, i, o) {}", /^t\.shljs:1: write function\$ without a blank/);
+  assert.deepEqual(warnings("function $(sel) {}\n"), ["t.shljs:1: function $(...) defines a plain function named $; a command function is written function$ name(args, input, output) { ... }"]);
+  fails("x = function$ f() {}", /statement of its own/);
+  fails("switch (a) {\ncase 1:\n  function$ f(a, i, o) {}\n}", /^t\.shljs:3: .*switch/);
 });
 
 test("lists of pipelines", () => {
@@ -367,7 +373,7 @@ test("where await goes and where it does not", () => {
 });
 
 test("for of in a command function becomes for await", () => {
-  assert.equal(body("command function c(a, input, out) {\n  for (const x of input) out.put(x);\n  [1].map((y) => { for (const z of y) z; });\n}"),
+  assert.equal(body("function$ c(a, input, out) {\n  for (const x of input) out.put(x);\n  [1].map((y) => { for (const z of y) z; });\n}"),
     "__shljs.command(c); async function c(a, input, out) {\n  for await (const x of input) out.put(x);\n  [1].map((y) => { for (const z of y) z; });\n}");
 });
 
@@ -396,7 +402,7 @@ test("warnings about async functions", () => {
   // Not values: export, typeof, a key, a declaration.
   assert.deepEqual(warnings("function f() {\n$ ls\n}\nexport { f };\ntypeof f;\no = { f: 1 };\nconst { f: g } = o;"), []);
   // A command function given as ${...} is not a function call.
-  assert.deepEqual(warnings("command function c() {}\n$ ls | ${c}"), []);
+  assert.deepEqual(warnings("function$ c() {}\n$ ls | ${c}"), []);
 });
 
 test("alias: NAME=${...}, and a quoted first word is a value (PLAN 5.18)", () => {
@@ -448,7 +454,7 @@ test("a command function called by its name, and import command (PLAN 5.20)", ()
     'import command { a, b as c } from "m";',
     'import command d from "n";',
     'import command from "o";',
-    "command function f(args, input, output) {",
+    "function$ f(args, input, output) {",
     "  $ f x",
     "}",
     "function g() {}",

@@ -15,7 +15,7 @@ $ export SHLJS_C=exported
 $ SHLJS_C=mine ${node} -e ${show}
 $ ${node} -e ${show}
 // Before a command function, it is an error.
-command function f() { return 0; }
+function$ f() { return 0; }
 try {
   $ SHLJS_A=1 ${f}
 } catch (e) {

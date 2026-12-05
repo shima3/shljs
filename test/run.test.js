@@ -159,7 +159,7 @@ test("pipelines and command functions", () => {
     '5 [5,0] /' + 'NODE/: exit status 5',
     '5 [5,0] /' + 'NODE/: exit status 5',
     "RangeError boom",
-    "plain is not a command function; define it with command function, or mark it with command() from \"shljs\"",
+    "plain is not a command function; define it with function$, or mark it with command() from \"shljs\"",
     "the command ${...} is a number, not a string or a command function",
     "the command function status returned a string, not an exit status (an integer)",
     "'2>' works only for an external command; count is a command function",
@@ -310,7 +310,7 @@ const rcFiles = {
     'const { up } = await import("./up.shljs");',
     "$ alias -f up",
     "$ alias two='echo two'",
-    "command function hi(args, input, output) {",
+    "function$ hi(args, input, output) {",
     "  $ echo hi ${args}",
     "}",
     "$ alias -f hi",
@@ -422,7 +422,7 @@ test("command functions called by their names, and import command (PLAN 5.20)", 
   assert.equal(r.stdout, [
     "[A B]", "xyz", "hey!", "external up: 127", "inner", "no inner here: 127",
     "aliased", "AGAIN",
-    'notCommand is a function that is not a command function; import command takes command functions (define them with command function, or mark them with command() from "shljs")',
+    'notCommand is a function that is not a command function; import command takes command functions (define them with function$, or mark them with command() from "shljs")',
     "whisper", "no shout: default is the name there", "external plain: 127", "aliased whisper",
     "",
   ].join("\n"));
@@ -431,7 +431,7 @@ test("command functions called by their names, and import command (PLAN 5.20)", 
 
 test("the interactive mode remembers command functions by their names (PLAN 5.20)", () => {
   const r = withRc({ "rc.shljs": 'import command { low } from "./namedlib.shljs";\nimport command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
-    "command function up(args, input, output) {",
+    "function$ up(args, input, output) {",
     "  for await (const x of input) await output.put(x.toUpperCase());",
     "}",
     "$ echo abc | up",
@@ -449,7 +449,7 @@ test("the interactive mode remembers command functions by their names (PLAN 5.20
 
 test("an input that fails with a SyntaxError does not forget the names (PLAN 5.20)", () => {
   const r = withRc({ "rc.shljs": 'import command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
-    "command function up(args, input, output) {",
+    "function$ up(args, input, output) {",
     "  await output.put(\"UP\");",
     "}",
     "const up = 1",
