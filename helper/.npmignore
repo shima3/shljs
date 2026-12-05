@@ -1,0 +1,3 @@
+# npm pack reads this in place of .gitignore: the package takes the helpers
+# in bin/ (docs/PLAN-ja.md 5.19), not what cargo builds in target/.
+target/

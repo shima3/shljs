@@ -1,0 +1,100 @@
+# The helpers of job control that the package ships (docs/PLAN-ja.md 5.19):
+# builds shljs-job for macOS (arm64, x64) and Linux (x64, arm64, static with
+# musl), puts them into a package made by npm pack, installs it without its
+# scripts (so with no cargo build) and runs the job tests with them. The
+# helper for macOS x64 is only built and checked by file(1): macos-latest is
+# arm64. It does not publish to npm: that comes with stage 17.
+name: helpers
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["helper/**", "src/helper.js", "test/jobs.test.js", ".github/workflows/helpers.yml"]
+  push:
+    branches: [main]
+    paths: ["helper/**", "src/helper.js", "test/jobs.test.js", ".github/workflows/helpers.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: darwin-arm64, os: macos-latest, target: aarch64-apple-darwin, file: "Mach-O 64-bit executable arm64" }
+          - { name: darwin-x64, os: macos-latest, target: x86_64-apple-darwin, file: "Mach-O 64-bit executable x86_64" }
+          - { name: linux-x64, os: ubuntu-24.04, target: x86_64-unknown-linux-musl, file: "x86-64.*static" }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, file: "aarch64.*static" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --manifest-path helper/Cargo.toml --target ${{ matrix.target }}
+      # The architecture, and on Linux that it needs no libc of the system.
+      - run: |
+          mkdir out
+          cp helper/target/${{ matrix.target }}/release/shljs-job out/
+          file out/shljs-job
+          file out/shljs-job | grep -Eq "${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helper-${{ matrix.name }}
+          path: out/shljs-job
+          if-no-files-found: error
+
+  package:
+    name: package on ${{ matrix.name }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: darwin-arm64, os: macos-latest, skipped: 0 }
+          # The test of yes | head is for macOS only.
+          - { name: linux-x64, os: ubuntu-24.04, skipped: 1 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, skipped: 1 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: helper-*
+          path: artifacts
+      # An artifact loses the mode of its files.
+      - name: helper/bin/PLATFORM-ARCH/shljs-job
+        run: |
+          for d in artifacts/helper-*; do
+            name=${d#artifacts/helper-}
+            mkdir -p helper/bin/$name
+            cp $d/shljs-job helper/bin/$name/
+            chmod 755 helper/bin/$name/shljs-job
+          done
+          ls -lR helper/bin
+      - run: npm pack
+      - name: install the package without its scripts
+        run: |
+          mkdir "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          npm init -y > /dev/null
+          npm install --ignore-scripts "$GITHUB_WORKSPACE"/shljs-*.tgz
+      - name: ShlJS finds the shipped helper
+        working-directory: ${{ runner.temp }}/app/node_modules/shljs
+        run: |
+          test ! -e helper/target
+          node -e 'import("./src/helper.js").then((m) => { const p = m.findHelper(); console.log(p); if (p !== m.shippedHelper) process.exit(1); })'
+      - name: the job tests with it
+        working-directory: ${{ runner.temp }}/app/node_modules/shljs
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap test/jobs.test.js | tee "$RUNNER_TEMP/jobs.tap"
+          grep -qx "# skipped ${{ matrix.skipped }}" "$RUNNER_TEMP/jobs.tap"
