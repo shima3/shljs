@@ -176,14 +176,17 @@ function declare(scope, name) {
 const KNOWN = { type: "Known", async: true };
 
 // importStarts has the positions of the `import command` declarations, and
-// knownCommands the names of the command functions that earlier inputs of
-// the interactive mode declared at the top level (PLAN 5.20). named has,
-// for each command line N, a function that tells whether a bare first word
-// name calls a command function by its name: "function" (a command
-// function), "import" (a name of `import command`), "known" (of an earlier
-// input) or null (an external command, also for the name of a command
-// function in its own body). topCommands tells, for each name declared at
-// the top level, whether it is one of those.
+// knownCommands maps the names that earlier inputs of the interactive mode
+// declared at the top level to "command" (a command function) or
+// "namespace" (of `import command * as`) (PLAN 5.20). named has, for each
+// command line N, a function that tells whether a bare first word name
+// calls a command function by its name: "function" (a command function),
+// "import" (a name of `import command`), "known" (of an earlier input),
+// { spaces } (no name is declared, and spaces has the names of the
+// namespaces of `import command * as` to look the name up in when it runs)
+// or null (an external command, also for the name of a command function in
+// its own body). topCommands maps each name declared at the top level to
+// "command", "namespace" or null.
 export function analyze(src, fnStarts = new Set(), known = null, importStarts = new Set(), knownCommands = null) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
@@ -362,12 +365,37 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
           const fn = s.fns.get(name);
           return fn && fnStarts.has(fn.start) && !inside.has(fn) ? "function" : null;
         }
-        if (kind === "import") return importStarts.has(s.imports.get(name).start) ? "import" : null;
+        if (kind === "import") return importKind(s, name) === "command" ? "import" : null;
         return null;
       }
       if (s.captured.has(name)) return null;
     }
-    return knownCommands && knownCommands.has(name) ? "known" : null;
+    if (knownCommands?.get(name) === "command") return "known";
+    const spaces = namespaces(scope);
+    return spaces.length > 0 ? { spaces } : null;
+  }
+
+  // How name, imported in scope s, is of `import command`: "command",
+  // "namespace" or null (another import).
+  function importKind(s, name) {
+    const decl = s.imports.get(name);
+    if (!importStarts.has(decl.start)) return null;
+    const sp = decl.specifiers.find((x) => x.local.name === name);
+    return sp.type === "ImportNamespaceSpecifier" ? "namespace" : "command";
+  }
+
+  // The names of the namespaces of `import command * as` that are seen
+  // where scope is, those of earlier inputs first.
+  function namespaces(scope) {
+    const sees = (name) => {
+      for (let s = scope; s; s = s.parent) {
+        if (s.names.has(name)) return s === program && s.names.get(name) === "import" && importKind(s, name) === "namespace" ? "here" : null;
+        if (s.captured.has(name)) return null;
+      }
+      return knownCommands?.get(name) === "namespace" ? "known" : null;
+    };
+    const known = knownCommands ? [...knownCommands.keys()].filter((n) => sees(n) === "known") : [];
+    return [...known, ...[...program.imports.keys()].filter((n) => sees(n) === "here")];
   }
 
   visit(ast, null);
@@ -391,7 +419,13 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
     for (const key of Object.keys(node)) if (key !== "parent") walk(node[key]);
   })(ast);
   const topCommands = new Map();
-  for (const name of top.keys()) topCommands.set(name, commandName(program, name, new Set()) !== null && program.names.has(name));
+  for (const name of top.keys()) {
+    const kind = program.names.get(name);
+    const command = kind === undefined ? null
+      : kind === "import" ? importKind(program, name)
+        : typeof commandName(program, name, new Set()) === "string" ? "command" : null;
+    topCommands.set(name, command);
+  }
   return { found, named, hoisted, commands, top, topCommands, imports, dynImports, ...result };
 }
 

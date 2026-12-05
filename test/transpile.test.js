@@ -467,7 +467,27 @@ test("a command function called by its name, and import command (PLAN 5.20)", ()
   assert.equal(lines[8], 'await __shljs.run(__shljs_file, 9, [__shljs.v("f"), __shljs.v((f))], []);');
   // Newlines between the words, as JavaScript allows; the lines stay.
   assert.deepEqual(body('import\ncommand\n{ low } from "m";\n$ low\n').split("\n"), ["import ", "", '{ low } from "m";', 'await __shljs.run(__shljs_file, 4, [__shljs.named("low", low)], []);', ""]);
-  // A namespace is not a command function.
-  fails('import command * as ns from "m";\n', /import command takes named or default imports of command functions, not a namespace/);
-  fails('import command d, * as ns from "m";\n', /not a namespace/);
+});
+
+test("import command * as: names looked up in the namespaces (PLAN 5.20)", () => {
+  const src = [
+    'import command * as ns from "m";',
+    'import command d, * as ns2 from "n";',
+    "import { x } from \"o\";",
+    "const y = 1;",
+    "$ z | d | x | y | ns",
+    "function f(ns) {",
+    "  $ z",
+    "}",
+    "",
+  ].join("\n");
+  const lines = body(src).split("\n");
+  assert.equal(lines[0], 'import * as ns from "m";');
+  assert.equal(lines[1], 'import d, * as ns2 from "n";');
+  // Only a name that nothing declares is looked up; ns itself is external.
+  assert.equal(lines[4], 'await __shljs.run(__shljs_file, 5, [__shljs.lookup("z", [ns, ns2])], [], [[[__shljs.named("d", d)], []], [["x"], []], [["y"], []], [["ns"], []]]);');
+  // A parameter hides the namespace ns.
+  assert.equal(lines[6], '  await __shljs.run(__shljs_file, 7, [__shljs.lookup("z", [ns2])], []);');
+  // Without a namespace, as before.
+  assert.equal(body("$ z\n"), 'await __shljs.run(__shljs_file, 1, ["z"], []);\n');
 });

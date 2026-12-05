@@ -13,3 +13,8 @@ export default async function shout(args, input, output) {
 command(shout);
 
 export function plain() {}
+
+export async function whisper(args, input, output) {
+  await output.put("whisper");
+}
+command(whisper);

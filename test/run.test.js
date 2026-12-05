@@ -423,13 +423,14 @@ test("command functions called by their names, and import command (PLAN 5.20)", 
     "[A B]", "xyz", "hey!", "external up: 127", "inner", "no inner here: 127",
     "aliased", "AGAIN",
     'notCommand is a function that is not a command function; import command takes command functions (define them with command function, or mark them with command() from "shljs")',
+    "whisper", "no shout: default is the name there", "external plain: 127", "aliased whisper",
     "",
   ].join("\n"));
   assert.equal(r.status, 0);
 });
 
 test("the interactive mode remembers command functions by their names (PLAN 5.20)", () => {
-  const r = withRc({ "rc.shljs": 'import command { low } from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
+  const r = withRc({ "rc.shljs": 'import command { low } from "./namedlib.shljs";\nimport command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
     "command function up(args, input, output) {",
     "  for await (const x of input) await output.put(x.toUpperCase());",
     "}",
@@ -439,8 +440,9 @@ test("the interactive mode remembers command functions by their names (PLAN 5.20
     "$",
     "function up() {}",
     "$ 'echo' q | up || 'echo' external",
+    "$ whisper",
     "",
   ].join("\n"));
   // The prompt of a continued input is "| " from Node.js 24, "... " before.
-  assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), "> | | > ABC\n> $ xyz\n$ > > external\n> ");
+  assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), "> | | > ABC\n> $ xyz\n$ > > external\n> whisper\n> ");
 });

@@ -43,15 +43,19 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // calls in later inputs get await.
   const known = new Set();
   // The command functions (and names of `import command`) that earlier
-  // inputs declared at the top level: a later input calls them by their
-  // names (PLAN 5.20).
-  const knownCommands = new Set();
+  // inputs declared at the top level, as "command", and the namespaces of
+  // `import command * as`, as "namespace": a later input calls them by
+  // their names (PLAN 5.20).
+  const knownCommands = new Map();
   const remember = (result) => {
     for (const [name, isAsync] of result.top) {
       if (isAsync) known.add(name);
       else known.delete(name);
-      if (result.topCommands.get(name)) knownCommands.add(name);
-      else knownCommands.delete(name);
+      const kind = result.topCommands.get(name);
+      // Delete first, so that the namespaces stay in the order they were
+      // declared in.
+      knownCommands.delete(name);
+      if (kind) knownCommands.set(name, kind);
     }
   };
   // The repl reads the next line without waiting for an input that awaits.

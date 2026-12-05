@@ -1,6 +1,7 @@
 // Command functions called by their names (PLAN 5.20).
 import command { low, plain as notCommand } from "./namedlib.shljs";
 import command loud from "./namedlib.shljs";
+import command * as lib from "./namedlib.shljs";
 import { devNull } from "node:os";
 
 command function up(args, input, output) {
@@ -43,3 +44,16 @@ try {
 } catch (e) {
   console.log(e.message.replace(/^.*?:\d+: /, ""));
 }
+// Names looked up in the namespace lib: whisper is a command function
+// there; plain is not, and shout is not a name there (it is default), so
+// they are external commands. An alias comes first.
+$ whisper
+$ 'echo' DEFAULT | shout || echo "no shout: default is the name there"
+try {
+  $ plain 2> ${devNull}
+} catch (e) {
+  console.log("external plain:", e.status);
+}
+$ alias whisper='echo aliased whisper'
+$ whisper
+$ unalias whisper

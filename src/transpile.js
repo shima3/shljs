@@ -120,8 +120,9 @@ class Scanner {
   }
 
   // At `import` (from pos to this.i): an `import command { ... } from ...`
-  // (or `import command name from`)? Then records it to become `import`,
-  // and its names to be called by name, and returns true (PLAN 5.20).
+  // (or `import command name from`, or `import command * as ns from`)?
+  // Then records it to become `import`, and its names to be called by name,
+  // and returns true (PLAN 5.20).
   // `import command from "m"` and `import command, {...}` import a binding
   // named command. Blanks between the words may be newlines, as in
   // JavaScript.
@@ -132,10 +133,6 @@ class Scanner {
     const rest = this.src.slice(this.i + m[0].length, this.i + m[0].length + 100);
     if (/^from\b/.test(rest) && !/^from\s+from\b/.test(rest)) return false;
     if (m[0] === m[0].trimEnd() && /^[A-Za-z_$]/.test(rest)) return false;
-    // A namespace is not a command function (M4's review, shima3/shljs#44).
-    if (/^\*|^[A-Za-z_$][A-Za-z0-9_$]*\s*,\s*\*/.test(rest)) {
-      throw this.error("import command takes named or default imports of command functions, not a namespace (* as name)", pos);
-    }
     const end = this.i + m[0].length;
     this.edits.push({ start: pos, end, imp: true, line: this.lineAt(pos) });
     this.i = end;
@@ -688,7 +685,7 @@ const wordCode = (w) => {
 // The JavaScript for a command line. how(name) tells how a name is declared
 // where it stands (see scope.js).
 // named(name) tells whether a bare first word calls a command function by
-// its name there (PLAN 5.20).
+// its name there, or is looked up in namespaces when it runs (PLAN 5.20).
 function generate(sc, edit, how, named) {
   if (edit.fn) return "async function ";
   if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
@@ -703,7 +700,9 @@ function generate(sc, edit, how, named) {
     const first = (w) => {
       if (isBuiltin(w)) return `__shljs.builtin(${JSON.stringify(w.text)})`;
       if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
-      if (w.type === "literal" && IDENTIFIER.test(w.text) && named(w.text) !== null) return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
+      const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
+      if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
+      if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
       return wordCode(w);
     };
     const words = aliasF(st.words)
