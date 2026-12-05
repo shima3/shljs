@@ -61,8 +61,8 @@ function$ upper(args, input, output) {
 
 const name = "world";
 $ echo hello ${name} | upper
-$ ls >$ [...files]
-console.log(`${files.length} files here`);
+$ printf '%s\n' apple banana cherry >$ [...fruits]
+console.log(`${fruits.length} fruits: ${fruits.join(", ")}`);
 ```
 
 and run it:
@@ -70,7 +70,7 @@ and run it:
 ```
 $ shljs hello.shljs
 HELLO WORLD
-14 files here
+3 fruits: apple, banana, cherry
 ```
 
 `shljs --emit hello.shljs` prints the JavaScript it becomes. With no script, `shljs` starts the interactive mode, in JavaScript; a command line there begins with `$ `, and a line of `$` alone switches to the shell, where it needs none:
