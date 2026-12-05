@@ -254,6 +254,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 14. macOS の外部コマンドどうしのパイプ：ヘルパーがあれば、OS のパイプでつなぐ。2026-12-04 にユーザーが決め、M1 が作った（5.15）。
 15. ConJS と比べるベンチマーク（`bench/`）。2026-12-04 にユーザーが頼み、M2 が作った（5.16）。
 16. エイリアス（`alias`、`unalias`）。2026-12-04 にユーザーが決め、M1 が作った（5.18）。
+17. 作ったヘルパーを配る：npm に載せるとき、macOS と Linux のヘルパーを CI で作ってパッケージに入れ、利用者に cargo を要らなくする。2026-12-05 にユーザーが選び、M1 が案を書いた（5.19）。まだ作っていない。
 
 ### 5.1 段階 1 の結果（2026-12-02）
 
@@ -659,6 +660,29 @@ table.replaceChildren(...lines.map(row));
 - 変換器：組み込みに `alias` と `unalias` を足し、`名前=${式}` を `export` と同じく `__shljs.assign(...)` にする。先頭の語が引用した語なら、`${"..."}` と同じく値（`__shljs.v(...)`）にして、置き換えから外す。
 - エディターの構文定義（5.9）の組み込みにも足す。
 - テスト：`test/run.test.js`（`test/scripts/alias.shljs`、`aliasbad.shljs`）と `test/transpile.test.js`。
+
+### 5.19 作ったヘルパーを配る（2026-12-05、案）
+
+shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパーを作るようにする。ユーザーが「cargo がなければインストールするようにはできない？」と聞き、M1 が三つの道を挙げ、ユーザーは「作ったヘルパーを配る」を PLAN に書くことを選んだ。作るのは npm に載せるとき（段階 17）で、それまではクローンで cargo を使って作る（5.7）。
+
+#### cargo を自動で入れない理由
+
+- `npm install` の中で、rustup のインストーラーをネットから落として、利用者に断らずに走らせることになる。
+- Rust のツールチェーンは数百 MB で、入れるのに数分かかり、`~/.cargo` を作り、シェルの設定の PATH を書き換える。ShlJS を入れるだけで、そこまで変えるのは驚かれる。
+- npm 7 からはインストールのスクリプトの出力が見えないので、長く止まって見え、失敗しても何が起きたか分からない。
+- npm 11.20 は、グローバルのインストール（`npm install -g`）のスクリプトを既定で走らせず、`--allow-scripts` を求める警告を出す（2026-12-05、M1 の macOS で確かめた。#36 のレビュー）。そのため、npm に載せた後の `npm install -g shljs` では、`postinstall` でヘルパーを作ることも、cargo を入れることも、既定では起きない。
+
+#### 案
+
+- 作るもの：macOS の arm64 と x64、Linux の x64 と arm64 の `shljs-job`。Linux は musl で静的にリンクする（`x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl`）。glibc のバージョンに左右されないため。Windows はジョブ制御がないので作らない（5.8）。ヘルパーは crate を使わないので、どれも `cargo build --release --target ...` で作れる見込み（まだ試していない）。
+- 作る所：npm に載せる GitHub Actions のワークフロー。タグを押したとき、macOS のランナーで二つ、Linux のランナー（x64 と arm64）で二つ作り、一つのジョブに集めて `npm publish --provenance` する。provenance で、どのコミットとワークフローから作ったかを npm に残す。
+- 入れ方（二つの案。載せるときに決める）：
+  - a. 一つのパッケージに四つとも入れる（`helper/bin/darwin-arm64/shljs-job` など）。一つ 0.5 MB ほど（M1 の macOS arm64 で 552 KB）で、合わせて約 2 MB。仕組みがいちばん小さい。
+  - b. esbuild と同じく、プラットフォームごとのパッケージ（`os`、`cpu` を書いたもの）を `optionalDependencies` にする。npm は合うものだけを入れるので、落とす量が小さい。ただし、パッケージが五つになり、名前（scope）を取る必要がある。
+- 探す順：`SHLJS_JOB_HELPER`、クローンで作ったもの（`helper/target/release/shljs-job`）、配ったもの（`process.platform` と `process.arch` で選ぶ）。クローンで開発する人は、今のとおり cargo で作ったものを使う。`src/repl.js` と `src/runtime.js` の二か所で探しているので、一つの関数にまとめる。
+- `postinstall`（#36）：配ったものが合えば作らない。合うものがなく cargo があれば、今のとおり作る。cargo もなければ、cargo の入れ方（rustup、`brew install rust`、`apt install cargo`）を添えて知らせる。
+- テスト：CI で `npm pack` したものを別のディレクトリに `--ignore-scripts` で入れ、配ったヘルパーでジョブ制御のテストが通ることを確かめる。
+- 確かめること：macOS で、npm が展開した署名のない実行ファイルを Gatekeeper が止めないか（npm は quarantine の属性を付けないので止めない見込み）。
 
 ## 6. 決めていないこと
 
