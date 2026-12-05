@@ -3,6 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
 import { transpile, TranspileError } from "../src/transpile.js";
 
 const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
@@ -411,4 +412,33 @@ test("alias: NAME=${...}, and a quoted first word is a value (PLAN 5.18)", () =>
   fails("$ alias -f l.s", /l\.s is not one/);
   fails("$ alias -f ${x}", /a \$\{\.\.\.\} or a template literal is not one/);
   fails("$ export a.b=${x}", /join a \$\{\.\.\.\}/);
+});
+
+test("the rc file: import declarations and import() (PLAN 5.20)", () => {
+  const dir = process.platform === "win32" ? "C:\\cfg\\shljs" : "/cfg/shljs";
+  const url = (name) => JSON.stringify(new URL(name, pathToFileURL(`${dir}/`)).href);
+  const src = [
+    "use(a);",
+    'import "side";',
+    'import d, { a as b, "c-d" as cd } from "./lib.js";',
+    'import * as ns from "m";',
+    'import { readFileSync } from "node:fs";',
+    'import { join } from "path";',
+    'import { v } from "shljs";',
+    'import e, * as ns2 from "../up.js";',
+    'import j from "./a.json" with { type: "json" };',
+    'const m = await import("./dyn.js");',
+    "$ echo ${await import(\"./kept.js\")}",
+    "",
+  ].join("\n");
+  const { code } = transpile(src, { file: "rc", repl: true, known: new Set(), rcDir: dir });
+  assert.equal(code, [
+    `await import("shljs-rc:side"); const { default: d, a: b, "c-d": cd } = await import(${url("lib.js")}); const ns = await import("shljs-rc:m"); const { readFileSync: readFileSync } = await import("node:fs"); const { join: join } = await import("path"); const { v: v } = await import("shljs"); const ns2 = await import(${url("../up.js")}), e = ns2.default; const { default: j } = await import(${url("a.json")}, { with: { type: "json" } }); use(a);`,
+    "", "", "", "", "", "", "", "",
+    `const m = await import(${url("dyn.js")});`,
+    'await __shljs.run(__shljs_file, 11, ["echo", __shljs.v((await import("./kept.js")))], []);',
+    "",
+  ].join("\n"));
+  // Not the rc file: as before.
+  assert.equal(transpile('import "m";\n', { file: "repl", repl: true, known: new Set() }).code, 'import "m";\n');
 });

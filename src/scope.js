@@ -343,7 +343,17 @@ export function analyze(src, fnStarts = new Set(), known = null) {
     const fn = program.fns.get(name);
     top.set(name, Boolean(fn && (fn.async || result.made.has(infos.get(fn)))));
   }
-  return { found, hoisted, commands, top, ...result };
+  // For the rc file (PLAN 5.20): the import declarations at the top level,
+  // and the import() calls whose argument is a string literal.
+  const imports = ast.body.filter((s) => s.type === "ImportDeclaration");
+  const dynImports = [];
+  (function walk(node) {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!isNode(node)) return;
+    if (node.type === "ImportExpression" && node.source.type === "Literal" && typeof node.source.value === "string") dynImports.push(node.source);
+    for (const key of Object.keys(node)) if (key !== "parent") walk(node[key]);
+  })(ast);
+  return { found, hoisted, commands, top, imports, dynImports, ...result };
 }
 
 // Whether node is where an expression statement begins.
