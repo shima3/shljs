@@ -4,6 +4,8 @@
 // is one external command with arguments and redirections; pipes and
 // operators are errors until their stages.
 
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { analyze } from "./scope.js";
 
 export class TranspileError extends Error {
@@ -745,7 +747,12 @@ function keepLines(original, text) {
 // the names of the async functions of the earlier inputs, and it returns
 // {code, top}, top telling which names declared at the top level are async
 // functions.
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null }) {
+//
+// With rcDir too, the input is the rc file (PLAN 5.20), in that directory:
+// its import declarations at the top level become `await import(...)` at
+// the head, and a relative path in them or in `import("./...")` is resolved
+// from rcDir.
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, rcDir = null }) {
   const sc = new Scanner(src, file);
   let edits;
   try {
@@ -755,11 +762,12 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     throw e;
   }
   // Joins the source with texts in place of the edits, and inserts the
-  // texts of inserts ([position, text], positions outside the edits).
+  // texts of inserts ([position, text], positions outside the edits; or
+// [start, text, end], which replaces what is between).
   const join = (texts, inserts = []) => {
     const all = [
       ...edits.map((e, k) => ({ start: e.start, end: e.end, text: texts[k] })),
-      ...inserts.map(([pos, text]) => ({ start: pos, end: pos, text })),
+      ...inserts.map(([pos, text, end = pos]) => ({ start: pos, end, text })),
     ].sort((a, b) => a.start - b.start);
     let out = "";
     let at = 0;
@@ -779,10 +787,10 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
     return pos + delta;
   };
-  let found, hoisted, commands, top, asyncInserts, warnings, errors;
+  let found, hoisted, commands, top, imports, dynImports, asyncInserts, warnings, errors;
   const shape = join(shapes);
   try {
-    ({ found, hoisted, commands, top, inserts: asyncInserts, warnings, errors } = analyze(shape, new Set(fnEdits.map((e) => toShape(e.start))), known));
+    ({ found, hoisted, commands, top, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(shape, new Set(fnEdits.map((e) => toShape(e.start))), known));
   } catch (e) {
     if (e instanceof SyntaxError && e.loc) {
       const incomplete = (e.raisedAt ?? e.pos) >= shape.trimEnd().length || /^Unterminated/.test(e.message);
@@ -819,8 +827,27 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     if (at === "prelude") marks += `__shljs.command(${name}); `;
     else inserts.push([toSource(at), ` __shljs.command(${name});`]);
   }
+  let head = "";
+  if (repl && rcDir !== null) {
+    // A node of the shape as [start, end] in src, if it is outside the
+    // command lines (else null).
+    const inSource = (node) => {
+      const at = [toSource(node.start), toSource(node.end)];
+      return src.slice(...at) === shape.slice(node.start, node.end) ? at : null;
+    };
+    const spec = (s) => JSON.stringify(/^\.\.?\//.test(s) ? pathToFileURL(resolve(rcDir, s)).href : s);
+    for (const decl of imports) {
+      const [start, end] = inSource(decl);
+      head += `${importCode(decl, spec)} `;
+      inserts.push([start, keepLines(src.slice(start, end), ""), end]);
+    }
+    for (const literal of dynImports) {
+      const at = inSource(literal);
+      if (at && /^\.\.?\//.test(literal.value)) inserts.push([at[0], spec(literal.value), at[1]]);
+    }
+  }
   const out = join(texts, inserts);
-  if (repl) return { code: marks + out, top };
+  if (repl) return { code: head + marks + out, top };
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; ${marks}`;
   if (out.startsWith("#!")) {
@@ -828,4 +855,18 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     return prelude + (nl < 0 ? "" : out.slice(nl));
   }
   return prelude + out;
+}
+
+// An import declaration of the rc file as `await import(...)` (PLAN 5.20);
+// spec(value) gives the specifier as code.
+function importCode(decl, spec) {
+  const key = (n) => (n.type === "Identifier" ? n.name : JSON.stringify(n.value));
+  const attributes = (decl.attributes ?? []).map((a) => `${key(a.key)}: ${JSON.stringify(a.value.value)}`);
+  const call = `await import(${spec(decl.source.value)}${attributes.length > 0 ? `, { with: { ${attributes.join(", ")} } }` : ""})`;
+  const def = decl.specifiers.find((s) => s.type === "ImportDefaultSpecifier")?.local.name;
+  const ns = decl.specifiers.find((s) => s.type === "ImportNamespaceSpecifier")?.local.name;
+  const named = decl.specifiers.filter((s) => s.type === "ImportSpecifier").map((s) => `${key(s.imported)}: ${s.local.name}`);
+  if (ns) return `const ${ns} = ${call}${def ? `, ${def} = ${ns}.default` : ""};`;
+  if (def || named.length > 0) return `const { ${[...(def ? [`default: ${def}`] : []), ...named].join(", ")} } = ${call};`;
+  return `${call};`;
 }

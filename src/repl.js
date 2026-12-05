@@ -1,21 +1,42 @@
 // The interactive mode of ShlJS (PLAN 3.12, 5.6): Node.js's repl, with each
 // input transpiled before it is evaluated. A line of `$` alone switches
 // between the JavaScript mode (prompt "> ") and the shell mode (prompt "$ "),
-// where a command line needs no `$ `.
+// where a command line needs no `$ `. Before the first prompt, it runs the rc
+// file (PLAN 5.20).
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { findHelper } from "./helper.js";
+import { installHooks, shown as shownFile } from "./hooks.js";
 import * as runtime from "./runtime.js";
 import { transpile, TranspileError } from "./transpile.js";
 
 const PROMPTS = { js: "> ", sh: "$ " };
 
-export function startRepl({ shell = false } = {}) {
+// The rc file (PLAN 5.20): $XDG_CONFIG_HOME/shljs/rc.shljs if
+// XDG_CONFIG_HOME is an absolute path, else ~/.config/shljs/rc.shljs, where
+// ~ is os.homedir() (HOME on Unix, USERPROFILE on Windows).
+export function rcPath() {
+  const xdg = process.env.XDG_CONFIG_HOME;
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".config"), "shljs", "rc.shljs");
+}
+
+// The text of the rc file, or null when there is none (or with a message
+// when it cannot be read).
+function readRc(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (e) {
+    if (e.code !== "ENOENT") process.stderr.write(`shljs: ${path}: ${e.message}\n`);
+    return null;
+  }
+}
+
+export function startRepl({ shell = false, rc = true } = {}) {
   let mode = shell ? "sh" : "js";
   // The async functions that earlier inputs declared at the top level: their
   // calls in later inputs get await.
@@ -32,12 +53,20 @@ export function startRepl({ shell = false } = {}) {
     if (helper) runtime.enableJobControl(helper);
     else process.stderr.write("shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with `npm run build-helper`, which needs Rust's cargo (rustup, `brew install rust` or `apt install cargo`)\n");
   }
+  // `import ... from "shljs"` and the import of .shljs files, from the rc
+  // file and from inputs (`await import("./x.shljs")`).
+  installHooks();
+  const rcFile = rc ? rcPath() : null;
+  const rcText = rcFile === null ? null : readRc(rcFile);
+  // Running the rc file, which is shown as rcName in messages.
+  let rcName = null;
   const input = terminal ? process.stdin : new PassThrough();
   let ready = () => {};
   let buffering = false;
   // No preview: in the shell mode it showed completed file names before Tab
   // (shima3/shljs#6), and the repl sets it once, for both modes.
-  const server = repl.start({ prompt: PROMPTS[mode], ignoreUndefined: true, input, output: process.stdout, terminal, preview: false });
+  // The first prompt waits for the rc file.
+  const server = repl.start({ prompt: rcText === null ? PROMPTS[mode] : "", ignoreUndefined: true, input, output: process.stdout, terminal, preview: false });
   // In the shell mode, Tab completes file names, not JavaScript (which made
   // `cat` into `catch`, shima3/shljs#6).
   const completeJs = server.completer;
@@ -120,6 +149,8 @@ export function startRepl({ shell = false } = {}) {
     buffering = false;
     let mine = true;
     if (error instanceof runtime.JobStopped) process.stderr.write(`\n${error.message}\n`);
+    else if (error instanceof TranspileError) process.stderr.write(`shljs: ${error.message}\n`);
+    else if (error instanceof runtime.ShellError && rcName !== null) process.stderr.write(`shljs: ${error.file}:${error.line}: ${error.message}\n`);
     else if (error instanceof runtime.ShellError) process.stderr.write(`shljs: ${error.message}\n`);
     else mine = false;
     if (mine) {
@@ -144,7 +175,45 @@ export function startRepl({ shell = false } = {}) {
     });
   }
   server.on("exit", () => process.exit(0));
-  if (!terminal) feed(input, () => buffering, (f) => { ready = f; });
+
+  // Runs the rc file (PLAN 5.20) as one input, always as a .shljs file (also
+  // with --sh), in the context of the inputs, so that what it declares is
+  // there for them. A failure is shown with the file and the line, and the
+  // interactive mode goes on.
+  async function runRc() {
+    rcName = shownFile(rcFile);
+    try {
+      const result = transpile(rcText, { file: rcName, repl: true, known, warn, rcDir: dirname(rcFile) });
+      for (const [name, isAsync] of result.top) {
+        if (isAsync) known.add(name);
+        else known.delete(name);
+      }
+      server.context.__shljs_file = rcName;
+      enter();
+      // The repl answers by the callback, or (when the code throws) by
+      // _handleError or its domain, which call ready.
+      await new Promise((resolve) => {
+        ready = () => { ready = () => {}; resolve(); };
+        evaluate.call(server, result.code, server.context, rcFile, (error) => {
+          if (error) process.stderr.write(`shljs: ${rcName}: ${error.message}\n`);
+          ready();
+        });
+      });
+    } catch (e) {
+      if (!(e instanceof TranspileError)) throw e;
+      process.stderr.write(`shljs: ${e.message}\n`);
+    } finally {
+      leave();
+      server.context.__shljs_file = "repl";
+      rcName = null;
+    }
+    server.setPrompt(PROMPTS[mode]);
+    server.displayPrompt();
+  }
+
+  const start = () => { if (!terminal) feed(input, () => buffering, (f) => { ready = f; }); };
+  if (rcText === null) start();
+  else runRc().then(start);
   return server;
 }
 

@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
@@ -203,8 +205,9 @@ test("async and await are added", () => {
   assert.equal(r.status, 0);
 });
 
-// The interactive mode, with its input from a pipe (PLAN 5.6).
-const repl = (input, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", input });
+// The interactive mode, with its input from a pipe (PLAN 5.6), without the
+// rc file of whoever runs the tests (PLAN 5.20).
+const repl = (input, ...args) => spawnSync(process.execPath, [bin, "--norc", ...args], { cwd, encoding: "utf8", input });
 
 test("the interactive mode", () => {
   const node = JSON.stringify(process.execPath);
@@ -278,4 +281,78 @@ test("alias: a value that cannot be one", () => {
   const r = run("aliasbad.shljs");
   assert.match(r.stderr, /alias: x: the value is an object; write a command function, an array or a string/);
   assert.equal(r.status, 2);
+});
+
+// The interactive mode with an rc file (PLAN 5.20): files has the files of
+// $XDG_CONFIG_HOME/shljs (rc.shljs and what it imports).
+function withRc(files, input, ...args) {
+  // (realpathSync: the path of a .shljs file imported is the real one.)
+  const config = realpathSync(mkdtempSync(join(tmpdir(), "shljs-rc-")));
+  try {
+    mkdirSync(join(config, "shljs"));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(config, "shljs", name), text);
+    const r = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", input, env: { ...process.env, XDG_CONFIG_HOME: config } });
+    return { ...r, rc: join(config, "shljs", "rc.shljs") };
+  } finally {
+    rmSync(config, { recursive: true, force: true });
+  }
+}
+
+const rcFiles = {
+  "rc.shljs": [
+    "const early = answer + 1;",
+    'import answer, { greet as hello } from "./lib.js";',
+    'import * as ns from "./lib.js";',
+    'const { up } = await import("./up.shljs");',
+    "$ alias -f up",
+    "$ alias two='echo two'",
+    "command function hi(args, input, output) {",
+    "  $ echo hi ${args}",
+    "}",
+    "$ alias -f hi",
+    "",
+  ].join("\n"),
+  "lib.js": 'export const greet = (n) => `hello ${n}`;\nexport default 42;\n',
+  "up.shljs": [
+    'import { command } from "shljs";',
+    "export async function up(args, input, output) {",
+    "  for await (const x of input) await output.put(x.toUpperCase());",
+    "}",
+    "command(up);",
+    "",
+  ].join("\n"),
+};
+
+test("the rc file of the interactive mode (PLAN 5.20)", () => {
+  const r = withRc(rcFiles, 'early\nhello("rc")\nns.default\n$ echo abc | up\n$ two\n$ hi there\n');
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "> 43\n> 'hello rc'\n> 42\n> ABC\n> two\n> hi there\n> ");
+  assert.equal(r.status, 0);
+});
+
+test("the rc file: also with --sh, not with --norc", () => {
+  const sh = withRc(rcFiles, "hi sh\n", "--sh");
+  assert.equal(sh.stdout, "$ hi sh\n$ ");
+  const norc = withRc(rcFiles, "typeof hello\n", "--norc", "--sh");
+  assert.equal(norc.stdout, "$ $ ");
+  assert.match(norc.stderr, /typeof: command not found/);
+  const usage = withRc(rcFiles, "", "--norc", "--norc");
+  assert.equal(usage.status, 2);
+});
+
+test("the rc file: failures and a missing file", () => {
+  // A failed command line, a JavaScript error in a .shljs file it imports,
+  // and a transpile error: each says where, and the interactive mode goes on.
+  const status = withRc({ "rc.shljs": "const ok = 1;\n$ false\nconst no = 2;\n" }, "ok\ntypeof no\n");
+  assert.equal(status.stderr, `shljs: ${status.rc}:2: false: exit status 1\n`);
+  assert.equal(status.stdout, "> 1\n> 'undefined'\n> ");
+  const imported = withRc({ "rc.shljs": 'await import("./bad.shljs");\n', "bad.shljs": "$ ls |\n" }, "1\n");
+  assert.equal(imported.stderr, `shljs: ${imported.rc.replace(/rc\.shljs$/, "bad.shljs")}:1: a command is missing after '|'\n`);
+  assert.equal(imported.stdout, "> 1\n> ");
+  const syntax = withRc({ "rc.shljs": "const ok = 1;\n$ ls |\n" }, "typeof ok\n");
+  assert.equal(syntax.stderr, `shljs: ${syntax.rc}:2: a command is missing after '|'\n`);
+  assert.equal(syntax.stdout, "> 'undefined'\n> ");
+  const none = withRc({}, "1\n");
+  assert.equal(none.stderr, "");
+  assert.equal(none.stdout, "> 1\n> ");
 });

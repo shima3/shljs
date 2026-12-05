@@ -93,6 +93,7 @@ bin/shljs.js script.shljs [ARG ...]
 bin/shljs.js --emit script.shljs     # print the JavaScript it becomes
 bin/shljs.js                         # the interactive mode (JavaScript)
 bin/shljs.js --sh                    # the interactive mode (shell)
+bin/shljs.js --norc                  # the interactive mode, without the rc file
 bin/shljs.js --version               # print the version
 npm test
 ```
@@ -106,6 +107,19 @@ The global name `env` is `process.env`: `${env.HOME}` reads an environment varia
 `alias NAME=words` makes an alias, as in bash: `$ alias ll='ls -l'`, then `$ ll src` (docs/PLAN-ja.md, 5.18). `alias NAME=${...}` keeps the value: a command function (`$ alias up=${upper}`, then `$ ls | up`), an array of words, or a string (one word). `alias -f NAME...` is `NAME=${NAME}` for each name: `$ alias -f up`. An alias replaces a bare first word when the command runs, once; a quoted first word (`'ll'`) or `${"ll"}` is not replaced. An alias holds words only: no pipes, redirections or `&&` (write a command function for those). `alias` alone lists the aliases, and `unalias NAME` removes one.
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
+
+Before its first prompt, the interactive mode runs the rc file `~/.config/shljs/rc.shljs` (`$XDG_CONFIG_HOME/shljs/rc.shljs` when `XDG_CONFIG_HOME` is set to an absolute path; `~` is the home directory, `%USERPROFILE%` on Windows), unless `--norc` is given (docs/PLAN-ja.md, 5.20). It is a `.shljs` file, also with `--sh`: JavaScript, with command lines after `$ `. What it declares (constants, functions, command functions, aliases) is there for the inputs:
+
+```js
+import { greet } from "./lib.js";   // ~/.config/shljs/lib.js
+command function up(args, input, output) {
+  for await (const x of input) output.put(x.toUpperCase());
+}
+$ alias -f up
+$ alias ll='ls -l'
+```
+
+Its import declarations become `const ... = await import(...)` and run first, and a relative path in them, or in `import("./...")` with a string, is from the directory of the rc file (`import()` with any other argument, or in a command line, is from the working directory). The names they bring are values, not live bindings, and like every `const` and `let` of the interactive mode, they cannot be declared again in a later input. A failure in the rc file is shown with the file and the line, and the interactive mode goes on; a missing rc file says nothing. The interactive mode can import `.shljs` files (`await import("./x.shljs")`) and `"shljs"`, as a script can.
 
 Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04 and 26.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only). `npm install` builds it when cargo is there, and goes on without it when not (docs/PLAN-ja.md 5.7); to build it later:
 

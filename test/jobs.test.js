@@ -99,8 +99,12 @@ function session() {
   const command = process.platform === "darwin"
     ? `${relay} | script -q /dev/null "${process.execPath}" bin/shljs.js --sh | ${relay}`
     : `${relay} | script -qfc '"${process.execPath}" bin/shljs.js --sh' /dev/null | ${relay}`;
+  // An empty HOME, and no XDG_CONFIG_HOME, so that no rc file is read (PLAN
+  // 5.20).
   const home = mkdtempSync(join(tmpdir(), "shljs-jobs-"));
-  const child = spawn("sh", ["-c", command], { cwd: root, env: { ...process.env, HOME: home, SHLJS_JOB_HELPER: helper } });
+  const env = { ...process.env, HOME: home, SHLJS_JOB_HELPER: helper };
+  delete env.XDG_CONFIG_HOME;
+  const child = spawn("sh", ["-c", command], { cwd: root, env });
   let out = "";
   let waiting = null;
   child.stdout.on("data", (d) => {
