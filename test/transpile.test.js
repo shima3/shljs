@@ -471,10 +471,11 @@ test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
     "}",
     'await __shljs.run(__shljs_file, 4, [__shljs.named("cd", cd), "x"], [], [[["cat"], []]]);',
   ].join("\n"));
-  // builtin, and a quoted name, are the built-in.
+  // builtin is the built-in; a quoted name is the external command (PLAN
+  // 5.22).
   assert.equal(body("function$ cd(a, i, o) {}\n$ builtin cd x\n$ 'cd' y").split("\n").slice(1).join("\n"), [
     'await __shljs.run(__shljs_file, 2, [__shljs.builtin("cd"), "x"], []);',
-    'await __shljs.run(__shljs_file, 3, [__shljs.builtin("cd"), "y"], []);',
+    'await __shljs.run(__shljs_file, 3, [__shljs.v("cd"), "y"], []);',
   ].join("\n"));
   assert.equal(body("$ builtin export A=${x}"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("export"), __shljs.assign("A", __shljs.v((x)))], []);');
   assert.equal(body("$ builtin alias -f up"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("up", __shljs.v((up)), true)], []);');
@@ -493,6 +494,17 @@ test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
   ].join("\n"));
 });
 
+test("a quoted name is an external command, also that of a built-in (PLAN 5.22)", () => {
+  const line = (src) => body(src).split("\n").at(-1);
+  assert.equal(line("$ 'cd' x | cat"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("cd"), "x"], [], [[["cat"], []]]);');
+  assert.equal(line("$ \"exit\" 1 &"), '__shljs.background(__shljs_file, 1, [[null, () => [[__shljs.v("exit"), "1"], []]]], "\\"exit\\" 1");');
+  assert.equal(line("$ 'builtin' cd"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("builtin"), "cd"], []);');
+  assert.equal(line("$ 'alias' a=b"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("alias"), "a=b"], []);');
+  fails("$ builtin 'cd' x", /builtin takes the name of a built-in command/);
+  // NAME=${...} is for the built-in export and alias only.
+  fails("$ 'export' A=${x}", /join a \$\{\.\.\.\} or a template literal with other text/);
+});
+
 test("env (PLAN 5.21)", () => {
   const line = (src) => body(src).split("\n").at(-1);
   assert.equal(line("$ env"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env")], []);');
@@ -501,7 +513,7 @@ test("env (PLAN 5.21)", () => {
   // The command is named as a first word: a function in scope, a built-in.
   assert.equal(line("function$ up(a, i, o) {}\n$ env -C sub up x"), 'await __shljs.run(__shljs_file, 2, [__shljs.builtin("env"), "-C", "sub", __shljs.named("up", up), "x"], []);');
   assert.equal(line("$ env -C sub cd .."), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "-C", "sub", __shljs.builtin("cd"), ".."], []);');
-  assert.equal(line("$ env 'cd' x"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), __shljs.builtin("cd"), "x"], []);');
+  assert.equal(line("$ env 'cd' x"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), __shljs.v("cd"), "x"], []);');
   assert.equal(line("$ env -C sub 'ls'"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "-C", "sub", __shljs.v("ls")], []);');
   // A word after the command is an argument.
   assert.equal(line("$ env ls -i A=1"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "ls", "-i", "A=1"], []);');
@@ -511,9 +523,9 @@ test("env (PLAN 5.21)", () => {
   fails("$ env exit 1", /env cannot run the built-in command exit/);
   fails("$ env alias a=b", /env cannot run the built-in command alias that defines/);
   fails("$ A=1 env ls", /the built-in command env cannot take NAME=value before it/);
-  // A quoted env is the built-in, as other built-ins (PLAN 3.10); ${"env"}
-  // is the external env, and the words after it are as before.
-  assert.equal(line("$ 'env' ls"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "ls"], []);');
+  // A quoted env, and ${"env"}, are the external env, and the words after it
+  // are as before (PLAN 5.22).
+  assert.equal(line("$ 'env' -C sub ls"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("env"), "-C", "sub", "ls"], []);');
   assert.equal(line('$ ${"env"} -C sub ls'), 'await __shljs.run(__shljs_file, 1, [__shljs.v(("env")), "-C", "sub", "ls"], []);');
 });
 

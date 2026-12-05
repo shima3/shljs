@@ -15,8 +15,10 @@ function$ cd(args, input, output) {
 $ cd sub
 $ builtin cd ..
 console.log(basename(process.cwd()) === basename(top) ? "back" : process.cwd());
-$ 'cd' sub
-console.log(basename(process.cwd()));
+// A quoted name is the external command (PLAN 5.22): an external cd, if
+// there is one, does not change where ShlJS is.
+$ 'cd' sub || true
+console.log(basename(process.cwd()) === basename(top) ? "not moved" : process.cwd());
 $ builtin cd ${here}
 function$ alias(args, input, output) {
   console.log(`my alias ${args.join(" ")}`);
