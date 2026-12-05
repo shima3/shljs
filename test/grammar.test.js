@@ -114,6 +114,7 @@ function cases(name, js) {
     const t = tokenize(g, "function f() {\n  $ cd /tmp && echo 'a b' \"c\\\"d\" 2>&1 &\n}");
     has(t, "cd", "support.function.builtin.shljs");
     has(tokenize(g, "$ builtin cd x"), "builtin", "support.function.builtin.shljs");
+    has(tokenize(g, "$ env -C sub ls"), "env", "support.function.builtin.shljs");
     has(t, "&&", "keyword.operator.list.shljs");
     has(t, "echo", "entity.name.function.command.shljs");
     has(t, "'", "string.quoted.single.shljs");

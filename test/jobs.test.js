@@ -227,3 +227,28 @@ test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "
     await s.end();
   }
 });
+
+test("with the helper: cd in a pipeline, env -C, -i and -u (PLAN 5.21)", { skip: skip || (scriptMissing && "no script(1)") }, async () => {
+  const s = session();
+  try {
+    await s.until(/\$ $/);
+    // The external commands of a stage run in its directory.
+    s.send("cd test && pwd | cat\r");
+    await s.until(/\/test\n\$ $/);
+    s.send("cd .. | cat\r");
+    await s.until(/cd \.\. \| cat\n\$ $/);
+    s.send("pwd\r");
+    await s.until(/\/test\n\$ $/);
+    s.send("cd ..\r");
+    await s.until(/cd \.\.\n\$ $/);
+    // env -C elsewhere, and -i, -u, which go through sh.
+    s.send("env -C test sh -c 'pwd; echo $PWD' | cat\r");
+    await s.until(/\/test\n\S*\/test\n\$ $/);
+    s.send("env -i A=1 printenv\r");
+    await s.until(/printenv\nA=1\n\$ $/);
+    s.send("env -u HOME printenv HOME || echo no HOME\r");
+    await s.until(/no HOME\n\$ $/);
+  } finally {
+    await s.end();
+  }
+});

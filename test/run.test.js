@@ -463,6 +463,17 @@ test("the output of a command function is in the file of > when the line ends", 
   assert.equal(r.stdout, "short reads: 0\n");
 });
 
+test("the working directory of a stage, and env (PLAN 5.21)", () => {
+  const r = run("stagecwd.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "after cd | x: top", "inner: sub, process: top", "child: sub", "made: made", "after cd &: top",
+    "env -C: sub", "joined: sub", "where: sub", "after env -C cd: top", "no nope",
+    "E=1", "U=undefined", "SHLJS_F=2 SHLJS_U=u", "PWD: true", "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
   const r = run("override.shljs");
   assert.equal(r.stderr, "");

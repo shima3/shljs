@@ -411,9 +411,28 @@ class Scanner {
   }
 }
 
-const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin"]);
+const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env"]);
 const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
 // `alias -f NAME...` (PLAN 5.18): each NAME as NAME=${NAME}.
+// Where the command of `env` (PLAN 5.21) begins in words (words[0] is env):
+// after -i, -u NAME, -C DIR and NAME=value. Returns words.length when env
+// has no command, and -1 for an option that env does not have.
+const NAME_VALUE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+function envCommandAt(words) {
+  let k = 1;
+  while (k < words.length) {
+    const w = words[k];
+    if (w.type === "assign") { k++; continue; }
+    if (w.type !== "literal" || w.quoted) break;
+    if (w.text === "-i") k++;
+    else if (w.text === "-u" || w.text === "-C") k += 2;
+    else if (w.text.startsWith("-")) return -1;
+    else if (NAME_VALUE.test(w.text)) k++;
+    else break;
+  }
+  return Math.min(k, words.length);
+}
+
 const aliasF = (words) => words[0].text === "alias" && words[1]?.type === "literal" && !words[1].quoted && words[1].text === "-f";
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
@@ -470,7 +489,7 @@ function parseCommandLine(sc, pos) {
     // (`builtin export NAME=${...}` too, PLAN 5.21.)
     const at0 = words.length > 1 && words[0].type === "literal" && words[0].text === "builtin" ? 1 : 0;
     const head = words.length > at0 && words[at0].type === "literal" ? words[at0].text : null;
-    const exporting = head === "export" || head === "alias";
+    const exporting = head === "export" || head === "alias" || (head === "env" && envCommandAt(words.slice(at0)) === words.length - at0);
     const m = word && !word.quoted && word.value.type === "literal" && (head === "alias" ? /^([^\s=]+)=$/ : /^([A-Za-z_][A-Za-z0-9_]*)=$/).exec(word.value.text);
     if (m && (exporting || beforeCommand()) && !pending) {
       word = { value: { type: "assign", name: m[1], value }, quoted: true };
@@ -701,6 +720,10 @@ const showsOnly = (words) => {
 // (PLAN 5.21).
 function checkBuiltin(sc, words, st, stages, pos, background) {
   const name = words[0].text;
+  if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
+  // cd changes the working directory of its stage there (PLAN 5.21), and
+  // env runs a command.
+  if (name === "cd" || name === "env") return;
   if (aliasF(words)) {
     const names = words.slice(2);
     if (names.length === 0) throw sc.error("alias -f needs the names of command functions", pos);
@@ -711,7 +734,6 @@ function checkBuiltin(sc, words, st, stages, pos, background) {
   if (stages.length > 1 && !showsOnly(words)) throw sc.error(`${why} cannot be in a pipeline`, pos);
   if (st.redirs.length > 0 && !showsOnly(words)) throw sc.error(`${why} cannot take redirections`, pos);
   if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
-  if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
 }
 
 // The rules of a pipeline that parseCommandLine checks when it has read it.
@@ -742,6 +764,50 @@ function generate(sc, edit, how, named) {
   if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
   const { cmd, line } = edit;
   let capture = null;
+  // The code of the word that names the command of a stage, not a built-in
+  // (PLAN 5.18, 5.20).
+  const command = (w) => {
+    if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
+    const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
+    if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
+    if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
+    return wordCode(w);
+  };
+  // The words of `env ...` (PLAN 5.21): its options and NAME=value, then
+  // the command, which is named as the first word of a stage is: a command
+  // function in scope, a built-in (cd, jobs and alias that shows only), an
+  // alias when it runs, a namespace, an external command.
+  const envWords = (ws, st) => {
+    const at = envCommandAt(ws);
+    if (at < 0) {
+      const bad = ws.find((w, k) => k > 0 && w.type === "literal" && !w.quoted && w.text.startsWith("-") && !["-i", "-u", "-C"].includes(w.text));
+      throw sc.error(`env: ${bad.text} is not supported; env takes -i, -u NAME, -C DIR and NAME=value`, edit.start);
+    }
+    const out = [`__shljs.builtin("env")`];
+    for (let k = 1; k < at; k++) {
+      const w = ws[k];
+      if (w.type === "literal" && !w.quoted && (w.text === "-u" || w.text === "-C")) {
+        if (k + 1 >= at && !(k + 1 < ws.length)) throw sc.error(`env: ${w.text} needs ${w.text === "-u" ? "a NAME" : "a DIR"} after it`, edit.start);
+        out.push(JSON.stringify(w.text), wordCode(ws[++k]));
+      } else if (w.type === "literal" && !w.quoted && NAME_VALUE.test(w.text)) {
+        const n = w.text.slice(0, w.text.indexOf("="));
+        out.push(`__shljs.assign(${JSON.stringify(n)}, ${JSON.stringify(w.text.slice(n.length + 1))})`);
+      } else {
+        out.push(wordCode(w));
+      }
+    }
+    if (at >= ws.length) return out;
+    const c = ws[at];
+    if (isBuiltin(c) && (c.quoted || typeof named(c.text) !== "string")) {
+      const rest = ws.slice(at);
+      if (!(c.text === "cd" || showsOnly(rest))) throw sc.error(`env cannot run the built-in command ${c.text}${c.text === "alias" ? " that defines" : ""}`, edit.start);
+      out.push(`__shljs.builtin(${JSON.stringify(c.text)})`);
+    } else {
+      out.push(command(c));
+    }
+    for (const w of ws.slice(at + 1)) out.push(wordCode(w));
+    return out;
+  };
   const pipeline = (item) => item.stages.map((st) => {
     // The built-in that the stage runs, if it runs one: its words (after
     // `builtin`), else null. A command function of the same name in scope
@@ -768,18 +834,16 @@ function generate(sc, edit, how, named) {
     // A bare word that names a command function in scope (or of
     // `import command`) calls it, unless an alias of that name replaces it
     // when it runs (PLAN 5.20).
-    const first = (w) => {
-      if (words0) return `__shljs.builtin(${JSON.stringify(w.text)})`;
-      if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
-      const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
-      if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
-      if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
-      return wordCode(w);
-    };
+    const first = (w) => (words0 ? `__shljs.builtin(${JSON.stringify(w.text)})` : command(w));
     const ws = words0 ?? st.words;
-    const words = words0 && aliasF(ws)
-      ? [first(ws[0]), ...ws.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
-      : ws.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
+    let words;
+    if (words0 && ws[0].text === "env") {
+      words = envWords(ws, st);
+    } else {
+      words = words0 && aliasF(ws)
+        ? [first(ws[0]), ...ws.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
+        : ws.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
+    }
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
       if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;
