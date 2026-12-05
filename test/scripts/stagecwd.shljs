@@ -1,0 +1,53 @@
+// The working directory of a stage, and env (PLAN 5.21).
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { cwd } from "shljs";
+const node = process.execPath;
+const top = realpathSync(mkdtempSync(join(tmpdir(), "shljs-")));
+mkdirSync(join(top, "sub"));
+const here = process.cwd();
+$ cd ${top}
+const at = () => basename(process.cwd()) === basename(top) ? "top" : basename(process.cwd());
+// cd in a pipeline changes its stage only.
+$ cd sub | ${node} -e "process.stdin.resume()"
+console.log("after cd | x:", at());
+// A function in a pipeline: its cd and the commands after it.
+function$ inner(args, input, output) {
+  $ cd sub
+  output.put(`inner: ${basename(cwd())}, process: ${at()}`);
+  $ ${node} -e "console.log('child: ' + require('path').basename(process.cwd()))" >$ [child]
+  output.put(child);
+  $ echo made > made.txt
+}
+$ inner | ${node} -e "process.stdin.pipe(process.stdout)"
+console.log("made:", readFileSync(join(top, "sub", "made.txt"), "utf8").trim());
+// cd with &.
+$ cd sub &
+$ wait
+console.log("after cd &:", at());
+// env -C: an external command, a pipeline of two, a command function, cd.
+$ env -C sub ${node} -e "console.log('env -C: ' + require('path').basename(process.cwd()))"
+$ env -C sub ${node} -e "console.log('joined: ' + require('path').basename(process.cwd()))" | ${node} -e "process.stdin.pipe(process.stdout)"
+function$ where(args, input, output) {
+  output.put(`where: ${basename(cwd())}`);
+}
+$ env -C sub where
+$ env -C sub cd ..
+console.log("after env -C cd:", at());
+$ env -C nope where || echo no nope
+// env NAME=value and -u; env alone.
+$ env SHLJS_E=1 ${node} -e "console.log('E=' + process.env.SHLJS_E)"
+env.SHLJS_U = "u";
+$ env -u SHLJS_U ${node} -e "console.log('U=' + process.env.SHLJS_U)"
+$ env SHLJS_F=2 >$ [...all]
+console.log(all.filter((x) => x.startsWith("SHLJS_")).sort().join(" "));
+// PWD for the commands of a stage (not on Windows).
+if (process.platform !== "win32") {
+  $ env -C sub printenv PWD >$ [pwd]
+  console.log("PWD:", pwd === join(top, "sub"));
+} else {
+  console.log("PWD:", true);
+}
+$ cd ${here}
+rmSync(top, { recursive: true });

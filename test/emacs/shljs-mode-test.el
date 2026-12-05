@@ -51,7 +51,9 @@
     ;; The quotes of the command line do not start strings.
     (should-not (nth 3 (syntax-ppss (progn (search-forward "return") (point))))))
   (shljs-test-with "$ builtin cd x\n"
-    (should (shljs-test-has 'shljs-builtin-face "builtin"))))
+    (should (shljs-test-has 'shljs-builtin-face "builtin")))
+  (shljs-test-with "$ env -C sub ls\n"
+    (should (shljs-test-has 'shljs-builtin-face "env"))))
 
 (ert-deftest shljs-not-js-comments-or-regexps ()
   (shljs-test-with "$ ls /* | grep // && cat a/b\nconst n = 1; // c\n"

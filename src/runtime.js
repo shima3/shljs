@@ -5,9 +5,9 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, unlinkSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, statSync, unlinkSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { findHelper } from "./helper.js";
 
@@ -153,6 +153,18 @@ class Value {
 }
 export const v = (value) => new Value(value);
 
+// The working directory of a stage (PLAN 5.21): the commands of a pipeline
+// of two or more, a list with `&`, and a command of `env -C` run with one
+// of their own, which cd changes instead of the working directory of the
+// process. It goes away when they end, as the cd of a subshell of bash.
+// The external commands that they start run there (with PWD), and the files
+// of their redirections are found from there; JavaScript's fs and
+// process.cwd() are not, so cwd() tells it.
+const cwdStore = new AsyncLocalStorage();
+export const cwd = () => cwdStore.getStore()?.dir ?? process.cwd();
+// The directory where the files of redirections are found.
+const inStage = (path) => (cwdStore.getStore() ? resolve(cwd(), path) : path);
+
 // A bare first word that names a command function in scope, or a name of
 // `import command` (PLAN 5.20): fn is called, unless an alias of that name
 // replaces the word.
@@ -197,7 +209,7 @@ function externalArgs(words) {
 // Opens a file for a redirection, or throws a ShellError as bash would say.
 function openFile(path, flags, where) {
   try {
-    return openSync(path, flags);
+    return openSync(inStage(path), flags);
   } catch (e) {
     const why = { ENOENT: "No such file or directory", EACCES: "Permission denied", EISDIR: "Is a directory" }[e.code] ?? e.message;
     throw new ShellError(`${path}: ${why}`, { status: 1, ...where });
@@ -210,6 +222,7 @@ const NEXT = { next: true };
 // Works out one command of a pipeline and its redirections, opening the
 // files (into fds), before anything starts.
 function prepareStage(file, line, words, redirs, capture, last, fds) {
+  if (words[0] instanceof Builtin && words[0].name === "env") return prepareEnv(file, line, words.slice(1), redirs, capture, last, fds);
   // A command function called by its name: an alias of the name comes first.
   if (words[0] instanceof Named) {
     const { name, fn } = words[0];
@@ -301,6 +314,55 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
     }
   }
   return { name, args, fn, io, where, env };
+}
+
+// The built-in env (PLAN 5.21): words are its options (-i, -u NAME,
+// -C DIR), NAME=value as Assigns, then the command and its arguments, as
+// the transpiler checked them. Without a command, it shows the environment.
+function prepareEnv(file, line, words, redirs, capture, last, fds) {
+  const ops = { clear: false, unset: [], set: {}, dir: null };
+  const text = (w) => String(w instanceof Value ? w.value : w);
+  let k = 0;
+  for (; k < words.length; k++) {
+    const w = words[k];
+    if (w === "-i") ops.clear = true;
+    else if (w === "-u") ops.unset.push(text(words[++k]));
+    else if (w === "-C") ops.dir = text(words[++k]);
+    else if (w instanceof Assign) ops.set[w.name] = String(w.value);
+    else break;
+  }
+  const where = { command: ["env"], file, line };
+  if (k === words.length) {
+    if (ops.dir !== null) throw new ShellError("env: -C needs a command", { status: 125, ...where });
+    const show = async (args, input, output) => {
+      for (const [n, value] of Object.entries(childEnv({ clear: ops.clear, unset: ops.unset, env: ops.set }))) await output.put(`${n}=${value}`);
+    };
+    Object.defineProperty(show, "name", { value: "env" });
+    command(show);
+    return prepareStage(file, line, [new Value(show)], redirs, capture, last, fds);
+  }
+  let dir = null;
+  if (ops.dir !== null) {
+    dir = resolve(cwd(), windowsPath(ops.dir));
+    let why = null;
+    try {
+      if (!statSync(dir).isDirectory()) why = "Not a directory";
+      else accessSync(dir, fsConstants.X_OK);
+    } catch (e) {
+      why = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied" }[e.code] ?? e.message;
+    }
+    if (why) throw new ShellError(`env: cannot change directory to ${ops.dir}: ${why}`, { status: 125, ...where });
+  }
+  const stage = prepareStage(file, line, words.slice(k), redirs, capture, last, fds);
+  const changes = ops.clear || ops.unset.length > 0 || Object.keys(ops.set).length > 0;
+  if (stage.fn && changes) {
+    throw new TypeError(`${file}:${line}: env NAME=value, -u and -i work only for an external command; ${stage.name} is a command function`);
+  }
+  if (dir !== null) stage.cwd = dir;
+  if (Object.keys(ops.set).length > 0) stage.env = { ...stage.env, ...ops.set };
+  if (ops.clear) stage.clear = true;
+  if (ops.unset.length > 0) stage.unset = ops.unset;
+  return stage;
 }
 
 // Works out a pipeline: stages are [words, redirs] each.
@@ -444,15 +506,29 @@ function windowsEnv(env) {
 }
 // The environment of an external command: process.env with the `NAME=value`
 // before it (PLAN 5.12). On Windows the names are the same in any case.
-function childEnv(extra) {
-  const env = { ...process.env };
-  for (const [name, value] of Object.entries(extra ?? {})) {
-    if (windows) for (const k of Object.keys(env)) if (k.toUpperCase() === name.toUpperCase()) delete env[k];
+// With `env` (PLAN 5.21): stage.clear (-i) starts from nothing, and
+// stage.unset (-u) has the names to remove. dir is the working directory of
+// the stage, which goes into PWD (not on Windows), or null.
+function childEnv(stage, dir = null) {
+  const env = stage.clear ? {} : { ...process.env };
+  const remove = (name) => { for (const k of Object.keys(env)) if (k === name || (windows && k.toUpperCase() === name.toUpperCase())) delete env[k]; };
+  for (const name of stage.unset ?? []) remove(name);
+  if (dir !== null && !windows && !stage.clear) env.PWD = dir;
+  for (const [name, value] of Object.entries(stage.env ?? {})) {
+    remove(name);
     env[name] = value;
   }
   return env;
 }
-const spawnOptions = (stage) => (windows ? { env: windowsEnv(childEnv(stage.env)) } : stage.env ? { env: childEnv(stage.env) } : {});
+// The working directory of an external command of stage: its own (env -C),
+// that of the stage it runs in, or null (that of the process).
+const stageDir = (stage) => stage.cwd ?? (cwdStore.getStore() ? cwd() : null);
+const spawnOptions = (stage) => {
+  const dir = stageDir(stage);
+  const at = dir === null ? {} : { cwd: dir };
+  if (windows) return { ...at, env: windowsEnv(childEnv(stage, dir)) };
+  return stage.env || stage.clear || stage.unset?.length || dir !== null ? { ...at, env: childEnv(stage, dir) } : at;
+};
 
 // Linux (PLAN 5.10). Node.js joins a child to its parent by a socket, not a
 // pipe; a reader that ends with bytes left unread resets the socket, so that
@@ -649,7 +725,8 @@ function startExternal(stage, input, out, err, owned) {
 // Starts a command function. input is "inherit", {fd} or {source}; out is
 // "inherit", {fd} or {sink, close}.
 // The streams it makes of {fd} own those descriptors: they go into kept.
-function startFunction(stage, input, out, owned, kept) {
+// dir: the working directory of a stage of its own (PLAN 5.21), or null.
+function startFunction(stage, input, out, owned, kept, dir = null) {
   if (input.fd !== undefined) kept.add(input.fd);
   if (out.fd !== undefined) kept.add(out.fd);
   let source;
@@ -671,7 +748,8 @@ function startFunction(stage, input, out, owned, kept) {
   const done = (async () => {
     let result;
     try {
-      const status = await stage.fn(stage.args, source, sink);
+      const call = () => stage.fn(stage.args, source, sink);
+      const status = await (dir === null ? call() : cwdStore.run({ dir }, call));
       if (status !== undefined && (typeof status !== "number" || !Number.isInteger(status))) {
         result = { error: new TypeError(`${stage.where.file}:${stage.where.line}: the command function ${stage.name} returned ${describe(status)}, not an exit status (an integer)`) };
       } else {
@@ -749,7 +827,9 @@ async function execute({ stages, fds, file, line }) {
         }
         let s;
         if (stage.fn) {
-          s = startFunction(stage, input, out, owned, kept);
+          // A command function of a pipeline of two or more gets a working
+          // directory of its own (PLAN 5.21).
+          s = startFunction(stage, input, out, owned, kept, stage.cwd ?? (stages.length > 1 ? cwd() : null));
         } else if (plan) {
           s = planExternal(plan, stage, input, out, err, owned);
         } else {
@@ -835,7 +915,7 @@ async function settle(started, statusOf, file, line, interrupted) {
 // template literals) and Values (`${...}`); redirs are {fd, op, target}; rest
 // has the later commands of a pipeline, as [words, redirs] each.
 export async function run(file, line, words, redirs = [], rest = []) {
-  if (words[0] instanceof Builtin && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
+  if (words[0] instanceof Builtin && words[0].name !== "env" && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
   await execute(prepare(file, line, [[words, redirs], ...rest], null));
 }
 
@@ -894,6 +974,21 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
   if (name === "cd") {
     if (args.length > 1) throw fail("too many arguments", 1, args);
     const dir = args[0] ?? process.env.HOME ?? homedir();
+    // In a stage of its own, cd changes the working directory of the stage
+    // (PLAN 5.21).
+    const store = cwdStore.getStore();
+    if (store) {
+      const target = resolve(store.dir, windowsPath(dir));
+      try {
+        if (!statSync(target).isDirectory()) throw Object.assign(new Error(), { code: "ENOTDIR" });
+        accessSync(target, fsConstants.X_OK);
+      } catch (e) {
+        const why = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied" }[e.code] ?? e.message;
+        throw fail(`${dir}: ${why}`, 1, args);
+      }
+      store.dir = target;
+      return;
+    }
     const before = process.cwd();
     try {
       process.chdir(windowsPath(dir));
@@ -938,7 +1033,7 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
 // the first word: strings (literal words) and Values; shown is the
 // definition as alias prints it.
 const aliases = new Map();
-const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin"]);
+const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env"]);
 const ALIAS_NAME = /^[^\s=/'"`$\\|&;<>()]+$/;
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 function showValue(x) {
@@ -1038,7 +1133,7 @@ async function runAlias(name, words, fail, print) {
 // Runs one pipeline of a list: [words, redirs, rest] as run takes them.
 // With sink, the `>$` of the pipeline (if it has one) goes into it.
 function runPipeline(file, line, [words, redirs = [], rest = []], sink = null) {
-  if (words[0] instanceof Builtin && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
+  if (words[0] instanceof Builtin && words[0].name !== "env" && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
   return execute(prepare(file, line, [[words, redirs], ...rest], sink));
 }
 
@@ -1147,12 +1242,15 @@ export async function list(file, line, items, sink = null, captured = null) {
 // gets its failure, as for any `&` (PLAN 5.11).
 export function background(file, line, items, text = "", set = null) {
   const entry = { error: null };
-  let run = () => list(file, line, items);
+  let go = () => list(file, line, items);
   if (set) {
     const s = new DataStream();
     set(s);
-    run = () => list(file, line, items, s, () => s.close()).finally(() => s.close());
+    go = () => list(file, line, items, s, () => s.close()).finally(() => s.close());
   }
+  // A list with `&` has a working directory of its own (PLAN 5.21).
+  const dir = cwd();
+  const run = () => cwdStore.run({ dir }, go);
   if (!jobControl) {
     entry.done = run().then(() => {}, (e) => { entry.error = e; });
     jobs.push(entry);
@@ -1293,11 +1391,24 @@ function decode(status) {
 // them by OS pipes (PLAN 5.15).
 function startPlan(plan, job, front) {
   const args = !job ? ["--pipes"] : front || job.front ? ["--fg"] : [];
+  // The helper runs in the working directory of the stage (PLAN 5.21). A
+  // command of env -C elsewhere, or of env -i or -u, which the helper does
+  // not know, runs through sh: cd, then exec env.
+  const base = cwdStore.getStore() ? cwd() : null;
   for (const e of plan.stages) {
-    for (const [name, value] of Object.entries(e.stage.env ?? {})) args.push("-e", `${name}=${value}`);
-    args.push(...e.io, String(1 + e.stage.args.length), e.stage.name, ...e.stage.args);
+    const st = e.stage;
+    const dir = st.cwd ?? base;
+    const sets = { ...(dir !== null && !st.clear ? { PWD: dir } : {}), ...st.env };
+    let words = [st.name, ...st.args];
+    if ((st.cwd && st.cwd !== base) || st.clear || st.unset?.length) {
+      const env = ["env", ...(st.clear ? ["-i"] : []), ...(st.unset ?? []).flatMap((n) => ["-u", n]), ...Object.entries(sets).map(([n, v]) => `${n}=${v}`)];
+      words = ["sh", "-c", 'cd -- "$0" || exit 126; exec "$@"', dir ?? ".", ...env, ...words];
+    } else {
+      for (const [name, value] of Object.entries(sets)) args.push("-e", `${name}=${value}`);
+    }
+    args.push(...e.io, String(words.length), ...words);
   }
-  const child = spawn(plan.pipes ?? jobControl.helper, args, { stdio: plan.stdio });
+  const child = spawn(plan.pipes ?? jobControl.helper, args, { stdio: plan.stdio, ...(base === null ? {} : { cwd: base }) });
   const channel = child.stdio[3];
   job?.controls.add(channel);
   let statuses = null;

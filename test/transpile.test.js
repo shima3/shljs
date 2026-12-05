@@ -317,9 +317,11 @@ test("built-in commands", () => {
   assert.equal(body('$ ${"cd"} x'), 'await __shljs.run(__shljs_file, 1, [__shljs.v(("cd")), "x"], []);');
   fails("$ echo A=${x}", /template literal/);
   fails("$ export A=${x}b", /template literal/);
-  fails("$ cd x | cat", /cd cannot be in a pipeline/);
-  fails("$ cd x > y", /cd cannot take redirections/);
-  fails("$ cd x &", /cd cannot run in the background/);
+  // cd changes the working directory of its stage there (PLAN 5.21).
+  assert.equal(body("$ cd x | cat"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("cd"), "x"], [], [[["cat"], []]]);');
+  assert.equal(body("$ cd x &"), '__shljs.background(__shljs_file, 1, [[null, () => [[__shljs.builtin("cd"), "x"], []]]], "cd x");');
+  fails("$ export A=1 | cat", /export cannot be in a pipeline/);
+  fails("$ exit > y", /exit cannot take redirections/);
   fails("$ wait &", /wait cannot run in the background/);
 });
 
@@ -477,7 +479,7 @@ test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
   assert.equal(body("$ builtin export A=${x}"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("export"), __shljs.assign("A", __shljs.v((x)))], []);');
   assert.equal(body("$ builtin alias -f up"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("up", __shljs.v((up)), true)], []);');
   // The rules of the built-in stay with builtin.
-  fails("$ builtin cd x | cat", /^t\.shljs:1: the built-in command cd cannot be in a pipeline/);
+  fails("$ builtin export A=1 | cat", /^t\.shljs:1: the built-in command export cannot be in a pipeline/);
   fails("$ builtin", /^t\.shljs:1: builtin takes the name of a built-in command/);
   fails("$ builtin ls", /builtin takes the name of a built-in command .*, not ls$/);
   fails("$ builtin builtin cd", /builtin takes the name of a built-in command/);
@@ -489,6 +491,30 @@ test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
     'await __shljs.run(__shljs_file, 2, [__shljs.builtin("cd"), "x"], []);',
     'await __shljs.run(__shljs_file, 3, [__shljs.lookup("up", [ns])], []);',
   ].join("\n"));
+});
+
+test("env (PLAN 5.21)", () => {
+  const line = (src) => body(src).split("\n").at(-1);
+  assert.equal(line("$ env"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env")], []);');
+  assert.equal(line("$ env -i A=1 B=${x} -u C -C ${d} ls -l | cat"),
+    'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "-i", __shljs.assign("A", "1"), __shljs.assign("B", __shljs.v((x))), "-u", "C", "-C", __shljs.v((d)), "ls", "-l"], [], [[["cat"], []]]);');
+  // The command is named as a first word: a function in scope, a built-in.
+  assert.equal(line("function$ up(a, i, o) {}\n$ env -C sub up x"), 'await __shljs.run(__shljs_file, 2, [__shljs.builtin("env"), "-C", "sub", __shljs.named("up", up), "x"], []);');
+  assert.equal(line("$ env -C sub cd .."), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "-C", "sub", __shljs.builtin("cd"), ".."], []);');
+  assert.equal(line("$ env 'cd' x"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), __shljs.builtin("cd"), "x"], []);');
+  assert.equal(line("$ env -C sub 'ls'"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "-C", "sub", __shljs.v("ls")], []);');
+  // A word after the command is an argument.
+  assert.equal(line("$ env ls -i A=1"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "ls", "-i", "A=1"], []);');
+  assert.equal(line("$ env ls &"), '__shljs.background(__shljs_file, 1, [[null, () => [[__shljs.builtin("env"), "ls"], []]]], "env ls");');
+  fails("$ env -S x", /^t\.shljs:1: env: -S is not supported; env takes -i, -u NAME, -C DIR and NAME=value/);
+  fails("$ env -C", /env: -C needs a DIR after it/);
+  fails("$ env exit 1", /env cannot run the built-in command exit/);
+  fails("$ env alias a=b", /env cannot run the built-in command alias that defines/);
+  fails("$ A=1 env ls", /the built-in command env cannot take NAME=value before it/);
+  // A quoted env is the built-in, as other built-ins (PLAN 3.10); ${"env"}
+  // is the external env, and the words after it are as before.
+  assert.equal(line("$ 'env' ls"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("env"), "ls"], []);');
+  assert.equal(line('$ ${"env"} -C sub ls'), 'await __shljs.run(__shljs_file, 1, [__shljs.v(("env")), "-C", "sub", "ls"], []);');
 });
 
 test("a command function called by its name, and import command (PLAN 5.20)", () => {
