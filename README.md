@@ -48,7 +48,7 @@ npm install
 npm install -g .
 ```
 
-`npm install` installs acorn and, on macOS and Linux, builds the helper of job control if Rust's cargo is there (see below). `npm install -g .` puts the command `shljs` among npm's global commands, as a link to the clone: after `git pull`, it runs the new code. To try ShlJS without it, write `bin/shljs.js` in place of `shljs`.
+`npm install` installs acorn and, on macOS and Linux, builds the helper of job control if Rust's cargo is there (see below). `npm install -g .` puts the command `shljs` among npm's global commands, as a link to the clone: after `git pull`, it runs the new code. npm 11 warns there that it did not run the install script of shljs (`allowScripts`); you need not allow it, since `npm install` has built the helper. To try ShlJS without it, write `bin/shljs.js` in place of `shljs`.
 
 Write a script, `hello.shljs`:
 
