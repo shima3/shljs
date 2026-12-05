@@ -1,0 +1,29 @@
+// A command function overrides a built-in, and builtin calls the built-in
+// (PLAN 5.21).
+import { mkdtempSync, mkdirSync, rmSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+const top = realpathSync(mkdtempSync(join(tmpdir(), "shljs-")));
+mkdirSync(join(top, "sub"));
+const here = process.cwd();
+$ builtin cd ${top}
+function$ cd(args, input, output) {
+  // In its own body, cd is the built-in.
+  $ cd ${args}
+  console.log(`now in ${basename(process.cwd())}`);
+}
+$ cd sub
+$ builtin cd ..
+console.log(basename(process.cwd()) === basename(top) ? "back" : process.cwd());
+$ 'cd' sub
+console.log(basename(process.cwd()));
+$ builtin cd ${here}
+function$ alias(args, input, output) {
+  console.log(`my alias ${args.join(" ")}`);
+}
+$ alias x=y
+$ builtin alias q='echo q'
+$ q
+$ builtin export SHLJS_B=${"b c"}
+console.log(env.SHLJS_B);
+rmSync(top, { recursive: true });

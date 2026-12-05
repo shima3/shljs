@@ -1,0 +1,15 @@
+// The output of a command function into a file of `>` is all in the file
+// when the line ends (found by builtinpipe.shljs on macOS CI, PLAN 5.21).
+import { readFileSync, rmSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const dir = mkdtempSync(join(tmpdir(), "shljs-"));
+const file = join(dir, "out.txt");
+function$ many(args, input, output) { for (let i = 0; i < 20000; i++) output.put(`line ${i}`); }
+let bad = 0;
+for (let k = 0; k < 10; k++) {
+  $ many > ${file}
+  if (readFileSync(file, "utf8").split("\n").length !== 20001) bad++;
+}
+console.log(`short reads: ${bad}`);
+rmSync(dir, { recursive: true });

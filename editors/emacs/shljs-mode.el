@@ -43,7 +43,7 @@
   "Face for the command of a pipeline.")
 
 (defface shljs-builtin-face '((t :inherit font-lock-builtin-face))
-  "Face for a built-in command (cd, export, exit, wait, jobs, fg, bg, alias, unalias).")
+  "Face for a built-in command (cd, export, exit, wait, jobs, fg, bg, alias, unalias, builtin).")
 
 (defface shljs-operator-face '((t :inherit font-lock-keyword-face))
   "Face for pipes, lists, `&' and redirections.")
@@ -54,7 +54,7 @@
 (defface shljs-escape-face '((t :inherit font-lock-escape-face))
   "Face for `\\' before a character or at the end of a line.")
 
-(defconst shljs-builtins '("cd" "export" "exit" "wait" "jobs" "fg" "bg" "alias" "unalias")
+(defconst shljs-builtins '("cd" "export" "exit" "wait" "jobs" "fg" "bg" "alias" "unalias" "builtin")
   "The built-in commands of ShlJS (PLAN 5.4, 5.7).")
 
 ;;; Finding command lines

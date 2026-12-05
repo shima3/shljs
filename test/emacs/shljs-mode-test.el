@@ -49,7 +49,9 @@
     (should (shljs-test-has 'shljs-operator-face "2>&1"))
     (should (shljs-test-has 'font-lock-keyword-face "return"))
     ;; The quotes of the command line do not start strings.
-    (should-not (nth 3 (syntax-ppss (progn (search-forward "return") (point)))))))
+    (should-not (nth 3 (syntax-ppss (progn (search-forward "return") (point))))))
+  (shljs-test-with "$ builtin cd x\n"
+    (should (shljs-test-has 'shljs-builtin-face "builtin"))))
 
 (ert-deftest shljs-not-js-comments-or-regexps ()
   (shljs-test-with "$ ls /* | grep // && cat a/b\nconst n = 1; // c\n"

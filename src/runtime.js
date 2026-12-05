@@ -664,7 +664,9 @@ function startFunction(stage, input, out, owned, kept) {
     sink = new DataStream();
     owned.add(sink);
     const writable = out === "inherit" ? process.stdout : createWriteStream(null, { fd: out.fd, autoClose: true });
-    writer = write(sink, writable).finally(() => { if (writable !== process.stdout) writable.end(); });
+    // The function ends when what it wrote is in the file, so that a line
+    // after it reads all of it (a file of `>`, PLAN 5.21 found it).
+    writer = write(sink, writable).finally(() => (writable === process.stdout ? undefined : new Promise((resolve) => writable.end(resolve))));
   }
   const done = (async () => {
     let result;
@@ -936,7 +938,7 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
 // the first word: strings (literal words) and Values; shown is the
 // definition as alias prints it.
 const aliases = new Map();
-const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias"]);
+const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin"]);
 const ALIAS_NAME = /^[^\s=/'"`$\\|&;<>()]+$/;
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 function showValue(x) {
