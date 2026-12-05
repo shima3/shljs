@@ -460,6 +460,37 @@ test("the rc file: import declarations and import() (PLAN 5.20)", () => {
   assert.equal(transpile('import "m";\n', { file: "repl", repl: true, known: new Set() }).code, 'import "m";\n');
 });
 
+test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
+  // A function$ of the name in scope comes first; in its own body, the name
+  // is the built-in.
+  assert.equal(body("function$ cd(args, input, output) {\n  $ cd ${args}\n}\n$ cd x | cat"), [
+    "__shljs.command(cd); async function cd(args, input, output) {",
+    '  await __shljs.run(__shljs_file, 2, [__shljs.builtin("cd"), __shljs.v((args))], []);',
+    "}",
+    'await __shljs.run(__shljs_file, 4, [__shljs.named("cd", cd), "x"], [], [[["cat"], []]]);',
+  ].join("\n"));
+  // builtin, and a quoted name, are the built-in.
+  assert.equal(body("function$ cd(a, i, o) {}\n$ builtin cd x\n$ 'cd' y").split("\n").slice(1).join("\n"), [
+    'await __shljs.run(__shljs_file, 2, [__shljs.builtin("cd"), "x"], []);',
+    'await __shljs.run(__shljs_file, 3, [__shljs.builtin("cd"), "y"], []);',
+  ].join("\n"));
+  assert.equal(body("$ builtin export A=${x}"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("export"), __shljs.assign("A", __shljs.v((x)))], []);');
+  assert.equal(body("$ builtin alias -f up"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("up", __shljs.v((up)), true)], []);');
+  // The rules of the built-in stay with builtin.
+  fails("$ builtin cd x | cat", /^t\.shljs:1: the built-in command cd cannot be in a pipeline/);
+  fails("$ builtin", /^t\.shljs:1: builtin takes the name of a built-in command/);
+  fails("$ builtin ls", /builtin takes the name of a built-in command .*, not ls$/);
+  fails("$ builtin builtin cd", /builtin takes the name of a built-in command/);
+  // A function of the name takes words, not NAME=${...} or -f.
+  fails("function$ alias(a, i, o) {}\n$ alias x=${y}", /^t\.shljs:2: alias is a command function here; NAME=\$\{\.\.\.\} and -f work only for the built-in alias/);
+  assert.equal(body("function$ alias(a, i, o) {}\n$ alias x=y").split("\n")[1], 'await __shljs.run(__shljs_file, 2, [__shljs.named("alias", alias), "x=y"], []);');
+  // A namespace does not override a built-in.
+  assert.equal(body('import command * as ns from "m";\n$ cd x\n$ up').split("\n").slice(1).join("\n"), [
+    'await __shljs.run(__shljs_file, 2, [__shljs.builtin("cd"), "x"], []);',
+    'await __shljs.run(__shljs_file, 3, [__shljs.lookup("up", [ns])], []);',
+  ].join("\n"));
+});
+
 test("a command function called by its name, and import command (PLAN 5.20)", () => {
   const src = [
     'import command { a, b as c } from "m";',

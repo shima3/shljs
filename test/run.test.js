@@ -457,6 +457,23 @@ test("the interactive mode remembers command functions by their names (PLAN 5.20
   assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), "> | | > ABC\n> $ xyz\n$ > > external\n> whisper\n> ");
 });
 
+test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
+  const r = run("override.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, ["now in sub", "back", "sub", "my alias x=y", "q", "b c", ""].join("\n"));
+  assert.equal(r.status, 0);
+});
+
+test("the interactive mode: a function$ of an earlier input overrides a built-in (PLAN 5.21)", () => {
+  const r = repl([
+    "function$ jobs(args, input, output) { output.put(\"my jobs\") }",
+    "$ jobs | cat",
+    "$ builtin jobs || 'echo' no job control",
+    "",
+  ].join("\n"));
+  assert.equal(r.stdout, "> > my jobs\n> no job control\n> ");
+});
+
 test("an input that fails with a SyntaxError does not forget the names (PLAN 5.20)", () => {
   const r = withRc({ "rc.shljs": 'import command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
     "function$ up(args, input, output) {",

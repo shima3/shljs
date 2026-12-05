@@ -936,7 +936,7 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
 // the first word: strings (literal words) and Values; shown is the
 // definition as alias prints it.
 const aliases = new Map();
-const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias"]);
+const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin"]);
 const ALIAS_NAME = /^[^\s=/'"`$\\|&;<>()]+$/;
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 function showValue(x) {

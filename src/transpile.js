@@ -411,7 +411,7 @@ class Scanner {
   }
 }
 
-const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias"]);
+const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin"]);
 const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
 // `alias -f NAME...` (PLAN 5.18): each NAME as NAME=${NAME}.
 const aliasF = (words) => words[0].text === "alias" && words[1]?.type === "literal" && !words[1].quoted && words[1].text === "-f";
@@ -467,7 +467,9 @@ function parseCommandLine(sc, pos) {
   const addSpecial = (value, at) => {
     // `export NAME=${...}` (PLAN 5.4), `alias NAME=${...}` (5.18), and
     // `NAME=${...}` before a command (5.12).
-    const head = words.length > 0 && words[0].type === "literal" ? words[0].text : null;
+    // (`builtin export NAME=${...}` too, PLAN 5.21.)
+    const at0 = words.length > 1 && words[0].type === "literal" && words[0].text === "builtin" ? 1 : 0;
+    const head = words.length > at0 && words[at0].type === "literal" ? words[at0].text : null;
     const exporting = head === "export" || head === "alias";
     const m = word && !word.quoted && word.value.type === "literal" && (head === "alias" ? /^([^\s=]+)=$/ : /^([A-Za-z_][A-Za-z0-9_]*)=$/).exec(word.value.text);
     if (m && (exporting || beforeCommand()) && !pending) {
@@ -693,23 +695,28 @@ const showsOnly = (words) => {
   return words.slice(1).every((w) => w.type === "literal" && !w.text.includes("=") && !(w.text === "-f" && !w.quoted));
 };
 
+// The rules of a built-in command: words are those of the stage st, after
+// `builtin` if it has one. generate checks them when it knows that the
+// first word is the built-in, not a command function of that name in scope
+// (PLAN 5.21).
+function checkBuiltin(sc, words, st, stages, pos, background) {
+  const name = words[0].text;
+  if (aliasF(words)) {
+    const names = words.slice(2);
+    if (names.length === 0) throw sc.error("alias -f needs the names of command functions", pos);
+    const bad = names.find((w) => w.type !== "literal" || w.quoted || !IDENTIFIER.test(w.text));
+    if (bad) throw sc.error(`alias -f takes names of command functions, as bare words: ${bad.type === "literal" ? bad.text : "a ${...} or a template literal"} is not one; write NAME=\${...}`, pos);
+  }
+  const why = name === "alias" ? "alias that defines" : `the built-in command ${name}`;
+  if (stages.length > 1 && !showsOnly(words)) throw sc.error(`${why} cannot be in a pipeline`, pos);
+  if (st.redirs.length > 0 && !showsOnly(words)) throw sc.error(`${why} cannot take redirections`, pos);
+  if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
+  if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
+}
+
 // The rules of a pipeline that parseCommandLine checks when it has read it.
 function checkPipeline(sc, stages, pos, background) {
   stages.forEach((st, k) => {
-    if (isBuiltin(st.words[0])) {
-      const name = st.words[0].text;
-      if (aliasF(st.words)) {
-        const names = st.words.slice(2);
-        if (names.length === 0) throw sc.error("alias -f needs the names of command functions", pos);
-        const bad = names.find((w) => w.type !== "literal" || w.quoted || !IDENTIFIER.test(w.text));
-        if (bad) throw sc.error(`alias -f takes names of command functions, as bare words: ${bad.type === "literal" ? bad.text : "a ${...} or a template literal"} is not one; write NAME=\${...}`, pos);
-      }
-      const why = name === "alias" ? "alias that defines" : `the built-in command ${name}`;
-      if (stages.length > 1 && !showsOnly(st.words)) throw sc.error(`${why} cannot be in a pipeline`, pos);
-      if (st.redirs.length > 0 && !showsOnly(st.words)) throw sc.error(`${why} cannot take redirections`, pos);
-      if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
-      if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
-    }
     const count = (fd, ops) => st.redirs.filter((r) => r.fd === fd && ops.includes(r.op)).length;
     if (count(0, ["<", "<$"]) > 1) throw sc.error("more than one redirection of the input", pos);
     if (count(1, [">", ">>", ">$"]) > 1) throw sc.error("more than one redirection of the output", pos);
@@ -736,22 +743,43 @@ function generate(sc, edit, how, named) {
   const { cmd, line } = edit;
   let capture = null;
   const pipeline = (item) => item.stages.map((st) => {
+    // The built-in that the stage runs, if it runs one: its words (after
+    // `builtin`), else null. A command function of the same name in scope
+    // comes first, unless the word is quoted (PLAN 5.21).
+    let words0 = st.words;
+    const head = words0[0];
+    if (isBuiltin(head) && head.text === "builtin" && (head.quoted || typeof named("builtin") !== "string")) {
+      const next = words0[1];
+      if (!next || !isBuiltin(next) || next.text === "builtin") {
+        throw sc.error(`builtin takes the name of a built-in command (${[...BUILTINS].filter((b) => b !== "builtin").join(", ")})${next?.type === "literal" ? `, not ${next.text}` : ""}`, edit.start);
+      }
+      words0 = words0.slice(1);
+    } else if (isBuiltin(head) && !head.quoted && typeof named(head.text) === "string") {
+      words0 = null;
+      if (st.words.some((w, k) => k > 0 && w.type === "assign") || aliasF(st.words)) {
+        throw sc.error(`${head.text} is a command function here; NAME=\${...} and -f work only for the built-in ${head.text} (write builtin ${head.text} for it)`, edit.start);
+      }
+    } else if (!isBuiltin(head)) {
+      words0 = null;
+    }
+    if (words0) checkBuiltin(sc, words0, st, item.stages, edit.start, cmd.background);
     // A quoted first word is a value, as `${"..."}`, so that no alias
     // replaces it (PLAN 5.18).
     // A bare word that names a command function in scope (or of
     // `import command`) calls it, unless an alias of that name replaces it
     // when it runs (PLAN 5.20).
     const first = (w) => {
-      if (isBuiltin(w)) return `__shljs.builtin(${JSON.stringify(w.text)})`;
+      if (words0) return `__shljs.builtin(${JSON.stringify(w.text)})`;
       if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
       const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
       if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
       if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
       return wordCode(w);
     };
-    const words = aliasF(st.words)
-      ? [first(st.words[0]), ...st.words.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
-      : st.words.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
+    const ws = words0 ?? st.words;
+    const words = words0 && aliasF(ws)
+      ? [first(ws[0]), ...ws.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
+      : ws.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
       if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;
