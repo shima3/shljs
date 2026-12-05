@@ -259,11 +259,12 @@ A matcher of `font-lock-keywords' that colours by itself and returns nil."
 Not a property (`o.function$'), an operator after the name `function$'
 \(`function$ in o'), a string, a comment or a command line."
   (save-match-data
-    (let ((b (match-beginning 0)))
-      (and (not (eq (char-before b) ?.))
-           (not (member (match-string 2) '("in" "of" "instanceof" "as")))
-           (not (nth 8 (syntax-ppss b)))
-           (not (get-text-property b 'shljs-command))))))
+    (save-excursion                     ; `syntax-ppss' moves point to B
+      (let ((b (match-beginning 0)))
+        (and (not (eq (char-before b) ?.))
+             (not (member (match-string 2) '("in" "of" "instanceof" "as")))
+             (not (nth 8 (syntax-ppss b)))
+             (not (get-text-property b 'shljs-command)))))))
 
 (defun shljs--match-function (limit)
   "Find the next `function$ name' before LIMIT, for `font-lock-keywords'.
