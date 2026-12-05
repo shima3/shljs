@@ -149,11 +149,14 @@ class Scanner {
   commandFunction(pos) {
     const rest = this.src.slice(this.i, this.i + 200);
     const m = /^[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(rest);
-    if (!m || ["in", "of", "instanceof", "as"].includes(m[1])) {
+    if (!m || ["in", "of", "instanceof", "as", "from"].includes(m[1])) {
       if (/^[ \t]*(?:\/\/[^\n]*)?\r?\n\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(rest) && this.lineKind() === "command") {
         throw this.error("write the name of a function$ on its line: function$ name(args, input, output) { ... }", pos);
       }
       return false;
+    }
+    if (this.last.type === "word" && this.last.value === "async") {
+      throw this.error("a function$ is async already; write it without async: function$ name(args, input, output) { ... }", pos);
     }
     if (this.last.type === "word" && this.last.value === "export") {
       throw this.error("export function$ is not supported yet; export the function from a plain module, or define it where it is used", pos);

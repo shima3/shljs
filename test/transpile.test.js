@@ -242,6 +242,8 @@ test("command functions", () => {
   fails("export function$ f(a, i, o) {}", /export function\$ is not supported yet/);
   // function$ is a name, unless a name follows on the same line (PLAN 5.20).
   assert.equal(body("let function$ = 1;\nfunction$ = function$ * 2;\nif (function$ in o) f(function$);\n"), "let function$ = 1;\nfunction$ = function$ * 2;\nif (function$ in o) f(function$);\n");
+  assert.equal(body('import function$ from "./m.js";\n'), 'import function$ from "./m.js";\n');
+  fails("async function$ f(a, i, o) {}", /^t\.shljs:1: a function\$ is async already/);
   fails("function$\nf(a, i, o) {}", /^t\.shljs:1: write the name of a function\$ on its line/);
   fails("command function f(a, i, o) {}", /^t\.shljs:1: command function is now written function\$/);
   fails("function $ f(a, i, o) {}", /^t\.shljs:1: write function\$ without a blank/);

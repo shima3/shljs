@@ -90,6 +90,7 @@ function cases(name, js) {
     has(t, "up", "entity.name.function.shljs");
     has(t, "ls", "entity.name.function.command.shljs");
     // A plain name, a comment and a string.
+    assert.ok(!tokenize(g, 'import function$ from "./m.js";').some(([, s]) => s.includes("storage.type.function.shljs")));
     assert.ok(!tokenize(g, "function$ = function$ in o;").some(([, s]) => s.includes("storage.type.function.shljs")));
     assert.ok(!tokenize(g, "// function$ x").some(([, s]) => s.includes("storage.type.function.shljs")));
     assert.ok(!tokenize(g, "const s = 'function$ y';").some(([, s]) => s.includes("storage.type.function.shljs")));

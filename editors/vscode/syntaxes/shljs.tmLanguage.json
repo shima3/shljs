@@ -23,7 +23,7 @@
   "repository": {
     "command-function": {
       "comment": "`function$ name` defines a command function (PLAN 3.3, 5.20): VS Code's JavaScript grammar reads `function$` as one name, so it is coloured here as `function` and a function name are. `function$` with no name after it on the line is a plain name.",
-      "match": "(?<![\\w$.])(function\\$)[ \\t]+(?!(?:in|of|instanceof|as)\\b)([A-Za-z_$][\\w$]*)",
+      "match": "(?<![\\w$.])(function\\$)[ \\t]+(?!(?:in|of|instanceof|as|from)\\b)([A-Za-z_$][\\w$]*)",
       "captures": {
         "1": {
           "name": "storage.type.function.shljs"

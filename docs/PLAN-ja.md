@@ -804,7 +804,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 #### 5 を作った結果（2026-12-05、M1）
 
-- 変換器（`src/transpile.js`）：語 `function$` の後に、空白（改行でない）と名前が続けば、`function$ ` を `async function ` にする（前の `command function ` と同じ）。名前が `in`、`of`、`instanceof`、`as` なら演算子などなので、ふつうの名前として手を入れない（`function$ = 1`、`function$ in o` も今のとおり）。文の初めの `function$` の後に、改行と `名前(` が続けば、「名前を同じ行に書く」というエラーにする。`command function 名前` と `function $ 名前` はエラー、`function $(` は警告（変換器の警告は、これが初め。`Scanner` の `warnings`）。
+- 変換器（`src/transpile.js`）：語 `function$` の後に、空白（改行でない）と名前が続けば、`function$ ` を `async function ` にする（前の `command function ` と同じ）。名前が `in`、`of`、`instanceof`、`as`、`from` なら演算子などなので（`from` は `import function$ from`。M4 のレビュー、2026-12-06）、ふつうの名前として手を入れない（`function$ = 1`、`function$ in o` も今のとおり）。文の初めの `function$` の後に、改行と `名前(` が続けば、「名前を同じ行に書く」というエラーにする。`command function 名前`、`function $ 名前` と `async function$ 名前` はエラー（`function$` は書かなくても async。M4 のレビュー、2026-12-06）、`function $(` は警告（変換器の警告は、これが初め。`Scanner` の `warnings`）。
 - ランタイムのエラーのことばは、`define it with function$` にした。「コマンド型関数」（command function）ということばは、そのまま使う。
 - テスト、`test/scripts/`、README を `function$` に書き換えた。
 - VS Code（`editors/vscode`）：`function$ 名前` を、`function` と同じ `storage.type.function` と、関数名の `entity.name.function` で色分けする注入の規則を足した（文字列、注釈、コマンド行の中は除く）。VS Code のアウトラインは、TextMate の文法からは作れず、言語サーバーが要るので、`function$` の関数は載らない（今の `.shljs` は、ふつうの関数も載らない）。
