@@ -1,0 +1,22 @@
+// The server of the shared drawing board (docs/PLAN-ja.md 5.24): it serves
+// web/ and runs, in data/, the commands that the pages ask for. The pages
+// share the board through data/board.log, with $ (web/board.shljs).
+//   shljs examples/board/server.shljs [PORT]
+import { serve } from "shljs/server";
+
+const here = import.meta.dirname;
+const data = `${here}/data`;
+const port = Number(process.argv[2] ?? 8080);
+
+// A new board each time the server starts.
+$ mkdir -p ${data}
+$ rm -f `${data}/board.log`
+$ touch `${data}/board.log`
+
+serve({
+  web: `${here}/web`,
+  root: data,
+  allow: ["printf", "tail", "wc"],
+  port,
+});
+console.log(`the board: http://127.0.0.1:${port}/`);
