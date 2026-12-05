@@ -676,7 +676,6 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 2026-12-05 に、ユーザーが npm に載せる前の部分を作ることと、入れ方を a（一つのパッケージに四つ）にすることを選んだ。作ったものに「作った」、まだのものに「まだ」と書く。
 
-
 - 作るもの：macOS の arm64 と x64、Linux の x64 と arm64 の `shljs-job`。Linux は musl で静的にリンクする（`x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl`）。glibc のバージョンに左右されないため。Windows はジョブ制御がないので作らない（5.8）。ヘルパーは crate を使わないので、どれも `cargo build --release --target ...` で作る（作った）。
 - 作る所（作った）：`.github/workflows/helpers.yml`。手で起動したときと、ヘルパー（`helper/`）、`src/helper.js`、`test/jobs.test.js`、このワークフローを変えたプルリクエストと `main` への push で走る。四つを作り、`file` でアーキテクチャと（Linux では）静的にリンクしたことを確かめ、artifact に残す。
 - 載せる所（まだ）：npm に載せる GitHub Actions のワークフロー。タグを押したとき、macOS のランナーで二つ、Linux のランナー（x64 と arm64）で二つ作り、一つのジョブに集めて `npm publish --provenance` する。provenance で、どのコミットとワークフローから作ったかを npm に残す。
@@ -688,7 +687,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - テスト（作った。`helpers.yml` の `package` のジョブ）：CI で、四つを `helper/bin/` に入れて `npm pack` したものを別のディレクトリに `--ignore-scripts` で入れ、配ったヘルパーでジョブ制御のテストが通ることを確かめる。ランナーで走らせられるのは、そのランナーのアーキテクチャのものだけなので、四つを次のように分ける（S5 のレビュー）。
   - 走らせてテストする：macOS の arm64（`macos-latest`）、Linux の x64（`ubuntu-24.04` など）、Linux の arm64（`ubuntu-24.04-arm` などの arm64 のランナー）。
   - 作るだけ：macOS の x64。`macos-latest` で `--target x86_64-apple-darwin` で作れるが、Rosetta がなければ走らせられない。x64 の macOS のランナー（`macos-13` など）が使えるうちは、そこで走らせてもよい。走らせないなら、`file` で x86_64 の Mach-O であることだけ確かめる。
-- 確かめること：macOS で、npm が展開した署名のない実行ファイルを Gatekeeper が止めないか（npm は quarantine の属性を付けないので止めない見込み）。
+- Gatekeeper（macOS）：npm が展開したものと `gh run download` で落としたものには quarantine の属性が付かないので、止めない（M1、2026-12-05、shima3/shljs#38 のレビュー）。ブラウザで落としたものは止める（ad-hoc の署名だけで、公証していないため）。公証は、ブラウザから配るときに考える。
 
 ## 6. 決めていないこと
 
