@@ -42,6 +42,31 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // The async functions that earlier inputs declared at the top level: their
   // calls in later inputs get await.
   const known = new Set();
+  // The command functions (and names of `import command`) that earlier
+  // inputs declared at the top level, as "command", and the namespaces of
+  // `import command * as`, as "namespace": a later input calls them by
+  // their names (PLAN 5.20).
+  const knownCommands = new Map();
+  const remember = (result) => {
+    for (const [name, isAsync] of result.top) {
+      if (isAsync) known.add(name);
+      else known.delete(name);
+      const kind = result.topCommands.get(name);
+      // Delete first, so that the namespaces stay in the order they were
+      // declared in.
+      knownCommands.delete(name);
+      if (kind) knownCommands.set(name, kind);
+    }
+  };
+  // The result of the input that runs, remembered when it has run, unless
+  // it failed before anything ran: a SyntaxError (as a name declared
+  // again) declares nothing, so the names are not forgotten (M4's review,
+  // shima3/shljs#44).
+  let pending = null;
+  const settle = (error) => {
+    if (pending && !(error instanceof repl.Recoverable) && error?.name !== "SyntaxError") remember(pending);
+    pending = null;
+  };
   // The repl reads the next line without waiting for an input that awaits.
   // From a terminal, the user waits; else (a pipe, a file) the lines are
   // given to the repl one by one, each when the one before has run.
@@ -160,6 +185,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
 
   server.eval = (text, context, file, answer) => {
     const done = (...args) => {
+      settle(args[0]);
       leave();
       buffering = args[0] instanceof repl.Recoverable;
       if (args[0] && !buffering) failed = true;
@@ -177,17 +203,14 @@ export function startRepl({ shell = false, rc = true } = {}) {
     if (mode === "sh" && !/^\s*\$\s/.test(src)) src = `$ ${src}`;
     let result;
     try {
-      result = transpile(src, { file: "repl", repl: true, known, warn });
+      result = transpile(src, { file: "repl", repl: true, known, knownCommands, warn });
     } catch (e) {
       if (!(e instanceof TranspileError)) return done(e);
       if (e.incomplete) return done(new repl.Recoverable(e));
       process.stderr.write(`shljs: ${e.message}\n`);
       return done(null);
     }
-    for (const [name, isAsync] of result.top) {
-      if (isAsync) known.add(name);
-      else known.delete(name);
-    }
+    pending = result;
     // shljs.preexec, with the input as it was typed (PLAN 5.20).
     const typed = text.replace(/\n$/, "");
     const before = textOf("preexec", typed);
@@ -208,6 +231,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // "error" on its domain (Node.js 22 and 24). Neither is a documented API.
   // A command that failed is shown by its message, without a stack.
   const shown = (error) => {
+    settle(error);
     leave();
     buffering = false;
     failed = true;
@@ -247,11 +271,8 @@ export function startRepl({ shell = false, rc = true } = {}) {
   async function runRc() {
     rcName = shownFile(rcFile);
     try {
-      const result = transpile(rcText, { file: rcName, repl: true, known, warn, rcDir: dirname(rcFile) });
-      for (const [name, isAsync] of result.top) {
-        if (isAsync) known.add(name);
-        else known.delete(name);
-      }
+      const result = transpile(rcText, { file: rcName, repl: true, known, knownCommands, warn, rcDir: dirname(rcFile) });
+      pending = result;
       server.context.__shljs_file = rcName;
       enter();
       // The repl answers by the callback, or (when the code throws) by
@@ -259,6 +280,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
       await new Promise((resolve) => {
         ready = () => { ready = () => {}; resolve(); };
         evaluate.call(server, result.code, server.context, rcFile, (error) => {
+          settle(error);
           if (error) process.stderr.write(`shljs: ${rcName}: ${error.message}\n`);
           ready();
         });

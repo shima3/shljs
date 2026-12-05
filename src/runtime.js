@@ -153,6 +153,23 @@ class Value {
 }
 export const v = (value) => new Value(value);
 
+// A bare first word that names a command function in scope, or a name of
+// `import command` (PLAN 5.20): fn is called, unless an alias of that name
+// replaces the word.
+class Named {
+  constructor(name, fn) { this.name = name; this.fn = fn; }
+}
+export const named = (name, fn) => new Named(name, fn);
+
+// A bare first word that no name in scope declares, where namespaces of
+// `import command * as` are seen (PLAN 5.20): the first command function of
+// that name in spaces is called, unless an alias replaces the word; with
+// none, it is an external command.
+class Lookup {
+  constructor(name, spaces) { this.name = name; this.spaces = spaces; }
+}
+export const lookup = (name, spaces) => new Lookup(name, spaces);
+
 const isIterable = (x) => x != null && typeof x !== "string" &&
   (typeof x[Symbol.iterator] === "function" || typeof x[Symbol.asyncIterator] === "function");
 
@@ -193,6 +210,17 @@ const NEXT = { next: true };
 // Works out one command of a pipeline and its redirections, opening the
 // files (into fds), before anything starts.
 function prepareStage(file, line, words, redirs, capture, last, fds) {
+  // A command function called by its name: an alias of the name comes first.
+  if (words[0] instanceof Named) {
+    const { name, fn } = words[0];
+    if (aliases.has(name)) words = [name, ...words.slice(1)];
+    else if (isCommand(fn)) words = [new Value(fn), ...words.slice(1)];
+    else throw new TypeError(`${file}:${line}: ${name} is ${typeof fn === "function" ? "a function that is not a command function" : describe(fn)}; import command takes command functions (define them with command function, or mark them with command() from "shljs")`);
+  } else if (words[0] instanceof Lookup) {
+    const { name, spaces } = words[0];
+    const fn = aliases.has(name) ? undefined : spaces.map((ns) => ns[name]).find(isCommand);
+    words = [fn ? new Value(fn) : name, ...words.slice(1)];
+  }
   // An alias replaces a bare first word, and so does the alias that it
   // begins with, but not the same name twice (PLAN 5.18).
   for (const seen = new Set(); typeof words[0] === "string" && aliases.has(words[0]) && !seen.has(words[0]);) {

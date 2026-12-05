@@ -1,0 +1,20 @@
+// Command functions for named.shljs to import with import command
+// (PLAN 5.20).
+import { command } from "shljs";
+
+export async function low(args, input, output) {
+  for await (const x of input) await output.put(x.toLowerCase());
+}
+command(low);
+
+export default async function shout(args, input, output) {
+  await output.put(`${args.join(" ")}!`);
+}
+command(shout);
+
+export function plain() {}
+
+export async function whisper(args, input, output) {
+  await output.put("whisper");
+}
+command(whisper);

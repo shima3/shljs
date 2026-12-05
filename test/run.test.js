@@ -415,3 +415,53 @@ test("shljs.prompt from the rc file", () => {
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, "J> 1\nJ> S$ ");
 });
+
+test("command functions called by their names, and import command (PLAN 5.20)", () => {
+  const r = run("named.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "[A B]", "xyz", "hey!", "external up: 127", "inner", "no inner here: 127",
+    "aliased", "AGAIN",
+    'notCommand is a function that is not a command function; import command takes command functions (define them with command function, or mark them with command() from "shljs")',
+    "whisper", "no shout: default is the name there", "external plain: 127", "aliased whisper",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
+test("the interactive mode remembers command functions by their names (PLAN 5.20)", () => {
+  const r = withRc({ "rc.shljs": 'import command { low } from "./namedlib.shljs";\nimport command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
+    "command function up(args, input, output) {",
+    "  for await (const x of input) await output.put(x.toUpperCase());",
+    "}",
+    "$ echo abc | up",
+    "$",
+    "echo XYZ | low",
+    "$",
+    "function up() {}",
+    "$ 'echo' q | up || 'echo' external",
+    "$ whisper",
+    "",
+  ].join("\n"));
+  // The prompt of a continued input is "| " from Node.js 24, "... " before.
+  assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), "> | | > ABC\n> $ xyz\n$ > > external\n> whisper\n> ");
+});
+
+test("an input that fails with a SyntaxError does not forget the names (PLAN 5.20)", () => {
+  const r = withRc({ "rc.shljs": 'import command * as lib from "./namedlib.shljs";\n', "namedlib.shljs": readFileSync(new URL("./scripts/namedlib.shljs", import.meta.url), "utf8") }, [
+    "command function up(args, input, output) {",
+    "  await output.put(\"UP\");",
+    "}",
+    "const up = 1",
+    "const lib = {}",
+    "$ up",
+    "$ whisper",
+    "",
+  ].join("\n"));
+  // (The repl shows the SyntaxError on stdout.)
+  assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), [
+    "> | | > Uncaught SyntaxError: Identifier 'up' has already been declared",
+    "> Uncaught SyntaxError: Identifier 'lib' has already been declared",
+    "> UP", "> whisper", "> ",
+  ].join("\n"));
+});

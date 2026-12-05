@@ -1,0 +1,59 @@
+// Command functions called by their names (PLAN 5.20).
+import command { low, plain as notCommand } from "./namedlib.shljs";
+import command loud from "./namedlib.shljs";
+import command * as lib from "./namedlib.shljs";
+import { devNull } from "node:os";
+
+command function up(args, input, output) {
+  for await (const x of input) await output.put(x.toUpperCase());
+}
+
+// A command function of the name of an external command: in its own body,
+// the name is the external command.
+command function printf(args, input, output) {
+  $ printf "[%s]" ${args} > ${output}
+}
+
+$ printf "a b" | up
+$ echo XyZ | low
+$ loud hey
+// Quoted: the external command.
+try {
+  $ 'up' 2> ${devNull}
+} catch (e) {
+  console.log("external up:", e.status);
+}
+{
+  command function inner(args, input, output) {
+    await output.put("inner");
+  }
+  $ inner
+}
+try {
+  $ inner 2> ${devNull}
+} catch (e) {
+  console.log("no inner here:", e.status);
+}
+// An alias of the name comes first.
+$ alias up='echo aliased'
+$ up
+$ unalias up
+$ echo again | up
+try {
+  $ notCommand
+} catch (e) {
+  console.log(e.message.replace(/^.*?:\d+: /, ""));
+}
+// Names looked up in the namespace lib: whisper is a command function
+// there; plain is not, and shout is not a name there (it is default), so
+// they are external commands. An alias comes first.
+$ whisper
+$ 'echo' DEFAULT | shout || echo "no shout: default is the name there"
+try {
+  $ plain 2> ${devNull}
+} catch (e) {
+  console.log("external plain:", e.status);
+}
+$ alias whisper='echo aliased whisper'
+$ whisper
+$ unalias whisper
