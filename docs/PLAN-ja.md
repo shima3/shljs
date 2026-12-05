@@ -699,9 +699,9 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 - 対話モードのときだけ、設定ファイル（中身は `.shljs` の文法）を、最初のプロンプトの前に、入力と同じ文脈（`repl` の文脈）で実行する。そこで定義した `const`、関数、`alias` は、後の入力から見える。スクリプトの実行では読まない（bash の `.bashrc` と同じ）。
 - 変換は、入力一つと同じにする。ファイル全体を一つの入力として変換し、トップレベルの async 関数の名前を覚える（5.6）。`import` 文は、入力と同じく書けない（`await import("...")` と書く）。それが不便なら、設定ファイルだけは `import` 文を `await import` に書き換えるかを決める。
-- 場所（2026-12-05、ユーザーが決めた）：`~/.config/shljs/rc.shljs`。`XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/shljs/rc.shljs`。macOS と Windows も同じで、Windows の `~` は `%USERPROFILE%`（ShlJS は Git Bash と使うので、`%APPDATA%` に分けない）。探すのはこの一か所だけで、`~/.shljsrc` は探さない。ファイルがなければ、何も言わずに始める。拡張子が `.shljs` なので、エディターの色分け（5.9）がそのまま効く。
+- 場所（2026-12-05、ユーザーが決めた）：`~/.config/shljs/rc.shljs`。`XDG_CONFIG_HOME` が絶対パスなら `$XDG_CONFIG_HOME/shljs/rc.shljs`（絶対パスでなければ、XDG の決まりのとおり無視する）。`~` は Node.js の `os.homedir()` で、Unix では `HOME`、Windows では `HOME` を見ずに `USERPROFILE` になる（Git Bash の `HOME` が `%USERPROFILE%` と違っても、`%USERPROFILE%` の下を見る。M1 のレビュー、shima3/shljs#40）。macOS と Windows も同じ場所で、Windows でも `%APPDATA%` に分けない（ShlJS は Git Bash と使うので）。探すのはこの一か所だけで、`~/.shljsrc` は探さない。ファイルがなければ、何も言わずに始める。拡張子が `.shljs` なので、エディターの色分け（5.9）がそのまま効く。
 - 失敗（変換のエラー、例外、`ShellError`）は、ファイルの名前と行を付けて出し、対話モードを続ける。
-- `--norc` で読まない。対話モードを走らせるテストは、`--norc` を付けるか、`HOME` を一時ディレクトリにする。今の `test/jobs.test.js` は後者でよいが、`test/run.test.js` の対話モードのテスト（`repl(...)`）は `HOME` を変えずに走らせるので、作るときに `--norc` を足す。そうしないと、開発する人の設定ファイルでテストの結果が変わる（M1 のレビュー、shima3/shljs#39）。
+- `--norc` で読まない。対話モードを走らせるテストは、`--norc` を付けるか、`HOME` を一時ディレクトリにして `XDG_CONFIG_HOME` を消す（`XDG_CONFIG_HOME` が先に見られるので、`HOME` を変えるだけでは、開発する人の設定ファイルを読むことがある。M1 のレビュー、shima3/shljs#40）。今の `test/jobs.test.js` は `HOME` だけを変えているので、作るときに `XDG_CONFIG_HOME` も消す。`test/run.test.js` の対話モードのテスト（`repl(...)`）は `HOME` を変えずに走らせるので、作るときに `--norc` を足す。そうしないと、開発する人の設定ファイルでテストの結果が変わる（M1 のレビュー、shima3/shljs#39）。
 - 決めること：
   - 環境変数（`SHLJS_RC` など）で場所を変えられるようにするか。
   - `--sh` で起動したとき、設定ファイルはシェルのモードとして読むか、JavaScript として読むか（S5 の案：いつも `.shljs` のファイルとして読む。コマンド行は `$ ` で書く）。
