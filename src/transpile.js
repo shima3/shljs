@@ -119,6 +119,25 @@ class Scanner {
     return /^['"\-]/.test(this.src[j] ?? "") || this.src.startsWith("${", j);
   }
 
+  // At `import` (from pos to this.i): an `import command { ... } from ...`
+  // (or `import command name from`, `import command * as ns from`)? Then
+  // records it to become `import`, and its names to be called by name, and
+  // returns true (PLAN 5.20). `import command from "m"` and
+  // `import command, {...}` import a binding named command.
+  importCommand(pos) {
+    if (this.last.type === "punct" && this.last.value === ".") return false;
+    const m = /^[ \t]+command[ \t]*(?=[{*]|[A-Za-z_$])/.exec(this.src.slice(this.i, this.i + 100));
+    if (!m) return false;
+    const rest = this.src.slice(this.i + m[0].length, this.i + m[0].length + 100);
+    if (/^from\b/.test(rest) && !/^from[ \t]+from\b/.test(rest)) return false;
+    if (m[0] === m[0].trimEnd() && /^[A-Za-z_$]/.test(rest)) return false;
+    const end = this.i + m[0].length;
+    this.edits.push({ start: pos, end, imp: true, line: this.lineAt(pos) });
+    this.i = end;
+    this.setLast({ type: "word", value: "import" });
+    return true;
+  }
+
   // At `command` (from pos to this.i): a `command function name(...)`? Then
   // records it to become `async function` and returns true (PLAN 3.3).
   commandFunction(pos) {
@@ -228,6 +247,7 @@ class Scanner {
         // Each `do` waits for its `while`, which has no body.
         if (word === "do") this.doPending[this.stack.length] = (this.doPending[this.stack.length] ?? 0) + 1;
         if (word === "command" && this.commandFunction(s)) continue;
+        if (word === "import" && this.importCommand(s)) continue;
         if (word === "class") this.classPending = true;
         if (word === "case" || word === "default") this.casePending = this.stack.length;
         this.setLast({ type: "word", value: word });
@@ -662,14 +682,25 @@ const wordCode = (w) => {
 
 // The JavaScript for a command line. how(name) tells how a name is declared
 // where it stands (see scope.js).
-function generate(sc, edit, how) {
+// named(name) tells whether a bare first word calls a command function by
+// its name there (PLAN 5.20).
+function generate(sc, edit, how, named) {
   if (edit.fn) return "async function ";
+  if (edit.imp) return "import ";
   const { cmd, line } = edit;
   let capture = null;
   const pipeline = (item) => item.stages.map((st) => {
     // A quoted first word is a value, as `${"..."}`, so that no alias
     // replaces it (PLAN 5.18).
-    const first = (w) => (isBuiltin(w) ? `__shljs.builtin(${JSON.stringify(w.text)})` : w.type === "literal" && w.quoted ? `__shljs.v(${JSON.stringify(w.text)})` : wordCode(w));
+    // A bare word that names a command function in scope (or of
+    // `import command`) calls it, unless an alias of that name replaces it
+    // when it runs (PLAN 5.20).
+    const first = (w) => {
+      if (isBuiltin(w)) return `__shljs.builtin(${JSON.stringify(w.text)})`;
+      if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
+      if (w.type === "literal" && IDENTIFIER.test(w.text) && named(w.text) !== null) return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
+      return wordCode(w);
+    };
     const words = aliasF(st.words)
       ? [first(st.words[0]), ...st.words.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
       : st.words.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
@@ -753,7 +784,7 @@ function keepLines(original, text) {
 // its import declarations at the top level become `await import(...)` at
 // the head, and a relative path in them or in `import("./...")` is resolved
 // from rcDir.
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, rcDir = null }) {
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null }) {
   const sc = new Scanner(src, file);
   let edits;
   try {
@@ -781,17 +812,20 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // Read the source with each command line as a call, to find out where
   // names are declared, which functions become async and where `await` goes.
   const fnEdits = edits.filter((e) => e.fn);
-  const shapes = edits.map((e, k) => (e.fn ? "async function " : keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
+  const shapes = edits.map((e, k) => (e.fn ? "async function " : e.imp ? "import " : keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
   // A position in src as one in the shape.
   const toShape = (pos) => {
     let delta = 0;
     edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
     return pos + delta;
   };
-  let found, hoisted, commands, top, imports, dynImports, asyncInserts, warnings, errors;
+  let found, named, hoisted, commands, top, topCommands, imports, dynImports, asyncInserts, warnings, errors;
   const shape = join(shapes);
   try {
-    ({ found, hoisted, commands, top, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(shape, new Set(fnEdits.map((e) => toShape(e.start))), known));
+    ({ found, named, hoisted, commands, top, topCommands, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(
+      shape, new Set(fnEdits.map((e) => toShape(e.start))), known,
+      new Set(edits.filter((e) => e.imp).map((e) => toShape(e.start))), knownCommands,
+    ));
   } catch (e) {
     if (e instanceof SyntaxError && e.loc) {
       const incomplete = (e.raisedAt ?? e.pos) >= shape.trimEnd().length || /^Unterminated/.test(e.message);
@@ -804,7 +838,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     throw new TranspileError(`${file}:${line}: ${message}`, line);
   }
   for (const [line, message] of warnings.sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
-  const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null)));
+  const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null), named.get(k) ?? (() => null)));
   // A position in the shape (the source with the calls) as one in src.
   const toSource = (pos) => {
     let delta = 0;
@@ -838,7 +872,11 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     };
     const spec = (s) => JSON.stringify(rcSpecifier(s, rcDir));
     for (const decl of imports) {
-      const [start, end] = inSource(decl);
+      let start = toSource(decl.start);
+      const end = toSource(decl.end);
+      // `import command`: its edit (`import `) goes too.
+      const k = edits.findIndex((e) => e.imp && e.start === start);
+      if (k >= 0) { texts[k] = ""; start = edits[k].end; }
       head += `${importCode(decl, spec)} `;
       inserts.push([start, keepLines(src.slice(start, end), ""), end]);
     }
@@ -848,7 +886,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     }
   }
   const out = join(texts, inserts);
-  if (repl) return { code: head + marks + out, top };
+  if (repl) return { code: head + marks + out, top, topCommands };
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; ${marks}`;
   if (out.startsWith("#!")) {

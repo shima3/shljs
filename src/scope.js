@@ -63,12 +63,15 @@ function lexicalDecls(body, scope) {
       scope.names.set(s.id.name, s.type === "ClassDeclaration" ? "class" : "function");
       if (s.type === "FunctionDeclaration") scope.fns.set(s.id.name, s);
     } else if (s.type === "ImportDeclaration") {
-      for (const sp of s.specifiers) scope.names.set(sp.local.name, "import");
+      for (const sp of s.specifiers) {
+        scope.names.set(sp.local.name, "import");
+        scope.imports.set(sp.local.name, s);
+      }
     }
   }
 }
 
-const newScope = (parent) => ({ names: new Map(), fns: new Map(), captured: new Set(), parent });
+const newScope = (parent) => ({ names: new Map(), fns: new Map(), imports: new Map(), captured: new Set(), parent });
 
 // The function that name holds where scope is, if it is declared as one
 // (function f, const f = () => ...); else null.
@@ -172,13 +175,25 @@ function declare(scope, name) {
 // name declared at the top level, whether it is an async function.
 const KNOWN = { type: "Known", async: true };
 
-export function analyze(src, fnStarts = new Set(), known = null) {
+// importStarts has the positions of the `import command` declarations, and
+// knownCommands the names of the command functions that earlier inputs of
+// the interactive mode declared at the top level (PLAN 5.20). named has,
+// for each command line N, a function that tells whether a bare first word
+// name calls a command function by its name: "function" (a command
+// function), "import" (a name of `import command`), "known" (of an earlier
+// input) or null (an external command, also for the name of a command
+// function in its own body). topCommands tells, for each name declared at
+// the top level, whether it is one of those.
+export function analyze(src, fnStarts = new Set(), known = null, importStarts = new Set(), knownCommands = null) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
     allowAwaitOutsideFunction: true, locations: true,
   });
   setParents(ast);
   const found = new Map();
+  const named = new Map();
+  // The functions that the visit is in, outermost first.
+  const around = [];
   const switches = [];
   const commands = [];
   // For await (PLAN 3.11, 5.5): the function that the visit is in (null at
@@ -222,6 +237,7 @@ export function analyze(src, fnStarts = new Set(), known = null) {
         for (const p of node.params) for (const n of patternNames(p)) s.names.set(n, "param");
         const [outer, outerParams] = [cur, inParams];
         cur = info;
+        around.push(node);
         inParams = true;
         for (const p of node.params) visit(p, s);
         inParams = false;
@@ -232,6 +248,7 @@ export function analyze(src, fnStarts = new Set(), known = null) {
         } else {
           visit(node.body, s);
         }
+        around.pop();
         [cur, inParams] = [outer, outerParams];
         return;
       }
@@ -317,6 +334,8 @@ export function analyze(src, fnStarts = new Set(), known = null) {
         const e = node.expression;
         if (e.type === "CallExpression" && e.callee.type === "Identifier" && e.callee.name === "__shljs_cmd") {
           found.set(e.arguments[0].value, (name) => declare(scope, name));
+          const inside = new Set(around);
+          named.set(e.arguments[0].value, (name) => commandName(scope, name, inside));
           if (cur && cur.cmdLine === null) cur.cmdLine = node.loc.start.line;
           return;
         }
@@ -331,6 +350,24 @@ export function analyze(src, fnStarts = new Set(), known = null) {
   function visitAll(v, scope) {
     if (Array.isArray(v)) for (const c of v) visit(c, scope);
     else visit(v, scope);
+  }
+
+  // How a bare first word name is a command function where scope is (see
+  // named above); inside has the functions that the command line is in.
+  function commandName(scope, name, inside) {
+    for (let s = scope; s; s = s.parent) {
+      if (s.names.has(name)) {
+        const kind = s.names.get(name);
+        if (kind === "function") {
+          const fn = s.fns.get(name);
+          return fn && fnStarts.has(fn.start) && !inside.has(fn) ? "function" : null;
+        }
+        if (kind === "import") return importStarts.has(s.imports.get(name).start) ? "import" : null;
+        return null;
+      }
+      if (s.captured.has(name)) return null;
+    }
+    return knownCommands && knownCommands.has(name) ? "known" : null;
   }
 
   visit(ast, null);
@@ -353,7 +390,9 @@ export function analyze(src, fnStarts = new Set(), known = null) {
     if (node.type === "ImportExpression" && node.source.type === "Literal" && typeof node.source.value === "string") dynImports.push(node.source);
     for (const key of Object.keys(node)) if (key !== "parent") walk(node[key]);
   })(ast);
-  return { found, hoisted, commands, top, imports, dynImports, ...result };
+  const topCommands = new Map();
+  for (const name of top.keys()) topCommands.set(name, commandName(program, name, new Set()) !== null && program.names.has(name));
+  return { found, named, hoisted, commands, top, topCommands, imports, dynImports, ...result };
 }
 
 // Whether node is where an expression statement begins.

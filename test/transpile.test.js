@@ -442,3 +442,27 @@ test("the rc file: import declarations and import() (PLAN 5.20)", () => {
   // Not the rc file: as before.
   assert.equal(transpile('import "m";\n', { file: "repl", repl: true, known: new Set() }).code, 'import "m";\n');
 });
+
+test("a command function called by its name, and import command (PLAN 5.20)", () => {
+  const src = [
+    'import command { a, b as c } from "m";',
+    'import command d from "n";',
+    'import command from "o";',
+    "command function f(args, input, output) {",
+    "  $ f x",
+    "}",
+    "function g() {}",
+    "$ f | a | c | d | g | command",
+    "$ 'f' ${f}",
+    "",
+  ].join("\n");
+  const lines = body(src).split("\n");
+  assert.equal(lines[0], '__shljs.command(f); import { a, b as c } from "m";');
+  assert.equal(lines[1], 'import d from "n";');
+  // `import command from` imports a binding named command.
+  assert.equal(lines[2], 'import command from "o";');
+  // In its own body, f is the external command.
+  assert.equal(lines[4], '  await __shljs.run(__shljs_file, 5, ["f", "x"], []);');
+  assert.equal(lines[7], 'await __shljs.run(__shljs_file, 8, [__shljs.named("f", f)], [], [[[__shljs.named("a", a)], []], [[__shljs.named("c", c)], []], [[__shljs.named("d", d)], []], [["g"], []], [["command"], []]]);');
+  assert.equal(lines[8], 'await __shljs.run(__shljs_file, 9, [__shljs.v("f"), __shljs.v((f))], []);');
+});
