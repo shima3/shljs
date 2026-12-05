@@ -1,0 +1,33 @@
+// Built-ins as commands of a pipeline (PLAN 5.21): alias that shows can be
+// in a pipeline and take redirections; cd sets PWD and OLDPWD.
+import { readFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+function$ backwards(args, input, output) {
+  const all = [];
+  for (const x of input) all.push(x);
+  for (const x of all.reverse()) output.put(x);
+}
+function$ up(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
+}
+$ alias zz='echo z' aa='echo a'
+$ alias | backwards
+$ alias aa | up
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "shljs-")));
+$ alias > ${join(dir, "aliases.txt")}
+console.log(readFileSync(join(dir, "aliases.txt"), "utf8").trim().split("\n").length);
+$ alias zz >$ shown
+for await (const x of shown) console.log(`got ${x}`);
+$ alias nope | cat || echo no nope
+// Windows keeps PWD as it is (its programs do not use it).
+const here = process.cwd();
+$ cd ${dir}
+if (process.platform === "win32") {
+  console.log("PWD", "PWD");
+} else {
+  $ printenv PWD >$ [pwd]
+  console.log(env.PWD === dir && pwd === dir ? "PWD" : `PWD ${env.PWD} ${pwd}`, env.OLDPWD === realpathSync(here) ? "PWD" : `OLDPWD ${env.OLDPWD}`);
+}
+$ cd ${here}
+rmSync(dir, { recursive: true });

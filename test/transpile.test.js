@@ -412,7 +412,16 @@ test("alias: NAME=${...}, and a quoted first word is a value (PLAN 5.18)", () =>
     'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("ll", __shljs.v((f))), __shljs.assign("l.s", __shljs.v(([\"ls\"]))), "x=a b"], []);');
   assert.equal(body("$ 'll' a | \"ls\" b | l\\l"),
     'await __shljs.run(__shljs_file, 1, [__shljs.v("ll"), "a"], [], [[[__shljs.v("ls"), "b"], []], [[__shljs.v("ll")], []]]);');
-  fails("$ alias | cat", /built-in command alias cannot be in a pipeline/);
+  // alias that shows, and jobs, can be in a pipeline and take redirections
+  // (PLAN 5.21); alias that defines cannot.
+  assert.equal(body("$ alias | sort"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias")], [], [[["sort"], []]]);');
+  assert.equal(body("$ alias ll > out"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), "ll"], [{ fd: 1, op: ">", target: "out" }]);');
+  assert.equal(body("$ jobs | cat"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("jobs")], [], [[["cat"], []]]);');
+  fails("$ alias ll='ls -l' | cat", /alias that defines cannot be in a pipeline/);
+  fails("$ alias ll=${f} > out", /alias that defines cannot take redirections/);
+  fails("$ alias -f ll | cat", /alias that defines cannot be in a pipeline/);
+  fails("$ unalias ll | cat", /built-in command unalias cannot be in a pipeline/);
+  fails("$ alias &", /alias cannot run in the background/);
   assert.equal(body("$ alias -f ll up"),
     'await __shljs.run(__shljs_file, 1, [__shljs.builtin("alias"), __shljs.assign("ll", __shljs.v((ll)), true), __shljs.assign("up", __shljs.v((up)), true)], []);');
   fails("$ alias -f", /alias -f needs the names/);

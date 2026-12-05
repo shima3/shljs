@@ -88,7 +88,7 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux needs the helper. If
 
 ## Running
 
-Stage 7 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`), lists of them (`&&`, `||`, `;`, `&` at the end), and the built-in commands `cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias` and `unalias`. A function that has a command line becomes `async`, and its calls in the same file get `await` (docs/PLAN-ja.md, 5.5). It needs Node.js 22.15 or later and the package acorn (`npm install`):
+Stage 7 runs pipelines (`|`) of external commands and command functions, with redirections (`<`, `>`, `>>`, `<$`, `>$`, `2>`, `2>&1`), lists of them (`&&`, `||`, `;`, `&` at the end), and the built-in commands `cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias` and `unalias`. `jobs` and `alias` without definitions can be in a pipeline and take redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`); the other built-ins change the shell, and cannot. `cd` sets `PWD` and `OLDPWD`, as in bash (not on Windows) (docs/PLAN-ja.md, 5.21). A function that has a command line becomes `async`, and its calls in the same file get `await` (docs/PLAN-ja.md, 5.5). It needs Node.js 22.15 or later and the package acorn (`npm install`):
 
 ```
 bin/shljs.js script.shljs [ARG ...]

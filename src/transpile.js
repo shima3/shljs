@@ -682,6 +682,17 @@ function readPattern(sc, src, i, at) {
   return { elements, rest, names, count: rest === null ? elements.length : Infinity, end: close + 1 };
 }
 
+// A built-in that only shows something, and so can be in a pipeline and
+// take redirections (PLAN 5.21): jobs, and alias without definitions (bare
+// names, no NAME=..., no -f). The others change the shell, which a command
+// of a pipeline must not do.
+const showsOnly = (words) => {
+  const name = words[0].text;
+  if (name === "jobs") return true;
+  if (name !== "alias") return false;
+  return words.slice(1).every((w) => w.type === "literal" && !w.text.includes("=") && !(w.text === "-f" && !w.quoted));
+};
+
 // The rules of a pipeline that parseCommandLine checks when it has read it.
 function checkPipeline(sc, stages, pos, background) {
   stages.forEach((st, k) => {
@@ -693,8 +704,9 @@ function checkPipeline(sc, stages, pos, background) {
         const bad = names.find((w) => w.type !== "literal" || w.quoted || !IDENTIFIER.test(w.text));
         if (bad) throw sc.error(`alias -f takes names of command functions, as bare words: ${bad.type === "literal" ? bad.text : "a ${...} or a template literal"} is not one; write NAME=\${...}`, pos);
       }
-      if (stages.length > 1) throw sc.error(`the built-in command ${name} cannot be in a pipeline`, pos);
-      if (st.redirs.length > 0) throw sc.error(`the built-in command ${name} cannot take redirections`, pos);
+      const why = name === "alias" ? "alias that defines" : `the built-in command ${name}`;
+      if (stages.length > 1 && !showsOnly(st.words)) throw sc.error(`${why} cannot be in a pipeline`, pos);
+      if (st.redirs.length > 0 && !showsOnly(st.words)) throw sc.error(`${why} cannot take redirections`, pos);
       if (background) throw sc.error(`the built-in command ${name} cannot run in the background`, pos);
       if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
     }

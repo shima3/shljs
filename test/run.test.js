@@ -277,6 +277,16 @@ test("alias and unalias (PLAN 5.18)", () => {
   assert.equal(r.status, 0);
 });
 
+test("built-ins in a pipeline and with redirections; cd sets PWD (PLAN 5.21)", () => {
+  const r = run("builtinpipe.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "alias zz='echo z'", "alias aa='echo a'", "ALIAS AA='ECHO A'", "2",
+    "got alias zz='echo z'", "no nope", "PWD PWD", "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("alias: a value that cannot be one", () => {
   const r = run("aliasbad.shljs");
   assert.match(r.stderr, /alias: x: the value is an object; write a command function, an array or a string/);
