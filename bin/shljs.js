@@ -46,7 +46,7 @@ async function runScript(argv) {
       process.stdout.write(transpileFile(path));
       process.exit(0);
     }
-    installHooks(entryUrl);
+    installHooks({ entryUrl });
     process.argv = [process.argv[0], path, ...argv.slice(1)];
     await import(entryUrl);
   } catch (e) {

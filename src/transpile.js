@@ -4,6 +4,7 @@
 // is one external command with arguments and redirections; pipes and
 // operators are errors until their stages.
 
+import { isBuiltin as isBuiltinModule } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { analyze } from "./scope.js";
@@ -835,7 +836,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
       const at = [toSource(node.start), toSource(node.end)];
       return src.slice(...at) === shape.slice(node.start, node.end) ? at : null;
     };
-    const spec = (s) => JSON.stringify(/^\.\.?\//.test(s) ? pathToFileURL(resolve(rcDir, s)).href : s);
+    const spec = (s) => JSON.stringify(rcSpecifier(s, rcDir));
     for (const decl of imports) {
       const [start, end] = inSource(decl);
       head += `${importCode(decl, spec)} `;
@@ -843,7 +844,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     }
     for (const literal of dynImports) {
       const at = inSource(literal);
-      if (at && /^\.\.?\//.test(literal.value)) inserts.push([at[0], spec(literal.value), at[1]]);
+      if (at && rcSpecifier(literal.value, rcDir) !== literal.value) inserts.push([at[0], spec(literal.value), at[1]]);
     }
   }
   const out = join(texts, inserts);
@@ -855,6 +856,18 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     return prelude + (nl < 0 ? "" : out.slice(nl));
   }
   return prelude + out;
+}
+
+// A specifier of an import of the rc file, resolved from its directory rcDir
+// (PLAN 5.20): a relative path becomes a file URL; a package (or `#name`)
+// gets the prefix shljs-rc:, which the hooks (src/hooks.js) resolve as if the
+// rc file imported it. Other specifiers stay: URLs, absolute paths, builtin
+// modules and "shljs".
+export const RC_PREFIX = "shljs-rc:";
+function rcSpecifier(s, rcDir) {
+  if (/^\.\.?\//.test(s)) return pathToFileURL(resolve(rcDir, s)).href;
+  if (s === "shljs" || s.startsWith("/") || s.includes(":") || isBuiltinModule(s)) return s;
+  return RC_PREFIX + s;
 }
 
 // An import declaration of the rc file as `await import(...)` (PLAN 5.20);

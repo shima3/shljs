@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { transpile } from "./transpile.js";
+import { RC_PREFIX, transpile } from "./transpile.js";
 
 export const runtimeUrl = new URL("./runtime.js", import.meta.url).href;
 
@@ -25,10 +25,16 @@ export function transpileFile(file) {
   return transpile(readFileSync(file, "utf8"), { file: shown(file), runtimeUrl, warn });
 }
 
-export function installHooks(entryUrl = null) {
+// entryUrl: the script, whatever its name. rcUrl: the rc file of the
+// interactive mode, from which a package that it imports is resolved (the
+// transpiler gives it the prefix shljs-rc:, PLAN 5.20).
+export function installHooks({ entryUrl = null, rcUrl = null } = {}) {
   registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier === "shljs") return { url: runtimeUrl, shortCircuit: true };
+      if (specifier.startsWith(RC_PREFIX) && rcUrl !== null) {
+        return nextResolve(specifier.slice(RC_PREFIX.length), { ...context, parentURL: rcUrl });
+      }
       return nextResolve(specifier, context);
     },
     load(url, context, nextLoad) {

@@ -422,6 +422,9 @@ test("the rc file: import declarations and import() (PLAN 5.20)", () => {
     'import "side";',
     'import d, { a as b, "c-d" as cd } from "./lib.js";',
     'import * as ns from "m";',
+    'import { readFileSync } from "node:fs";',
+    'import { join } from "path";',
+    'import { v } from "shljs";',
     'import e, * as ns2 from "../up.js";',
     'import j from "./a.json" with { type: "json" };',
     'const m = await import("./dyn.js");',
@@ -430,10 +433,10 @@ test("the rc file: import declarations and import() (PLAN 5.20)", () => {
   ].join("\n");
   const { code } = transpile(src, { file: "rc", repl: true, known: new Set(), rcDir: dir });
   assert.equal(code, [
-    `await import("side"); const { default: d, a: b, "c-d": cd } = await import(${url("lib.js")}); const ns = await import("m"); const ns2 = await import(${url("../up.js")}), e = ns2.default; const { default: j } = await import(${url("a.json")}, { with: { type: "json" } }); use(a);`,
-    "", "", "", "", "",
+    `await import("shljs-rc:side"); const { default: d, a: b, "c-d": cd } = await import(${url("lib.js")}); const ns = await import("shljs-rc:m"); const { readFileSync: readFileSync } = await import("node:fs"); const { join: join } = await import("path"); const { v: v } = await import("shljs"); const ns2 = await import(${url("../up.js")}), e = ns2.default; const { default: j } = await import(${url("a.json")}, { with: { type: "json" } }); use(a);`,
+    "", "", "", "", "", "", "", "",
     `const m = await import(${url("dyn.js")});`,
-    'await __shljs.run(__shljs_file, 8, ["echo", __shljs.v((await import("./kept.js")))], []);',
+    'await __shljs.run(__shljs_file, 11, ["echo", __shljs.v((await import("./kept.js")))], []);',
     "",
   ].join("\n"));
   // Not the rc file: as before.

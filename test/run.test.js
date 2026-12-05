@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
@@ -290,7 +290,10 @@ function withRc(files, input, ...args) {
   const config = realpathSync(mkdtempSync(join(tmpdir(), "shljs-rc-")));
   try {
     mkdirSync(join(config, "shljs"));
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(config, "shljs", name), text);
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(config, "shljs", name)), { recursive: true });
+      writeFileSync(join(config, "shljs", name), text);
+    }
     const r = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", input, env: { ...process.env, XDG_CONFIG_HOME: config } });
     return { ...r, rc: join(config, "shljs", "rc.shljs") };
   } finally {
@@ -303,6 +306,7 @@ const rcFiles = {
     "const early = answer + 1;",
     'import answer, { greet as hello } from "./lib.js";',
     'import * as ns from "./lib.js";',
+    'import { pkg } from "pkg";',
     'const { up } = await import("./up.shljs");',
     "$ alias -f up",
     "$ alias two='echo two'",
@@ -312,6 +316,11 @@ const rcFiles = {
     "$ alias -f hi",
     "",
   ].join("\n"),
+  // A package next to the rc file: found from there, not from the working
+  // directory, by its "import" condition.
+  "node_modules/pkg/package.json": '{ "name": "pkg", "exports": { "import": "./esm.mjs", "require": "./cjs.cjs" } }\n',
+  "node_modules/pkg/esm.mjs": 'export const pkg = "pkg esm";\n',
+  "node_modules/pkg/cjs.cjs": 'exports.pkg = "pkg cjs";\n',
   "lib.js": 'export const greet = (n) => `hello ${n}`;\nexport default 42;\n',
   "up.shljs": [
     'import { command } from "shljs";',
@@ -324,9 +333,9 @@ const rcFiles = {
 };
 
 test("the rc file of the interactive mode (PLAN 5.20)", () => {
-  const r = withRc(rcFiles, 'early\nhello("rc")\nns.default\n$ echo abc | up\n$ two\n$ hi there\n');
+  const r = withRc(rcFiles, 'early\nhello("rc")\nns.default\npkg\n$ echo abc | up\n$ two\n$ hi there\n');
   assert.equal(r.stderr, "");
-  assert.equal(r.stdout, "> 43\n> 'hello rc'\n> 42\n> ABC\n> two\n> hi there\n> ");
+  assert.equal(r.stdout, "> 43\n> 'hello rc'\n> 42\n> 'pkg esm'\n> ABC\n> two\n> hi there\n> ");
   assert.equal(r.status, 0);
 });
 

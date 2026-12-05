@@ -710,6 +710,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - 選ばなかった案：設定ファイルをふつうのモジュールとして読み、`export` したものだけを対話モードの名前にする。`import` はそのまま使えるが、関数ごとに `export` が要り、まだ書けない `export command function` も作ることになるため。
 - 場所（2026-12-05、ユーザーが決めた）：`~/.config/shljs/rc.shljs`。`XDG_CONFIG_HOME` が絶対パスなら `$XDG_CONFIG_HOME/shljs/rc.shljs`（絶対パスでなければ、XDG の決まりのとおり無視する）。`~` は Node.js の `os.homedir()` で、Unix では `HOME`、Windows では `HOME` を見ずに `USERPROFILE` になる（Git Bash の `HOME` が `%USERPROFILE%` と違っても、`%USERPROFILE%` の下を見る。M1 のレビュー、shima3/shljs#40）。macOS と Windows も同じ場所で、Windows でも `%APPDATA%` に分けない（ShlJS は Git Bash と使うので）。探すのはこの一か所だけで、`~/.shljsrc` は探さない。ファイルがなければ、何も言わずに始める。拡張子が `.shljs` なので、エディターの色分け（5.9）がそのまま効く。
 - 失敗（変換のエラー、例外、`ShellError`）は、ファイルの名前と行を付けて出し、対話モードを続ける。
+- 失敗したところで、設定ファイルは止まる（2026-12-05、M4 のレビュー（shima3/shljs#42）を受けて、ユーザーが決めた）。ファイル全体が一つの入力で、失敗はスクリプトと同じく投げるので、その後ろの行は走らない。変換のエラーなら、どの行も走らない。bash の `.bashrc` は失敗したコマンドの後も続けるが、ShlJS はスクリプトと同じにする。失敗してよいコマンド（`$ ssh-add` など）は、`$ ssh-add || true` か `try { ... } catch {}` で書く（README にも書く）。
 - `--norc` で読まない。対話モードを走らせるテストは、`--norc` を付けるか、`HOME` を一時ディレクトリにして `XDG_CONFIG_HOME` を消す（`XDG_CONFIG_HOME` が先に見られるので、`HOME` を変えるだけでは、開発する人の設定ファイルを読むことがある。M1 のレビュー、shima3/shljs#40）。今の `test/jobs.test.js` は `HOME` だけを変えているので、作るときに `XDG_CONFIG_HOME` も消す。`test/run.test.js` の対話モードのテスト（`repl(...)`）は `HOME` を変えずに走らせるので、作るときに `--norc` を足す。そうしないと、開発する人の設定ファイルでテストの結果が変わる（M1 のレビュー、shima3/shljs#39）。
 - 場所を変える環境変数（`SHLJS_RC` など）は作らない。場所は `XDG_CONFIG_HOME` で変える（`XDG_CONFIG_HOME=/tmp/try shljs` は `/tmp/try/shljs/rc.shljs` を読む）。一つのファイルを直に指す `--rc ファイル` は、要るようになったら考える。
 
@@ -719,6 +720,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - 失敗の出し方：変換のエラーと `ShellError` は `shljs: ファイル:行: ...`。設定ファイルが import した `.shljs` の変換のエラーも同じ形で出す（入力から import したときも）。JavaScript の例外は、`repl` のいつもの出し方で、スタックに設定ファイルのパスと行が出る（`repl` の評価に設定ファイルのパスを名前として渡す）。読めない設定ファイル（ディレクトリなど）は、`shljs: パス: ...` と出して続ける。
 - 変換器（`src/transpile.js`、`src/scope.js`）：`transpile` の `rcDir` で、設定ファイルとして変換する。トップレベルの `import` 文を前置きにまとめ、元の行は空にする。文字列リテラルの相対パスの `import()` を書き換えるのは、コマンド行の外だけで、`$ echo ${await import("./x.js")}` のようなコマンド行の中のものは書き換えない（今いるディレクトリから決まる）。
 - フック（`src/hooks.js`）：`"shljs"` の解決と `.shljs` の変換のフックを、スクリプトの実行（`bin/shljs.js`）から分けて、対話モードでも登録する。
+- パッケージの import（2026-12-05、M4 のレビュー（shima3/shljs#42）を受けて、ユーザーが決めた）：設定ファイルの `import` 文と、コマンド行の外の文字列リテラルの `import()` のパッケージ（`"foo"`、`"#name"`）は、起動したディレクトリでなく、設定ファイルから決める（`~/.config/shljs/node_modules/foo` を読める）。初めは相対パスだけを書き換えたので、パッケージは起動したディレクトリから決まり、起動する場所で設定ファイルの意味が変わった。作り方：変換器がその名前に `shljs-rc:` を前に付け（`await import("shljs-rc:foo")`）、フックの `resolve` がそれを外して、`parentURL` を設定ファイルの URL にして Node.js の決め方（`exports` の `import` の条件など）に渡す。`"shljs"`、組み込みモジュール（`node:fs`、`fs`）、URL（`:` を含むもの）、絶対パスは、そのままにする。
 - `bin/shljs.js`：対話モードの引数は `--sh` と `--norc` を、どの順でも一つずつ書ける（同じものを二度書けば、使い方を出して終了状態 2）。
 - テスト：`test/run.test.js` の対話モードのテストは `--norc` で走らせる。設定ファイルのテスト（3 件）は、`XDG_CONFIG_HOME` を一時ディレクトリにして走らせる（`import` の形、前の行で使う名前、import した `.shljs` のコマンド型関数、`alias`、`--sh`、`--norc`、失敗、ない設定ファイル）。`test/jobs.test.js` は `XDG_CONFIG_HOME` を消す。`test/transpile.test.js` に書き換えのテストを足した。M1 の macOS では、疑似端末で設定ファイルの `alias` とジョブ制御（Ctrl-Z、`jobs`、`fg`）も試した（テストにはない）。
 

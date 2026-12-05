@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { findHelper } from "./helper.js";
 import { installHooks, shown as shownFile } from "./hooks.js";
 import * as runtime from "./runtime.js";
@@ -55,8 +56,8 @@ export function startRepl({ shell = false, rc = true } = {}) {
   }
   // `import ... from "shljs"` and the import of .shljs files, from the rc
   // file and from inputs (`await import("./x.shljs")`).
-  installHooks();
   const rcFile = rc ? rcPath() : null;
+  installHooks({ rcUrl: rcFile === null ? null : pathToFileURL(rcFile).href });
   const rcText = rcFile === null ? null : readRc(rcFile);
   // Running the rc file, which is shown as rcName in messages.
   let rcName = null;
