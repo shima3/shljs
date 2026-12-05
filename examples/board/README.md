@@ -22,3 +22,6 @@ windows, and draw.
 
 The server listens on 127.0.0.1 only: it does not check the arguments of the
 commands, and has no authentication (PLAN 5.24).
+
+`examples/board-node` is the same board in plain JavaScript, without
+ShlJS, to compare the two.
