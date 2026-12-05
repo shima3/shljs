@@ -22,5 +22,8 @@ What differs from `examples/board`:
   `examples/board`, the server only allows `printf`, `tail` and `wc`, and
   the page does the rest with command lines; the file and `tail -f` take
   the place of the list of pages.
+- A page that joins must not lose a stroke posted while it reads the
+  board: the server reads the file and adds the page in the same line as
+  the writes. In `examples/board`, `tail -n +1 -f` does this.
 - The server checks what a page sends (a stroke must look like one). In
   `examples/board`, it only checks the command names and the files.
