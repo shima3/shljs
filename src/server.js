@@ -7,11 +7,14 @@
 // The server cannot trust the page code (PLAN 5.14): it checks every request
 // by itself, against the names in allow, root and the names of takeEnv. The
 // arguments of a command are not checked, so the prototype listens on
-// 127.0.0.1 only.
+// 127.0.0.1 only, and answers only its own pages: the Host must be the
+// server's (against DNS rebinding), the Origin, if any, too, and a POST
+// must be application/json, which other sites cannot send without asking
+// first (M1's review, shima3/shljs#53).
 
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { extname, join, normalize, posix, resolve, sep } from "node:path";
 import { assign, builtin, DataStream, run, ShellError, v } from "./runtime.js";
 import { transpile } from "./transpile.js";
 
@@ -42,8 +45,10 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
 
   // A path that the page wrote (relative to its directory dir, or from "/"
   // as root) as a path on the server, or null if it goes out of root.
+  // ".." does not go above "/", as in a chroot, for a relative path and an
+  // absolute one alike.
   const inRoot = (dir, path) => {
-    const p = normalize(join(root, path.startsWith("/") ? path : join(dir, path)));
+    const p = normalize(join(root, posix.normalize(path.startsWith("/") ? path : posix.join(dir, path))));
     return p === root || p.startsWith(root + sep) ? p : null;
   };
   // A directory of the page ("/" is root) as a path on the server.
@@ -59,8 +64,20 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
   // A path on the server, under root, as the page sees it.
   const shown = (p) => (p === root ? "/" : p.slice(root.length).split(sep).join("/"));
 
+  // The names by which the pages reach the server.
+  const hosts = () => {
+    const p = server.address().port;
+    return [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`];
+  };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
+    const known = hosts();
+    if (!known.includes(req.headers.host)) return send(res, 403, "text/plain", "forbidden: an unknown host\n");
+    const origin = req.headers.origin;
+    if (origin !== undefined && !known.some((h) => origin === `http://${h}`)) return send(res, 403, "text/plain", "forbidden: another origin\n");
+    if (req.method === "POST" && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) {
+      return send(res, 415, "text/plain", "a request must be application/json\n");
+    }
     try {
       if (req.method === "GET" && url.pathname === RUNTIME_PATH) {
         return send(res, 200, TYPES[".js"], readFileSync(browserRuntime));
@@ -68,7 +85,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
       if (req.method === "GET" && url.pathname === "/shljs/env") {
         const env = {};
         for (const n of showEnv) if (process.env[n] !== undefined) env[n] = process.env[n];
-        return json(res, 200, { env, cwd: "/" });
+        return json(res, 200, { env, cwd: "/", takeEnv: [...takes] });
       }
       if (req.method === "POST" && url.pathname === "/shljs/cd") {
         const { cwd, dir } = await body(req);
@@ -141,7 +158,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
       const redirs = [];
       const ops = new Set();
       for (const x of s.redirs ?? []) {
-        if (![0, 1, 2].includes(x.fd) || !["<", ">", ">>", ">&"].includes(x.op)) return bad("bad redirection");
+        if (![0, 1, 2].includes(x.fd) || !["<", ">", ">>", ">&"].includes(x.op) || (x.op === ">&" && x.fd !== 2)) return bad("bad redirection");
         if (x.op === ">&") {
           redirs.push({ fd: 2, op: ">&" });
         } else {

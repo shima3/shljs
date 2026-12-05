@@ -291,10 +291,12 @@ function startServer(file, line, stages, sink, closeSink) {
     env: Object.assign({}, ...stages.map((s) => s.env)),
     stages: stages.map((s) => ({ words: [s.name, ...s.args], redirs: s.server })),
   };
-  // Only what the page set goes with them: the server keeps the rest (PLAN
-  // 5.14, takeEnv). PWD and OLDPWD are the server's, from cwd.
-  for (const n of Object.keys(store)) {
-    if (n !== "PWD" && n !== "OLDPWD" && (!(n in first.env) || store[n] !== first.env[n])) request.env[n] ??= store[n];
+  // Only what the page set, of the names that the server takes, goes with
+  // them (PLAN 5.14, takeEnv): a name that the page keeps for itself does
+  // not make the server refuse its commands (M1's review, shima3/shljs#53).
+  // NAME=value before a command goes as it is, and the server checks it.
+  for (const n of first.takeEnv) {
+    if (n !== "PWD" && n !== "OLDPWD" && n in store && (!(n in first.env) || store[n] !== first.env[n])) request.env[n] ??= store[n];
   }
   const done = (async () => {
     let end = null;

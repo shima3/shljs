@@ -7,9 +7,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { request } from "node:http";
 import { serve } from "../src/server.js";
 
 const skip = process.platform === "win32" ? "the server is for macOS and Linux (PLAN 5.14)" : false;
+
+const JSON_TYPE = { "content-type": "application/json" };
 
 let dir;
 let server;
@@ -36,7 +39,7 @@ after(() => {
 
 // Sends a request to run stages, and gives back the JSON values it answered.
 async function runStages(stages, { env = {}, cwd = "/" } = {}) {
-  const res = await fetch(`${base}/shljs/run`, { method: "POST", body: JSON.stringify({ file: "t", line: 1, stages, env, cwd }) });
+  const res = await fetch(`${base}/shljs/run`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ file: "t", line: 1, stages, env, cwd }) });
   return (await res.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 const outs = (xs) => xs.filter((x) => "out" in x).map((x) => x.out);
@@ -44,7 +47,7 @@ const endOf = (xs) => xs.at(-1).end;
 
 test("the environment and the directory that a page starts with", { skip }, async () => {
   const x = await (await fetch(`${base}/shljs/env`)).json();
-  assert.deepEqual(x, { env: { SHLJS_SHOWN: "shown" }, cwd: "/" });
+  assert.deepEqual(x, { env: { SHLJS_SHOWN: "shown" }, cwd: "/", takeEnv: ["GREETING"] });
 });
 
 test("a pipeline, its output and its status", { skip }, async () => {
@@ -78,12 +81,16 @@ test("the server refuses what it does not allow", { skip }, async () => {
   assert.match(await denied([{ words: ["printf", "x"] }], { env: { PATH: "/tmp" } }), /does not take the environment variable PATH/);
   assert.match(await denied([{ words: ["printf", "x"] }], { cwd: "/nowhere" }), /no such directory/);
   assert.match(await denied([{ words: ["printf", "x"], redirs: [{ fd: 1, op: ">", target: { not: "a string" } }] }]), /does not let a command use this file/);
+  assert.match(await denied([{ words: ["printf", "x"], redirs: [{ fd: 1, op: ">&" }] }]), /bad redirection/);
 });
 
 test("cd asks the server whether the directory is there", { skip }, async () => {
-  const cd = async (cwd, to) => (await fetch(`${base}/shljs/cd`, { method: "POST", body: JSON.stringify({ cwd, dir: to }) })).json();
+  const cd = async (cwd, to) => (await fetch(`${base}/shljs/cd`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ cwd, dir: to }) })).json();
   assert.deepEqual(await cd("/", "sub"), { cwd: "/sub" });
   assert.deepEqual(await cd("/sub", ".."), { cwd: "/" });
+  // ".." stops at "/" in an absolute path too (M1's review, shima3/shljs#53).
+  assert.deepEqual(await cd("/", ".."), { cwd: "/" });
+  assert.deepEqual(await cd("/sub", "/../sub"), { cwd: "/sub" });
   assert.deepEqual(await cd("/", "none"), { error: "No such file or directory" });
   assert.deepEqual(await cd("/", "a.txt"), { error: "Not a directory" });
 });
@@ -95,4 +102,34 @@ test("a .shljs page is transpiled for the browser runtime", { skip }, async () =
   const runtime = await fetch(`${base}/shljs/runtime.js`);
   assert.equal(runtime.status, 200);
   assert.equal((await fetch(`${base}/../data/a.txt`)).status, 404);
+});
+
+// A request with these headers, by node:http, which lets Host be set.
+function raw(method, path, headers, data = "") {
+  return new Promise((resolve, reject) => {
+    const req = request(`${base}${path}`, { method, headers }, (res) => {
+      let text = "";
+      res.on("data", (c) => { text += c; });
+      res.on("end", () => resolve({ status: res.statusCode, text }));
+    });
+    req.on("error", reject);
+    req.end(data);
+  });
+}
+
+test("the server answers only its own pages (M1's review, shima3/shljs#53)", { skip }, async () => {
+  const port = server.address().port;
+  const body = JSON.stringify({ cwd: "/", stages: [{ words: ["printf", "x"], redirs: [{ fd: 1, op: ">", target: "a.txt" }] }] });
+  const before = readFileSync(join(dir, "data", "a.txt"), "utf8");
+  // Another site: a POST of text/plain needs no preflight.
+  assert.equal((await raw("POST", "/shljs/run", { "content-type": "text/plain", origin: "http://evil.example" }, body)).status, 403);
+  assert.equal((await raw("POST", "/shljs/run", { "content-type": "text/plain" }, body)).status, 415);
+  assert.equal((await raw("POST", "/shljs/cd", { "content-type": "text/plain" }, JSON.stringify({ cwd: "/", dir: "sub" }))).status, 415);
+  // DNS rebinding: a name of the attacker that points to 127.0.0.1.
+  assert.equal((await raw("POST", "/shljs/run", { ...JSON_TYPE, host: `evil.example:${port}` }, body)).status, 403);
+  assert.equal((await raw("GET", "/shljs/env", { host: `evil.example:${port}` })).status, 403);
+  assert.equal(readFileSync(join(dir, "data", "a.txt"), "utf8"), before);
+  // The pages of the server itself.
+  assert.equal((await raw("GET", "/shljs/env", { host: `localhost:${port}`, origin: `http://localhost:${port}` })).status, 200);
+  assert.equal((await raw("POST", "/shljs/cd", { ...JSON_TYPE, origin: `http://127.0.0.1:${port}` }, JSON.stringify({ cwd: "/", dir: "sub" }))).status, 200);
 });
