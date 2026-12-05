@@ -465,4 +465,9 @@ test("a command function called by its name, and import command (PLAN 5.20)", ()
   assert.equal(lines[4], '  await __shljs.run(__shljs_file, 5, ["f", "x"], []);');
   assert.equal(lines[7], 'await __shljs.run(__shljs_file, 8, [__shljs.named("f", f)], [], [[[__shljs.named("a", a)], []], [[__shljs.named("c", c)], []], [[__shljs.named("d", d)], []], [["g"], []], [["command"], []]]);');
   assert.equal(lines[8], 'await __shljs.run(__shljs_file, 9, [__shljs.v("f"), __shljs.v((f))], []);');
+  // Newlines between the words, as JavaScript allows; the lines stay.
+  assert.deepEqual(body('import\ncommand\n{ low } from "m";\n$ low\n').split("\n"), ["import ", "", '{ low } from "m";', 'await __shljs.run(__shljs_file, 4, [__shljs.named("low", low)], []);', ""]);
+  // A namespace is not a command function.
+  fails('import command * as ns from "m";\n', /import command takes named or default imports of command functions, not a namespace/);
+  fails('import command d, * as ns from "m";\n', /not a namespace/);
 });

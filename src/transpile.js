@@ -120,17 +120,22 @@ class Scanner {
   }
 
   // At `import` (from pos to this.i): an `import command { ... } from ...`
-  // (or `import command name from`, `import command * as ns from`)? Then
-  // records it to become `import`, and its names to be called by name, and
-  // returns true (PLAN 5.20). `import command from "m"` and
-  // `import command, {...}` import a binding named command.
+  // (or `import command name from`)? Then records it to become `import`,
+  // and its names to be called by name, and returns true (PLAN 5.20).
+  // `import command from "m"` and `import command, {...}` import a binding
+  // named command. Blanks between the words may be newlines, as in
+  // JavaScript.
   importCommand(pos) {
     if (this.last.type === "punct" && this.last.value === ".") return false;
-    const m = /^[ \t]+command[ \t]*(?=[{*]|[A-Za-z_$])/.exec(this.src.slice(this.i, this.i + 100));
+    const m = /^\s+command\s*(?=[{*]|[A-Za-z_$])/.exec(this.src.slice(this.i, this.i + 200));
     if (!m) return false;
     const rest = this.src.slice(this.i + m[0].length, this.i + m[0].length + 100);
-    if (/^from\b/.test(rest) && !/^from[ \t]+from\b/.test(rest)) return false;
+    if (/^from\b/.test(rest) && !/^from\s+from\b/.test(rest)) return false;
     if (m[0] === m[0].trimEnd() && /^[A-Za-z_$]/.test(rest)) return false;
+    // A namespace is not a command function (M4's review, shima3/shljs#44).
+    if (/^\*|^[A-Za-z_$][A-Za-z0-9_$]*\s*,\s*\*/.test(rest)) {
+      throw this.error("import command takes named or default imports of command functions, not a namespace (* as name)", pos);
+    }
     const end = this.i + m[0].length;
     this.edits.push({ start: pos, end, imp: true, line: this.lineAt(pos) });
     this.i = end;
@@ -686,7 +691,7 @@ const wordCode = (w) => {
 // its name there (PLAN 5.20).
 function generate(sc, edit, how, named) {
   if (edit.fn) return "async function ";
-  if (edit.imp) return "import ";
+  if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
   const { cmd, line } = edit;
   let capture = null;
   const pipeline = (item) => item.stages.map((st) => {
@@ -812,7 +817,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // Read the source with each command line as a call, to find out where
   // names are declared, which functions become async and where `await` goes.
   const fnEdits = edits.filter((e) => e.fn);
-  const shapes = edits.map((e, k) => (e.fn ? "async function " : e.imp ? "import " : keepLines(src.slice(e.start, e.end), `__shljs_cmd(${k});`)));
+  const shapes = edits.map((e, k) => (e.fn ? "async function " : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k});`)));
   // A position in src as one in the shape.
   const toShape = (pos) => {
     let delta = 0;
@@ -876,7 +881,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
       const end = toSource(decl.end);
       // `import command`: its edit (`import `) goes too.
       const k = edits.findIndex((e) => e.imp && e.start === start);
-      if (k >= 0) { texts[k] = ""; start = edits[k].end; }
+      if (k >= 0) { texts[k] = keepLines(src.slice(edits[k].start, edits[k].end), ""); start = edits[k].end; }
       head += `${importCode(decl, spec)} `;
       inserts.push([start, keepLines(src.slice(start, end), ""), end]);
     }

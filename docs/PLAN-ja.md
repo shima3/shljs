@@ -761,7 +761,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 #### 3 を作った結果（2026-12-05、M1）
 
-- 変換器（`src/transpile.js`）：`import` の後に空白、`command`、空白か `{` か `*` が続けば、`import command` として `command ` を外し、その宣言の位置を `src/scope.js` に渡す。`import command from "m"`（`command` という名前の default）と `import command, { ... }` は、今のとおりふつうの import。コマンド行の最初の語が、引用しない識別子で、スコープがコマンド型関数の名前だと答えれば、`__shljs.named("名前", 名前)` にする。
+- 変換器（`src/transpile.js`）：`import` の後に空白、`command`、空白か `{` が続けば、`import command` として `command ` を外し、その宣言の位置を `src/scope.js` に渡す。空白は改行でもよい（JavaScript と同じ。外した所の改行は残し、行の数を変えない。M4 のレビュー、shima3/shljs#44）。`import command from "m"`（`command` という名前の default）と `import command, { ... }` は、今のとおりふつうの import。`import command * as ns from "m"`（と `import command d, * as ns`）は、変換のエラーにする。名前空間はコマンド型関数ではなく、名前で呼べば必ず走らせるときのエラーになるため（M4 のレビュー）。コマンド行の最初の語が、引用しない識別子で、スコープがコマンド型関数の名前だと答えれば、`__shljs.named("名前", 名前)` にする。
 - スコープ（`src/scope.js`）：コマンド行ごとに、名前を引くと、宣言が `command function`（変換器が `async function` にした位置の関数）か `import command` の名前か、前の入力で覚えた名前なら答え、ほかの宣言（`let`、ふつうの関数、ふつうの import、`>$` で作った名前）なら外部コマンドとする。その関数の本体の中（入れ子の関数を含む）なら、その関数の名前は外部コマンドとする。トップレベルの名前ごとに、コマンド型関数の名前かどうかも返す（対話モードが覚える）。
 - ランタイム（`src/runtime.js`）：`named` を受けた段は、その名前のエイリアスがあれば、エイリアスで置き換える（今までの裸の語と同じ）。なければ、値がコマンド型関数ならそれを呼び、そうでなければ（印のない import など）、エラーにする。エイリアスで置き換えた後の語は、今のとおり走らせるときに決まる（スコープは見ない。`alias grep='grep --color'` の `grep` は、関数があっても外部コマンド）。
 - 対話モード（`src/repl.js`）：前の入力と設定ファイルのトップレベルのコマンド型関数の名前を覚え、変換器に渡す。同じ名前をほかのもので定義し直せば忘れる。設定ファイルの `import command` も、`await import` に書き換えて、`command` を外し、名前を覚える。
