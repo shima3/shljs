@@ -1,0 +1,67 @@
+// The page of the shared drawing board (docs/PLAN-ja.md 5.24). It runs in
+// the browser; the external commands run on the server, in data/. Each line
+// of board.log is a stroke ("COLOR X0 Y0 X1 Y1") or "clear": a page adds
+// its strokes with printf >>, and draws every page's with tail -f.
+
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+const color = `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0")}`;
+document.getElementById("me").style.background = color;
+
+// Draws the lines of board.log, as they come.
+function$ draw(args, input, output) {
+  for (const line of input) {
+    if (line === "clear") {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      continue;
+    }
+    const [c, x0, y0, x1, y1] = line.split(" ");
+    ctx.strokeStyle = c;
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(Number(x0), Number(y0));
+    ctx.lineTo(Number(x1), Number(y1));
+    ctx.stroke();
+  }
+}
+
+// The strokes not yet sent: every 50 ms they go together, one request at a
+// time.
+let pending = [];
+let sending = false;
+async function flush() {
+  if (sending || pending.length === 0) return;
+  sending = true;
+  const lines = pending;
+  pending = [];
+  try {
+    $ printf '%s\n' ${lines} >> board.log
+  } finally {
+    sending = false;
+  }
+}
+setInterval(flush, 50);
+
+let last = null;
+const at = (e) => {
+  const r = canvas.getBoundingClientRect();
+  return [Math.round(e.clientX - r.left), Math.round(e.clientY - r.top)];
+};
+canvas.addEventListener("pointerdown", (e) => { last = at(e); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointerup", () => { last = null; });
+canvas.addEventListener("pointermove", (e) => {
+  if (!last) return;
+  const p = at(e);
+  pending.push(`${color} ${last.join(" ")} ${p.join(" ")}`);
+  last = p;
+});
+document.getElementById("clear").addEventListener("click", () => {
+  pending.push("clear");
+});
+
+$ wc -l < board.log >$ [count]
+document.getElementById("status").textContent = `これまでの線：${count.trim()}`;
+
+// Every page's strokes, from the beginning of the board, as they are added.
+$ tail -n +1 -f board.log | draw &

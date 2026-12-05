@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ShlJS board</title>
+<script type="importmap">{ "imports": { "shljs": "/shljs/runtime.js" } }</script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #f4f4f2; color: #222; }
+  canvas { background: #fff; border: 1px solid #ccc; touch-action: none; cursor: crosshair; display: block; }
+  .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+  #me { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>ShlJS board</strong>
+  <span>あなたの色 <span id="me"></span></span>
+  <button id="clear">消す</button>
+  <span id="status"></span>
+</div>
+<canvas id="board" width="800" height="500"></canvas>
+<script type="module" src="board.shljs"></script>
+</body>
+</html>
