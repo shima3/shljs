@@ -457,6 +457,12 @@ test("the interactive mode remembers command functions by their names (PLAN 5.20
   assert.equal(r.stdout.replace(/\.\.\.(?:\.\.)* /g, "| "), "> | | > ABC\n> $ xyz\n$ > > external\n> whisper\n> ");
 });
 
+test("the output of a command function is in the file of > when the line ends", () => {
+  const r = run("redirdone.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "short reads: 0\n");
+});
+
 test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
   const r = run("override.shljs");
   assert.equal(r.stderr, "");
