@@ -12,12 +12,27 @@
     "L:source.shljs -string -comment -meta.command-line.shljs": {
       "patterns": [
         {
+          "include": "#command-function"
+        },
+        {
           "include": "#command-line"
         }
       ]
     }
   },
   "repository": {
+    "command-function": {
+      "comment": "`function$ name` defines a command function (PLAN 3.3, 5.20): VS Code's JavaScript grammar reads `function$` as one name, so it is coloured here as `function` and a function name are. `function$` with no name after it on the line is a plain name.",
+      "match": "(?<![\\w$.])(function\\$)[ \\t]+(?!(?:in|of|instanceof|as|from)\\b)([A-Za-z_$][\\w$]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.shljs"
+        },
+        "2": {
+          "name": "entity.name.function.shljs"
+        }
+      }
+    },
     "command-line": {
       "comment": "From `$ ` to the end of the line; a `\\` at the end goes on to the next line. vscode-textmate adds a newline to each line, and `$` matches after it too: the end is before the newline. It also begins at a `$ ` after `)`, `else` or `do` on the same line, the body of a control statement without braces (PLAN 5.13), when a word, a quote, `-` or `${` follows, as the transpiler reads it.",
       "name": "meta.command-line.shljs",

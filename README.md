@@ -3,7 +3,7 @@
 ShlJS (Shell-like JavaScript) is JavaScript with shell command lines. A line that begins with `$ ` (after any indentation) at the start of a statement runs a command:
 
 ```js
-command function upper(args, input, output) {
+function$ upper(args, input, output) {
   for (const x of input) output.put(x.toUpperCase());
 }
 
@@ -12,6 +12,8 @@ for (const f of ["a.txt", "b.txt"]) {
 }
 $ ls | upper >$ names
 ```
+
+`function$ name(args, input, output) { ... }` defines a command function, with the name on the same line (docs/PLAN-ja.md, 3.3; it was written `command function` before 2026-12-05).
 
 A script gets the classes of the runtime with `import { DataStream, ShellError } from "shljs"`.
 
@@ -53,7 +55,7 @@ npm install -g .
 Write a script, `hello.shljs`:
 
 ```js
-command function upper(args, input, output) {
+function$ upper(args, input, output) {
   for (const x of input) output.put(x.toUpperCase());
 }
 
@@ -106,7 +108,7 @@ The global name `env` is `process.env`: `${env.HOME}` reads an environment varia
 
 `alias NAME=words` makes an alias, as in bash: `$ alias ll='ls -l'`, then `$ ll src` (docs/PLAN-ja.md, 5.18). `alias NAME=${...}` keeps the value: a command function (`$ alias up=${upper}`, then `$ ls | up`), an array of words, or a string (one word). `alias -f NAME...` is `NAME=${NAME}` for each name: `$ alias -f up`. An alias replaces a bare first word when the command runs, once; a quoted first word (`'ll'`) or `${"ll"}` is not replaced. An alias holds words only: no pipes, redirections or `&&` (write a command function for those). `alias` alone lists the aliases, and `unalias NAME` removes one.
 
-A command function is called by its name, as a function of bash: a bare first word that names a `command function` in scope where the command line stands calls it (docs/PLAN-ja.md, 5.20): `$ ls | upper`. `${upper}` works too. The order is: a built-in command, an alias, a command function, an external command; quote the word for the external command (`$ 'upper'`). In the body of a command function, its own name is the external command, so that a function can wrap the command of its name: in `command function grep(args, input, output)`, the line `$ grep --color=auto ${args} > ${output}` runs the external `grep` (to call itself, write `${grep}`). Imported functions are called by their names when they are imported with `import command`: `import command { lower, upper as up } from "./cmds.shljs"`, `import command shout from "./shout.shljs"` (an error when the value is not a command function). With `import command * as cmds from "./cmds.shljs"`, a bare first word that no name in scope declares is looked up in `cmds` when it runs: a command function of that name is called, else it is an external command. In the interactive mode, the command functions of earlier inputs (and of the rc file) are called by their names too.
+A command function is called by its name, as a function of bash: a bare first word that names a command function (`function$`) in scope where the command line stands calls it (docs/PLAN-ja.md, 5.20): `$ ls | upper`. `${upper}` works too. The order is: a built-in command, an alias, a command function, an external command; quote the word for the external command (`$ 'upper'`). In the body of a command function, its own name is the external command, so that a function can wrap the command of its name: in `function$ grep(args, input, output)`, the line `$ grep --color=auto ${args} > ${output}` runs the external `grep` (to call itself, write `${grep}`). Imported functions are called by their names when they are imported with `import command`: `import command { lower, upper as up } from "./cmds.shljs"`, `import command shout from "./shout.shljs"` (an error when the value is not a command function). With `import command * as cmds from "./cmds.shljs"`, a bare first word that no name in scope declares is looked up in `cmds` when it runs: a command function of that name is called, else it is an external command. In the interactive mode, the command functions of earlier inputs (and of the rc file) are called by their names too.
 
 In the interactive mode, a line of `$` alone switches between JavaScript (prompt `> `) and the shell (prompt `$ `, where a command line needs no `$ `).
 
@@ -114,7 +116,7 @@ Before its first prompt, the interactive mode runs the rc file `~/.config/shljs/
 
 ```js
 import { greet } from "./lib.js";   // ~/.config/shljs/lib.js
-command function up(args, input, output) {
+function$ up(args, input, output) {
   for await (const x of input) output.put(x.toUpperCase());
 }
 $ alias ll='ls -l'

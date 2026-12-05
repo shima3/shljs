@@ -1,5 +1,5 @@
 // Aliases (PLAN 5.18).
-command function up(args, input, out) {
+function$ up(args, input, out) {
   for (const x of input) out.put(`${args.join("")}${x.toUpperCase()}`);
 }
 $ alias sy='echo said:' hi=${up} two=${["echo", "a b"]} pr=${"printf"}
@@ -24,14 +24,14 @@ $ alias cd=ls || echo no cd
 $ alias c=cd || echo no c
 $ alias bad=${42} || echo no 42
 {
-  command function low(args, input, out) {
+  function$ low(args, input, out) {
     for (const x of input) out.put(x.toLowerCase());
   }
   $ alias -f low
 }
 $ echo ABC | low
 // Not printf: MSYS commands on Windows parse quotes and \ again (PLAN 5.8).
-command function show(args) {
+function$ show(args) {
   console.log(args.map((x) => `[${x}]`).join(""));
 }
 $ alias -f show

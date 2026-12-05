@@ -83,6 +83,19 @@ const has = (tokens, text, scope, after) => assert.ok(scopes(tokens, text, after
 const inCommand = (tokens, text) => scopes(tokens, text).includes("meta.command-line.shljs");
 
 function cases(name, js) {
+  test(`grammar (${name}): function$ name (PLAN 5.20)`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "function$ up(args, input, output) {\n  $ ls\n}\nfunction$ = function$ in o;\n// function$ x\nconst s = 'function$ y';");
+    has(t, "function$", "storage.type.function.shljs");
+    has(t, "up", "entity.name.function.shljs");
+    has(t, "ls", "entity.name.function.command.shljs");
+    // A plain name, a comment and a string.
+    assert.ok(!tokenize(g, 'import function$ from "./m.js";').some(([, s]) => s.includes("storage.type.function.shljs")));
+    assert.ok(!tokenize(g, "function$ = function$ in o;").some(([, s]) => s.includes("storage.type.function.shljs")));
+    assert.ok(!tokenize(g, "// function$ x").some(([, s]) => s.includes("storage.type.function.shljs")));
+    assert.ok(!tokenize(g, "const s = 'function$ y';").some(([, s]) => s.includes("storage.type.function.shljs")));
+  });
+
   test(`grammar (${name}): a command line`, async () => {
     const g = await load(js);
     const t = tokenize(g, "$ ls -l ${dir} | wc -l > out.txt # note");

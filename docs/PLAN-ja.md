@@ -76,21 +76,21 @@ for (const f of files) {
 ### 3.3 コマンド型関数
 
 ```js
-command function upper(args, input, output) {
+function$ upper(args, input, output) {
   for (const x of input) output.put(x.toUpperCase());
 }
-$ ls | ${upper}
+$ ls | upper
 ```
 
-- `command function 関数名(引数, 入力, 出力) { ... }` で定義する。JavaScript としては構文エラーになる並びなので、変換器は確実に見分けられる。
-- 呼ぶときは、`${関数名}` と書くか、名前だけ（`$ ls | upper`）を書く。名前だけで呼べるのは、そのコマンド行から見えるスコープの `command function` と、`import command` で import した名前（2026-12-05、5.20 の 3）。
+- `function$ 関数名(引数, 入力, 出力) { ... }` で定義する。`function$` と関数名は同じ行に書く。同じ行の `function$ 関数名` は JavaScript としては構文エラーになる並びなので、変換器は見分けられる。2026-12-05 までは `command function 関数名` と書いた（5.20 の 5、ユーザーが決めた）。今は `command function` は変換のエラーになり、`function$` を勧める。
+- 呼ぶときは、`${関数名}` と書くか、名前だけ（`$ ls | upper`）を書く。名前だけで呼べるのは、そのコマンド行から見えるスコープの `function$` の関数と、`import command` で import した名前（2026-12-05、5.20 の 3）。
 - 引数はコマンド引数の配列、入力はイテラブル、出力はデータストリームである。
 - 三つの引数の名前は自由で、変換器は位置だけを見る。例では `(args, input, output)` と書く（2026-12-04、ユーザーが決めた。それまでの例は `out` だった。入力を `in` にできないのは、`in` が JavaScript の予約語だから）。
 - 戻り値を終了状態とする。`undefined` は 0 とする。数でなければエラーとする。
 - 例外を投げたら、その例外をそのまま伝える。
 - リダイレクトがないとき、入力は標準入力の行、出力は文字列にして改行を付けて標準出力へ出す。パイプの途中なら、前後の段とつなぐ。
 - 標準エラーは引数に持たない。`console.error` はそのまま標準エラーに出る。
-- コマンド型関数の印は、関数のオブジェクトに付く。そのため、`.shljs` で定義して export した関数は、import した先でもコマンドとして書ける。ふつうの JavaScript のモジュールの関数は、`import { command } from "shljs"` の `command(関数)` で印を付ければ、コマンドとして書ける。その関数は、`async function` で書き、入力を `for await` で読む（変換器が手を入れないため）。印のない関数をコマンドに書いたときのエラーは、`command function` で定義することと、`command()` で印を付けることの両方を勧める（2026-12-04、shima3/shljs#30 の S9 の勧め）。`command` は、変換したコードが使うものとしてもともとランタイムにあり、2026-12-04 に、利用者が使ってよいものとして書いた（ユーザーの頼み。shima3/shljs#29 で、別のファイルの関数を `alias -f` できるかを調べたときに M4 が気づいた）。
+- コマンド型関数の印は、関数のオブジェクトに付く。そのため、`.shljs` で定義して export した関数は、import した先でもコマンドとして書ける。ふつうの JavaScript のモジュールの関数は、`import { command } from "shljs"` の `command(関数)` で印を付ければ、コマンドとして書ける。その関数は、`async function` で書き、入力を `for await` で読む（変換器が手を入れないため）。印のない関数をコマンドに書いたときのエラーは、`function$` で定義すること（2026-12-05 までは `command function`）と、`command()` で印を付けることの両方を勧める（2026-12-04、shima3/shljs#30 の S9 の勧め）。`command` は、変換したコードが使うものとしてもともとランタイムにあり、2026-12-04 に、利用者が使ってよいものとして書いた（ユーザーの頼み。shima3/shljs#29 で、別のファイルの関数を `alias -f` できるかを調べたときに M4 が気づいた）。
 
 ### 3.4 データストリーム
 
@@ -693,7 +693,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - 作るだけ：macOS の x64。`macos-latest` で `--target x86_64-apple-darwin` で作れるが、Rosetta がなければ走らせられない。x64 の macOS のランナー（`macos-13` など）が使えるうちは、そこで走らせてもよい。走らせないなら、`file` で x86_64 の Mach-O であることだけ確かめる。
 - Gatekeeper（macOS）：npm が展開したものと `gh run download` で落としたものには quarantine の属性が付かないので、止めない（M1、2026-12-05、shima3/shljs#38 のレビュー）。ブラウザで落としたものは止める（ad-hoc の署名だけで、公証していないため）。公証は、ブラウザから配るときに考える。
 
-### 5.20 対話モードの設定と、コマンド型関数の名前（2026-12-05、1〜3 は決めた。4 は案）
+### 5.20 対話モードの設定と、コマンド型関数の名前（2026-12-05、1〜3 と 5 は決めた。4 はしない）
 
 ユーザーが四つの案を出し、S5 が意見を述べた。ユーザーは、まず PLAN に案だけを書くことを選んだ（2026-12-05）。その後、1 はユーザーがすべて決め、M1 が作った（2026-12-05、下の「作った結果」）。2 もユーザーが決め、M1 が作った（2026-12-05）。3 もユーザーが決め、M1 が作った（2026-12-05）。4 は、まだ決めていない。S5 の勧める順は、1（設定ファイル）、2（プロンプト）、3（関数を名前で呼ぶ）で、4（`command function` を `command` にする）はしない。
 
@@ -769,7 +769,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - README の例は、`${upper}` を `upper` にした（`${upper}` も、今のとおり書ける）。エディターの構文定義は、`command function` も特別に色分けしていないので、変えていない。
 - テスト：`test/scripts/named.shljs`（と `namedlib.shljs`）を `test/run.test.js` で走らせる（名前で呼ぶ、包む関数、引用、ブロックのスコープ、エイリアスが先、`import command` の名前と default と `as`、名前空間、印のない関数のエラー）。対話モードで覚えることと、設定ファイルの `import command` も `test/run.test.js` で、変換の結果を `test/transpile.test.js` で確かめる。
 
-#### 4. `command function` を `command` にする（S5 は勧めない）
+#### 4. `command function` を `command` にする（S5 は勧めない。5 を選んだので、しない）
 
 `command upper(args, input, output) { ... }` と書けるようにする案。
 
@@ -780,6 +780,36 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - 印を付ける関数 `command(lower)`（3.3）と見た目が近い。
   - 「JavaScript として誤りの並びなので確実に見分けられる」という今の理由（3.3）は、`command function` のほうが強い。
   - 両方を受け付けると、書き方が二つになる。
+
+#### 5. `command function` を `function$` にする（2026-12-05、ユーザーが決めた。M1 が作った）
+
+4 の代わりに、ユーザーが `function$ upper(args, input, output) { ... }` を挙げた（2026-12-05）。M1 が考えたことを下に書く。M4 は、初め `command function` を残すよう勧めたが、ユーザーの指摘（`.shljs` を色分けするのは、どのみち ShlJS のモードだけ）で考え直し、置き換えるよう勧めた（shima3/shljs#45）。ユーザーは、`command function` を `function$` に置き換えること（書き方は一つ）と、同じ PR で作ることを決めた。
+
+- 良い点：
+  - `function` の語が残るので、関数の定義だと読める。`$` はコマンド行の印（3.1）なので、「コマンドの関数」と読める。
+  - `command function` の 16 文字が 9 文字になる。
+  - 印を付ける関数 `command(lower)`（3.3）と見た目がはっきり違う。
+- 気になる点：
+  - 見分ける強さ：`function$` は JavaScript の正しい識別子である。同じ行の `function$ upper(` は構文エラーなので見分けられるが、`function$` と `upper(...) {` が別の行なら、正しい JavaScript の二つの文（`function$;` と `upper(...)`、その後のブロック）になる。4 の `command upper(` と同じで、別の行でも構文エラーになる `command function`（3.3）より弱い。`function$` という名前を使うスクリプトは、まずないと思われる。
+  - エディター：JavaScript の文法（VS Code の TextMate の文法、Emacs の `js-mode`）は `$` を識別子の文字とするので、`function$` は一つの識別子で、`function` も色分けされないと思われる（M1 は試していない）。`editors/vscode` と `editors/emacs/shljs-mode.el` に、`function$` をキーワードとする規則を足す必要がある。アウトライン（関数の一覧）も、手を入れないと拾わないと思われる。
+  - 書き方の数：`command function` も残せば書き方が二つになる。`function$` だけにすれば、今のスクリプト、テスト、README、エディターの定義をすべて書き換える（ShlJS はまだ公開していないので、今なら書き換えられる）。
+  - ほかの形：`async function$`（`command function` は今も async を書かない、3.3）、`export function$`、`export default function$`、`function$*`（ジェネレーター）、式の `const f = function$ (...) {}`、`function$` と名前の間の改行を受け付けるか、決める必要がある。今の `command function` と同じにするなら、宣言と `export` の形だけを受け付ける。
+- M1 の意見：4 よりは良い。ただ、`command function` を残すか置き換えるか、決めなければならない。置き換えるなら、見分けが弱くなる点（別の行）を、変換器が `function$` の直後の改行を許さないことで補う（同じ行に名前を書く）。
+- 決めたこと（2026-12-05、ユーザー。M4 の改めた勧めのとおり）：
+  - `command function` を `function$` に置き換える。書き方は一つで、`command function 名前` は変換のエラーにし、`function$ 名前` を勧める。
+  - `function$` と名前は同じ行に書く。`function$` の後に改行が来れば、変換のエラーにする（`function$` という名前の変数は、名前が続かなければ今のとおり使える）。
+  - `function $ 名前(`（空白を挟んだ形）は、JavaScript でも構文エラーなので、「`function$` は空白を挟まずに書く」という変換のエラーにする。`function $(...)` は、`$` という名前のふつうの関数として通るので、警告する。
+  - `export function$` は、今の `command function` と同じくエラーにする。`function$*` と式の形は受け付けない（変換器は手を入れないので、JavaScript の構文エラーになる）。`async` は今のとおり書かない。
+  - VS Code と Emacs の ShlJS のモードに、`function$` をキーワードとして色分けし、関数名を関数の一覧（Emacs の imenu、VS Code のアウトライン）に入れる規則を足す。
+
+#### 5 を作った結果（2026-12-05、M1）
+
+- 変換器（`src/transpile.js`）：語 `function$` の後に、空白（改行でない）と名前が続けば、`function$ ` を `async function ` にする（前の `command function ` と同じ）。名前が `in`、`of`、`instanceof`、`as`、`from` なら演算子などなので（`from` は `import function$ from`。M4 のレビュー、2026-12-06）、ふつうの名前として手を入れない（`function$ = 1`、`function$ in o` も今のとおり）。文の初めの `function$` の後に、改行と `名前(` が続けば、「名前を同じ行に書く」というエラーにする。`command function 名前`、`function $ 名前` と `async function$ 名前` はエラー（`function$` は書かなくても async。M4 のレビュー、2026-12-06）、`function $(` は警告（変換器の警告は、これが初め。`Scanner` の `warnings`）。
+- ランタイムのエラーのことばは、`define it with function$` にした。「コマンド型関数」（command function）ということばは、そのまま使う。
+- テスト、`test/scripts/`、README を `function$` に書き換えた。
+- VS Code（`editors/vscode`）：`function$ 名前` を、`function` と同じ `storage.type.function` と、関数名の `entity.name.function` で色分けする注入の規則を足した（文字列、注釈、コマンド行の中は除く）。VS Code のアウトラインは、TextMate の文法からは作れず、言語サーバーが要るので、`function$` の関数は載らない（今の `.shljs` は、ふつうの関数も載らない）。
+- Emacs（`editors/emacs/shljs-mode.el`）：`function$ 名前` を `font-lock-keyword-face` と `font-lock-function-name-face` で色分けし、imenu の一覧の初めに関数名を入れる。M1 の Mac には Emacs がないので、ERT は CI（Ubuntu）で走らせた。
+- テスト：`function$` の名前としての使い方、改行、`command function`、`function $` のエラーと `function $(` の警告を `test/transpile.test.js` で、色分けを `test/grammar.test.js` と `test/emacs/shljs-mode-test.el` で確かめる。
 
 ## 6. 決めていないこと
 
@@ -793,6 +823,6 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - `export 変数名=${式}` を書けるか。2026-12-03、書けることにした（5.4）。
 - ShlJS が無視したシグナル（`nohup` の SIGHUP、非対話の sh の `&` の SIGINT など）を、外部コマンドにも無視させるか。今は、Node.js の `spawn` もヘルパーも既定に戻す（2026-12-04、5.15）。
 - PATH の中に探せないディレクトリがあって、コマンドが見つからないとき、bash と同じく 127（command not found）にするか。今は `execvp` のとおり 126（permission denied）になる（2026-12-05、WSL、5.10）。
-- 対話モードの設定ファイル（決めて、作った）、プロンプト（決めて、作った）、コマンド型関数を名前だけで呼ぶこと（決めて、作った）、`command function` を `command` にすること（2026-12-05、ユーザーの案。5.20）。
+- 対話モードの設定ファイル（決めて、作った）、プロンプト（決めて、作った）、コマンド型関数を名前だけで呼ぶこと（決めて、作った）、`command function` を `command` にすること（しない。5.20 の 4）、`function$` にすること（決めて、作った。5.20 の 5）。
 - ライセンス（ConMa と同じ MIT を想定）。
 - Windows をどこまで対象にするか。2026-12-03、段階 8 で直しやすいものだけ直すことにした（5.8）。そこで、glob は `MSYS=noglob` で止め、`>$` の文字化けはコンソールのコードページで読んで直し、`cd` は Git Bash の形のパスを読むようにした。PowerShell の Ctrl-Z は Windows の Node.js のふるまいと分かった。残るのは、MSYS のコマンドが引用符と `\` を解釈し直すこと、シグナルと Ctrl-C、ジョブ制御、パイプのほかの組み合わせである。以下は段階 8 の前に書いたもの。I7 の確かめたところ（shima3/shljs#1、2026-12-02）では、Windows の `spawn` は引数を一本のコマンド行にまとめて渡し、Git Bash（MSYS）のコマンド（`printf`、`sh`、`echo` など）はそれを自分で分け直すときに、glob（`*`、`{a,b}`）、引用符、`\` を解釈する。そのため、`${x}` の値や引用した文字列をそのまま渡すという 3.5 の約束が、MSYS のコマンドには守れない（`node` のような Windows のプログラムには、引数がそのまま届く）。`MSYS=noglob` で glob は止まるが、引用符と `\` は直らない。また、シグナルがないので、3.8 の終了状態（128 + シグナルの番号）と 3.9 の Ctrl-C は Windows では成り立たない（MSYS の `sh` が自分に SIGTERM を送ると、Node.js には code 3840、signal null が届く）。出力は UTF-8 として読む（5.2）ので、Windows のコードページ（I7 では 932）で出すコマンド（`cmd /c echo` や `chcp` など）の日本語は、`>$` で文字化けする（shima3/shljs#2 の I7 のレビュー）。対話モードでは、PowerShell の端末で、標準入力を読むコマンド（`node -e "process.stdin.pipe(process.stdout)"`）が Ctrl-Z と Enter で終わらなかった（shima3/shljs#6、ユーザーが I7 で試した。ShlJS を通さないときと比べておらず、原因は分かっていない）。パイプについては、外部コマンドどうしを親が中継すること（OS のパイプより遅い）と、読む側が止まった書き手を失敗としないこと（5.3）で合わせたが、ほかの組み合わせ（Windows のプログラムどうし、`2>&1 |`）は確かめていない。組み込みの `cd` は `process.chdir` を使うので、Windows の形のパス（`C:\Users`）しか読めず、Git Bash の形（`/c/Users`）はエラーになる（shima3/shljs#4 の I7 のレビュー）。

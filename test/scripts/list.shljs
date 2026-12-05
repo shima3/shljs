@@ -2,7 +2,7 @@
 import { basename } from "node:path";
 const node = process.execPath;
 const fail = (n) => `process.exit(${n})`;
-command function say(args, input, out) {
+function$ say(args, input, out) {
   out.put(args.join(" "));
 }
 

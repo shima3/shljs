@@ -55,6 +55,8 @@ class Scanner {
     // or "template"; kind of "(" is "control" or "paren".
     this.stack = [];
     this.classPending = false;
+    // Warnings of the scanner, as [line, message].
+    this.warnings = [];
     this.casePending = -1; // depth of a `case`/`default` waiting for its `:`
     this.doPending = []; // by depth, the `do`s whose `while` has not come
     this.edits = [];
@@ -140,23 +142,52 @@ class Scanner {
     return true;
   }
 
-  // At `command` (from pos to this.i): a `command function name(...)`? Then
-  // records it to become `async function` and returns true (PLAN 3.3).
+  // At `function$` (from pos to this.i): a `function$ name(...)`? Then
+  // records it to become `async function` and returns true (PLAN 3.3,
+  // 5.20). The name is on the same line; else function$ is a name, as in
+  // JavaScript (`function$ = 1`, `function$ in o`).
   commandFunction(pos) {
-    const m = /^[ \t]+function[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(this.src.slice(this.i, this.i + 200));
-    if (!m || /^[ \t]+function[ \t]*\*/.test(this.src.slice(this.i, this.i + 40))) return false;
+    const rest = this.src.slice(this.i, this.i + 200);
+    const m = /^[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(rest);
+    if (!m || ["in", "of", "instanceof", "as", "from"].includes(m[1])) {
+      if (/^[ \t]*(?:\/\/[^\n]*)?\r?\n\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(rest) && this.lineKind() === "command") {
+        throw this.error("write the name of a function$ on its line: function$ name(args, input, output) { ... }", pos);
+      }
+      return false;
+    }
+    if (this.last.type === "word" && this.last.value === "async") {
+      throw this.error("a function$ is async already; write it without async: function$ name(args, input, output) { ... }", pos);
+    }
     if (this.last.type === "word" && this.last.value === "export") {
-      throw this.error("export command function is not supported yet; export the function from a plain module, or define it where it is used", pos);
+      throw this.error("export function$ is not supported yet; export the function from a plain module, or define it where it is used", pos);
     }
     const kind = this.lineKind();
     if (kind !== "command" || this.stack.some((b) => b.kind !== "block")) {
-      throw this.error("a command function is defined by a statement of its own: command function name(args, input, output) { ... }", pos);
+      throw this.error("a command function is defined by a statement of its own: function$ name(args, input, output) { ... }", pos);
     }
     const end = this.i + m[0].length - m[1].length;
     this.edits.push({ start: pos, end, fn: m[1], line: this.lineAt(pos) });
     this.i = end;
     this.setLast({ type: "word", value: "function" });
     return true;
+  }
+
+  // At `function` or `command` (from pos to this.i): the forms that look
+  // like `function$ name(...)` but are not (PLAN 5.20): `command function
+  // name` (before 2026-12-05) and `function $ name` are errors, and
+  // `function $(` defines a plain function named $, with a warning.
+  notCommandFunction(word, pos) {
+    const rest = this.src.slice(this.i, this.i + 200);
+    if (word === "command" && /^[ \t]+function[ \t]+[A-Za-z_$]/.test(rest)) {
+      throw this.error("command function is now written function$: function$ name(args, input, output) { ... }", pos);
+    }
+    if (word !== "function") return;
+    if (/^[ \t]+\$[ \t]+[A-Za-z_$]/.test(rest)) {
+      throw this.error("write function$ without a blank: function$ name(args, input, output) { ... }", pos);
+    }
+    if (/^[ \t]+\$[ \t]*\(/.test(rest)) {
+      this.warnings.push([this.lineAt(pos), "function $(...) defines a plain function named $; a command function is written function$ name(args, input, output) { ... }"]);
+    }
   }
 
   // At a line start (pos is just after a newline, or 0): a command line?
@@ -248,7 +279,8 @@ class Scanner {
         }
         // Each `do` waits for its `while`, which has no body.
         if (word === "do") this.doPending[this.stack.length] = (this.doPending[this.stack.length] ?? 0) + 1;
-        if (word === "command" && this.commandFunction(s)) continue;
+        if (word === "function$" && this.commandFunction(s)) continue;
+        this.notCommandFunction(word, s);
         if (word === "import" && this.importCommand(s)) continue;
         if (word === "class") this.classPending = true;
         if (word === "case" || word === "default") this.casePending = this.stack.length;
@@ -841,7 +873,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     const [line, message] = errors.sort((a, b) => a[0] - b[0])[0];
     throw new TranspileError(`${file}:${line}: ${message}`, line);
   }
-  for (const [line, message] of warnings.sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
+  for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null), named.get(k) ?? (() => null)));
   // A position in the shape (the source with the calls) as one in src.
   const toSource = (pos) => {

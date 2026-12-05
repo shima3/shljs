@@ -39,7 +39,7 @@ show("count", count);
 // The writer of more than the pattern takes is stopped, not failed.
 $ ${node} -e "for (let i = 0; i < 200000; i++) console.log(i)" >$ [s0, s1]
 show(s0, s1);
-command function endless(args, input, out) {
+function$ endless(args, input, out) {
   for (let i = 0; ; i++) await out.put({ i });
 }
 $ ${endless} >$ [o0, o1]

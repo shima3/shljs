@@ -138,7 +138,7 @@ export class DataStream {
   }
 }
 
-// Command functions (`command function f(args, input, output)`) carry this mark,
+// Command functions (`function$ f(args, input, output)`) carry this mark,
 // which the transpiled code puts on them (PLAN 3.3).
 const COMMAND = Symbol("shljs.command");
 // (It returns nothing, so that the interactive mode does not show f.)
@@ -215,7 +215,7 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
     const { name, fn } = words[0];
     if (aliases.has(name)) words = [name, ...words.slice(1)];
     else if (isCommand(fn)) words = [new Value(fn), ...words.slice(1)];
-    else throw new TypeError(`${file}:${line}: ${name} is ${typeof fn === "function" ? "a function that is not a command function" : describe(fn)}; import command takes command functions (define them with command function, or mark them with command() from "shljs")`);
+    else throw new TypeError(`${file}:${line}: ${name} is ${typeof fn === "function" ? "a function that is not a command function" : describe(fn)}; import command takes command functions (define them with function$, or mark them with command() from "shljs")`);
   } else if (words[0] instanceof Lookup) {
     const { name, spaces } = words[0];
     const fn = aliases.has(name) ? undefined : spaces.map((ns) => ns[name]).find(isCommand);
@@ -234,7 +234,7 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
     if (typeof first.value === "string") name = first.value;
     else if (isCommand(first.value)) { fn = first.value; name = fn.name || "(command function)"; }
     else if (typeof first.value === "function") {
-      throw new TypeError(`${file}:${line}: ${first.value.name || "the function"} is not a command function; define it with command function, or mark it with command() from "shljs"`);
+      throw new TypeError(`${file}:${line}: ${first.value.name || "the function"} is not a command function; define it with function$, or mark it with command() from "shljs"`);
     } else {
       throw new TypeError(`${file}:${line}: the command \${...} is ${describe(first.value)}, not a string or a command function`);
     }
