@@ -365,3 +365,53 @@ test("the rc file: failures and a missing file", () => {
   assert.equal(none.stderr, "");
   assert.equal(none.stdout, "> 1\n> ");
 });
+
+test("shljs.prompt, shljs.mode, shljs.preexec and shljs.postexec (PLAN 5.20)", () => {
+  const r = repl([
+    "shljs.prompt = () => `[${shljs.mode}] `",
+    "shljs.preexec = (input) => `<${input}>\\n`",
+    "shljs.postexec = ({ input, ms, failed }) => `{${input} ${typeof ms} ${failed}}\\n`",
+    "1 + 1",
+    "",
+    "null.x",
+    "$",
+    "${process.execPath} -e \"console.log('hi')\"",
+    "${process.execPath} -e \"process.exit(1)\"",
+    "$",
+    "shljs.preexec = shljs.postexec = null",
+    'shljs.mode = "sh"',
+    'shljs.prompt = async () => "x"',
+    "2",
+    "3",
+    "shljs.prompt = null",
+    "4",
+    "",
+  ].join("\n"));
+  const post = "shljs.postexec = ({ input, ms, failed }) => `{${input} ${typeof ms} ${failed}}\\n`";
+  const node = "${process.execPath} -e \"console.log('hi')\"";
+  const exit = "${process.execPath} -e \"process.exit(1)\"";
+  const [head, tail] = r.stdout.split(/Uncaught TypeError: shljs\.mode is read only: a line of \$ alone switches the mode\n(?:    at .*\n)*/);
+  assert.equal(head, [
+    "> [Function (anonymous)]",
+    "[js] [Function (anonymous)]",
+    // postexec is called after the input that set it.
+    `[js] <${post}>`, "[Function (anonymous)]", `{${post} number false}`,
+    "[js] <1 + 1>", "2", "{1 + 1 number false}",
+    // Nothing for a blank line.
+    "[js] <null.x>", "Uncaught TypeError: Cannot read properties of null (reading 'x')", "{null.x number true}",
+    // The mode is "sh" after a line of $.
+    `[js] [sh] <${node}>`, "hi", `{${node} number false}`,
+    `[sh] <${exit}>`, `{${exit} number true}`,
+    "[sh] [js] <shljs.preexec = shljs.postexec = null>", "null",
+    "[js] ",
+  ].join("\n"));
+  // A function that returns a Promise: the default prompt, told once.
+  assert.equal(tail, "[js] [AsyncFunction (anonymous)]\n> 2\n> 3\n> null\n> 4\n> ");
+  assert.equal(r.stderr, "shljs: " + process.execPath + ": exit status 1\nshljs: warning: shljs.prompt returned a Promise; give a function that is not async\n");
+});
+
+test("shljs.prompt from the rc file", () => {
+  const r = withRc({ "rc.shljs": 'shljs.prompt = () => (shljs.mode === "sh" ? "S$ " : "J> ");\n' }, "1\n$\n");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "J> 1\nJ> S$ ");
+});

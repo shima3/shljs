@@ -81,22 +81,78 @@ export function startRepl({ shell = false, rc = true } = {}) {
   const evaluate = server.eval;
   const warn = (message) => process.stderr.write(`shljs: warning: ${message}\n`);
 
+  // The settings of the interactive mode (PLAN 5.20, 2): the prompt, what is
+  // shown before and after an input runs, and the mode, which is read only.
+  const settings = { prompt: null, preexec: null, postexec: null };
+  Object.defineProperty(settings, "mode", {
+    enumerable: true,
+    get: () => mode,
+    set: () => { throw new TypeError("shljs.mode is read only: a line of $ alone switches the mode"); },
+  });
+  server.context.shljs = settings;
+  // The text of a setting: a string, or what its function returns (a
+  // function that is not async). null when it is not set, or when it fails,
+  // which is told once for the same value.
+  const warned = new Map();
+  const textOf = (name, ...args) => {
+    const value = settings[name];
+    if (value === null || value === undefined) return null;
+    let why = null;
+    let text = value;
+    if (typeof value === "function") {
+      try {
+        text = value(...args);
+      } catch (e) {
+        why = `threw ${e?.message ?? e}`;
+      }
+      if (why === null && typeof text?.then === "function") why = "returned a Promise; give a function that is not async";
+      if (why === null && (text === null || text === undefined)) return null;
+    } else if (typeof value !== "string") {
+      why = `is ${typeof value}; give a string or a function`;
+    }
+    if (why === null) return String(text);
+    if (warned.get(name) !== value) {
+      warned.set(name, value);
+      warn(`shljs.${name} ${why}`);
+    }
+    return null;
+  };
+  // The input that runs: its text and when it began, for postexec.
+  let running = null;
+  let failed = false;
+  // Before each prompt (not of a continued input): postexec after an input
+  // that ran, and the prompt from shljs.prompt.
+  const displayPrompt = server.displayPrompt;
+  server.displayPrompt = function (preserveCursor) {
+    // (While the rc file runs, the prompt stays empty: it comes after.)
+    if (!buffering && rcName === null) {
+      if (running !== null) {
+        const ran = running;
+        running = null;
+        const text = textOf("postexec", { input: ran.input, ms: Math.round(performance.now() - ran.start), failed });
+        if (text !== null) process.stdout.write(text);
+      }
+      server.setPrompt(textOf("prompt") ?? PROMPTS[mode]);
+    }
+    return displayPrompt.call(this, preserveCursor);
+  };
+
   // While an input runs, the terminal leaves raw mode and the repl stops
   // reading it: Ctrl-C then sends SIGINT to the commands (and to ShlJS, which
   // ignores it here; the runtime stops its command functions, PLAN 3.9), and
   // a command can read the terminal.
   const ignore = () => {};
-  let running = false;
+  let entered = false;
   const enter = () => {
-    if (!terminal || running) return;
-    running = true;
+    if (!terminal || entered) return;
+    entered = true;
     process.on("SIGINT", ignore);
     server.pause();
     process.stdin.setRawMode(false);
   };
   const leave = () => {
-    if (!terminal || !running) return;
-    running = false;
+    if (!terminal || !entered) return;
+    entered = false;
     process.stdin.setRawMode(true);
     server.resume();
     process.off("SIGINT", ignore);
@@ -106,12 +162,12 @@ export function startRepl({ shell = false, rc = true } = {}) {
     const done = (...args) => {
       leave();
       buffering = args[0] instanceof repl.Recoverable;
+      if (args[0] && !buffering) failed = true;
       answer(...args);
       ready();
     };
     if (text.trim() === "$") {
       mode = mode === "js" ? "sh" : "js";
-      server.setPrompt(PROMPTS[mode]);
       return done(null);
     }
     if (text.trim() === "") return done(null);
@@ -132,6 +188,12 @@ export function startRepl({ shell = false, rc = true } = {}) {
       if (isAsync) known.add(name);
       else known.delete(name);
     }
+    // shljs.preexec, with the input as it was typed (PLAN 5.20).
+    const typed = text.replace(/\n$/, "");
+    const before = textOf("preexec", typed);
+    if (before !== null) process.stdout.write(before);
+    running = { input: typed, start: performance.now() };
+    failed = false;
     enter();
     evaluate.call(server, result.code, context, file, done);
   };
@@ -148,6 +210,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
   const shown = (error) => {
     leave();
     buffering = false;
+    failed = true;
     let mine = true;
     if (error instanceof runtime.JobStopped) process.stderr.write(`\n${error.message}\n`);
     else if (error instanceof TranspileError) process.stderr.write(`shljs: ${error.message}\n`);

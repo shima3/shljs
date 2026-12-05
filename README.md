@@ -121,6 +121,21 @@ $ alias ll='ls -l'
 
 Its import declarations become `const ... = await import(...)` and run first. A relative path or a package in them, or in `import("...")` with a string, is resolved from the rc file: `"./lib.js"` is `~/.config/shljs/lib.js`, and `"foo"` may be in `~/.config/shljs/node_modules` (`import()` with any other argument, or in a command line, is from the working directory). The names they bring are values, not live bindings, and like every `const` and `let` of the interactive mode, they cannot be declared again in a later input. A failure in the rc file is shown with the file and the line, and the interactive mode goes on without the rest of the file, as a script stops: write a command that may fail as `$ ssh-add || true`, or in `try { ... } catch {}`. A missing rc file says nothing. The interactive mode can import `.shljs` files (`await import("./x.shljs")`) and `"shljs"`, as a script can.
 
+The global name `shljs` of the interactive mode holds its settings (docs/PLAN-ja.md, 5.20), to write in the rc file or in an input:
+
+- `shljs.prompt`: the prompt, for both modes: a string, or a function called for each prompt (unset: `> ` and `$ `).
+- `shljs.mode`: the mode, `"js"` or `"sh"`, to read only (a line of `$` alone switches it).
+- `shljs.preexec`: what is shown before an input runs: a string, or a function given the input.
+- `shljs.postexec`: what is shown after an input ran, before the prompt: a string, or a function given `{ input, ms, failed }` (the input, how long it took, and whether it ended by an exception, Ctrl-Z included).
+
+The functions are not async and cannot run command lines; one that throws or returns a Promise is told about once, and the default is used. The prompt of a continued input cannot be set. For the time, the user, the host and the directory:
+
+```js
+import { hostname, userInfo } from "node:os";
+shljs.prompt = () => `[${new Date().toTimeString().slice(0, 8)}] ${userInfo().username}@${hostname()}:${process.cwd()} ${shljs.mode === "sh" ? "$" : ">"} `;
+shljs.postexec = ({ ms, failed }) => (failed ? `(failed after ${ms} ms)\n` : "");
+```
+
 Job control (Ctrl-Z, `jobs`, `fg`, `bg`) works in the interactive mode from a terminal, on macOS and Linux (tried by the tests on Ubuntu 24.04 and 26.04, docs/PLAN-ja.md 5.10), with the helper built (it needs Rust's cargo, and builds on macOS and Linux only). `npm install` builds it when cargo is there, and goes on without it when not (docs/PLAN-ja.md 5.7); to build it later:
 
 ```sh
