@@ -412,7 +412,8 @@ class Scanner {
 }
 
 const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env"]);
-const isBuiltin = (w) => w.type === "literal" && BUILTINS.has(w.text);
+// A quoted name is an external command, also that of a built-in (PLAN 5.22).
+const isBuiltin = (w) => w.type === "literal" && !w.quoted && BUILTINS.has(w.text);
 // `alias -f NAME...` (PLAN 5.18): each NAME as NAME=${NAME}.
 // Where the command of `env` (PLAN 5.21) begins in words (words[0] is env):
 // after -i, -u NAME, -C DIR and NAME=value. Returns words.length when env
@@ -487,8 +488,8 @@ function parseCommandLine(sc, pos) {
     // `export NAME=${...}` (PLAN 5.4), `alias NAME=${...}` (5.18), and
     // `NAME=${...}` before a command (5.12).
     // (`builtin export NAME=${...}` too, PLAN 5.21.)
-    const at0 = words.length > 1 && words[0].type === "literal" && words[0].text === "builtin" ? 1 : 0;
-    const head = words.length > at0 && words[at0].type === "literal" ? words[at0].text : null;
+    const at0 = words.length > 1 && isBuiltin(words[0]) && words[0].text === "builtin" ? 1 : 0;
+    const head = words.length > at0 && isBuiltin(words[at0]) ? words[at0].text : null;
     const exporting = head === "export" || head === "alias" || (head === "env" && envCommandAt(words.slice(at0)) === words.length - at0);
     const m = word && !word.quoted && word.value.type === "literal" && (head === "alias" ? /^([^\s=]+)=$/ : /^([A-Za-z_][A-Za-z0-9_]*)=$/).exec(word.value.text);
     if (m && (exporting || beforeCommand()) && !pending) {
@@ -798,7 +799,7 @@ function generate(sc, edit, how, named) {
     }
     if (at >= ws.length) return out;
     const c = ws[at];
-    if (isBuiltin(c) && (c.quoted || typeof named(c.text) !== "string")) {
+    if (isBuiltin(c) && typeof named(c.text) !== "string") {
       const rest = ws.slice(at);
       if (!(c.text === "cd" || showsOnly(rest))) throw sc.error(`env cannot run the built-in command ${c.text}${c.text === "alias" ? " that defines" : ""}`, edit.start);
       out.push(`__shljs.builtin(${JSON.stringify(c.text)})`);
@@ -811,16 +812,16 @@ function generate(sc, edit, how, named) {
   const pipeline = (item) => item.stages.map((st) => {
     // The built-in that the stage runs, if it runs one: its words (after
     // `builtin`), else null. A command function of the same name in scope
-    // comes first, unless the word is quoted (PLAN 5.21).
+    // comes first (PLAN 5.21); a quoted name is not a built-in (5.22).
     let words0 = st.words;
     const head = words0[0];
-    if (isBuiltin(head) && head.text === "builtin" && (head.quoted || typeof named("builtin") !== "string")) {
+    if (isBuiltin(head) && head.text === "builtin" && typeof named("builtin") !== "string") {
       const next = words0[1];
       if (!next || !isBuiltin(next) || next.text === "builtin") {
         throw sc.error(`builtin takes the name of a built-in command (${[...BUILTINS].filter((b) => b !== "builtin").join(", ")})${next?.type === "literal" ? `, not ${next.text}` : ""}`, edit.start);
       }
       words0 = words0.slice(1);
-    } else if (isBuiltin(head) && !head.quoted && typeof named(head.text) === "string") {
+    } else if (isBuiltin(head) && typeof named(head.text) === "string") {
       words0 = null;
       if (st.words.some((w, k) => k > 0 && w.type === "assign") || aliasF(st.words)) {
         throw sc.error(`${head.text} is a command function here; NAME=\${...} and -f work only for the built-in ${head.text} (write builtin ${head.text} for it)`, edit.start);

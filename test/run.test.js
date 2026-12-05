@@ -477,7 +477,7 @@ test("the working directory of a stage, and env (PLAN 5.21)", () => {
 test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
   const r = run("override.shljs");
   assert.equal(r.stderr, "");
-  assert.equal(r.stdout, ["now in sub", "back", "sub", "my alias x=y", "q", "b c", ""].join("\n"));
+  assert.equal(r.stdout, ["now in sub", "back", "not moved", "my alias x=y", "q", "b c", ""].join("\n"));
   assert.equal(r.status, 0);
 });
 
