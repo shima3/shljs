@@ -230,7 +230,19 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
   const first = words[0];
   let name;
   let fn = null;
-  if (first instanceof Value) {
+  if (first instanceof Builtin) {
+    // A built-in in a pipeline or with a redirection (only those that the
+    // transpiler lets through, which show something): a command function
+    // that writes what it shows to its output (PLAN 5.21).
+    const rest = words.slice(1);
+    name = first.name;
+    fn = async (args, input, output) => {
+      await runBuiltin(file, line, first, rest, async (text) => {
+        for (const l of text.replace(/\n$/, "").split("\n")) await output.put(l);
+      });
+    };
+    words = [first];
+  } else if (first instanceof Value) {
     if (typeof first.value === "string") name = first.value;
     else if (isCommand(first.value)) { fn = first.value; name = fn.name || "(command function)"; }
     else if (typeof first.value === "function") {
@@ -821,7 +833,7 @@ async function settle(started, statusOf, file, line, interrupted) {
 // template literals) and Values (`${...}`); redirs are {fd, op, target}; rest
 // has the later commands of a pipeline, as [words, redirs] each.
 export async function run(file, line, words, redirs = [], rest = []) {
-  if (words[0] instanceof Builtin) return runBuiltin(file, line, words[0], words.slice(1));
+  if (words[0] instanceof Builtin && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
   await execute(prepare(file, line, [[words, redirs], ...rest], null));
 }
 
@@ -852,7 +864,11 @@ process.on("exit", () => {
   for (const j of jobs) if (j.error) report(j.error);
 });
 
-async function runBuiltin(file, line, b, words) {
+// print(text) writes what a built-in shows, one line or more ending with
+// "\n": to the standard output, or, when the built-in is a command of a
+// pipeline or has a redirection, to its output (PLAN 5.21).
+const stdoutPrint = (text) => { process.stdout.write(text); };
+async function runBuiltin(file, line, b, words, print = stdoutPrint) {
   const name = b.name;
   const fail = (message, status, args) => new ShellError(`${name}: ${message}`, { status, command: [name, ...args], file, line });
   if (name === "export") {
@@ -870,17 +886,25 @@ async function runBuiltin(file, line, b, words) {
     for (const [n, value] of pairs) process.env[n] = value;
     return;
   }
-  if (name === "alias" || name === "unalias") return runAlias(name, words, fail);
+  if (name === "alias" || name === "unalias") return runAlias(name, words, fail, print);
   if (words.some((w) => w instanceof Assign)) throw fail("NAME=${...} is for export and alias", 2, []);
   const args = externalArgs(words);
   if (name === "cd") {
     if (args.length > 1) throw fail("too many arguments", 1, args);
     const dir = args[0] ?? process.env.HOME ?? homedir();
+    const before = process.cwd();
     try {
       process.chdir(windowsPath(dir));
     } catch (e) {
       const why = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied" }[e.code] ?? e.message;
       throw fail(`${dir}: ${why}`, 1, args);
+    }
+    // As bash does, PWD and OLDPWD tell the commands where they are, as the
+    // physical paths (PLAN 5.21). Not on Windows, whose programs do not use
+    // them, and whose MSYS programs want POSIX paths there.
+    if (!windows) {
+      process.env.OLDPWD = before;
+      process.env.PWD = process.cwd();
     }
     return;
   }
@@ -893,7 +917,7 @@ async function runBuiltin(file, line, b, words) {
     await new Promise((resolve) => process.stderr.write("", resolve));
     process.exit(status & 255);
   }
-  if (name === "jobs" || name === "fg" || name === "bg") return runJobBuiltin(name, args, fail);
+  if (name === "jobs" || name === "fg" || name === "bg") return runJobBuiltin(name, args, fail, print);
   if (name === "wait") {
     if (args.length > 0) throw fail("arguments are not supported yet; wait waits for all", 2, args);
     // The first failure is thrown; the others go to the standard error.
@@ -960,9 +984,9 @@ function splitWords(text) {
   return words;
 }
 
-function runAlias(name, words, fail) {
+async function runAlias(name, words, fail, print) {
   const shown = words.map((w) => (w instanceof Assign ? `${w.name}=\${${showValue(w.value)}}` : externalArgs([w]).join(" ")));
-  const print = (n) => process.stdout.write(`alias ${n}=${aliases.get(n).shown}\n`);
+  const show = (n) => print(`alias ${n}=${aliases.get(n).shown}\n`);
   if (name === "unalias") {
     if (words.length === 0) throw fail("write unalias NAME...", 2, shown);
     if (words.some((w) => w instanceof Assign)) throw fail("write unalias NAME...", 2, shown);
@@ -971,7 +995,7 @@ function runAlias(name, words, fail) {
     return;
   }
   if (words.length === 0) {
-    for (const n of [...aliases.keys()].sort()) print(n);
+    for (const n of [...aliases.keys()].sort()) await show(n);
     return;
   }
   const defs = [];
@@ -989,7 +1013,7 @@ function runAlias(name, words, fail) {
       const text = externalArgs([w])[0];
       const k = text.indexOf("=");
       if (k < 0) {
-        if (aliases.has(text)) print(text);
+        if (aliases.has(text)) await show(text);
         else missing.push(text);
         continue;
       }
@@ -1012,7 +1036,7 @@ function runAlias(name, words, fail) {
 // Runs one pipeline of a list: [words, redirs, rest] as run takes them.
 // With sink, the `>$` of the pipeline (if it has one) goes into it.
 function runPipeline(file, line, [words, redirs = [], rest = []], sink = null) {
-  if (words[0] instanceof Builtin) return runBuiltin(file, line, words[0], words.slice(1));
+  if (words[0] instanceof Builtin && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
   return execute(prepare(file, line, [[words, redirs], ...rest], sink));
 }
 
@@ -1311,14 +1335,14 @@ function startPlan(plan, job, front) {
   });
 }
 
-async function runJobBuiltin(name, args, fail) {
+async function runJobBuiltin(name, args, fail, print) {
   // Without job control, the three fail alike (shima3/shljs#7).
   if (!jobControl) throw fail("no job control (the interactive mode from a terminal, with the helper built)", 1, args);
   if (name === "jobs") {
     if (args.length > 0) throw fail("arguments are not supported", 2, args);
     const last = current();
     for (const [id, job] of [...table].sort((a, b) => a[0] - b[0])) {
-      process.stdout.write(`[${id}]${job === last ? "+" : " "}  ${job.state === "stopped" ? "Stopped" : "Running"}  ${job.text}\n`);
+      await print(`[${id}]${job === last ? "+" : " "}  ${job.state === "stopped" ? "Stopped" : "Running"}  ${job.text}\n`);
     }
     return;
   }

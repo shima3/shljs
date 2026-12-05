@@ -147,6 +147,9 @@ test("Ctrl-Z, jobs, bg and fg", { skip: skip || (scriptMissing && "no script(1)"
     await s.until(/\[1\]\+  sleep 30 &\n\$ $/);
     s.send("jobs\r");
     await s.until(/\[1\]\+  Running  sleep 30\n\$ $/);
+    // jobs in a pipeline (PLAN 5.21).
+    s.send("jobs | cat\r");
+    await s.until(/jobs \| cat\n\[1\]\+  Running  sleep 30\n\$ $/);
     s.send("fg %1\r");
     await s.until(/fg %1\nsleep 30\n/);
     await new Promise((r) => setTimeout(r, 300));
