@@ -45,7 +45,14 @@ console.log(all.filter((x) => x.startsWith("SHLJS_")).sort().join(" "));
 // PWD for the commands of a stage (not on Windows).
 if (process.platform !== "win32") {
   $ env -C sub printenv PWD >$ [pwd]
-  console.log("PWD:", pwd === join(top, "sub"));
+  // env alone in a stage shows the PWD of the stage too.
+  function$ listed(args, input, output) {
+    $ cd sub
+    $ env >$ [...all]
+    output.put(all.find((x) => x.startsWith("PWD=")));
+  }
+  $ listed | ${node} -e "process.stdin.pipe(process.stdout)" >$ [shown]
+  console.log("PWD:", pwd === join(top, "sub") && shown === `PWD=${join(top, "sub")}` ? true : `${pwd} ${shown}`);
 } else {
   console.log("PWD:", true);
 }

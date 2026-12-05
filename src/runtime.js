@@ -335,7 +335,10 @@ function prepareEnv(file, line, words, redirs, capture, last, fds) {
   if (k === words.length) {
     if (ops.dir !== null) throw new ShellError("env: -C needs a command", { status: 125, ...where });
     const show = async (args, input, output) => {
-      for (const [n, value] of Object.entries(childEnv({ clear: ops.clear, unset: ops.unset, env: ops.set }))) await output.put(`${n}=${value}`);
+      // In a stage of its own, PWD is its directory, as its commands get it
+      // (M4's review, shima3/shljs#50).
+      const here = cwdStore.getStore() ? cwd() : null;
+      for (const [n, value] of Object.entries(childEnv({ clear: ops.clear, unset: ops.unset, env: ops.set }, here))) await output.put(`${n}=${value}`);
     };
     Object.defineProperty(show, "name", { value: "env" });
     command(show);
