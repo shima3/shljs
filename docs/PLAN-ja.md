@@ -669,7 +669,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 - `npm install` の中で、rustup のインストーラーをネットから落として、利用者に断らずに走らせることになる。
 - Rust のツールチェーンは数百 MB で、入れるのに数分かかり、`~/.cargo` を作り、シェルの設定の PATH を書き換える。ShlJS を入れるだけで、そこまで変えるのは驚かれる。
-- npm 7 からはインストールのスクリプトの出力が見えないので、長く止まって見え、失敗しても何が起きたか分からない。
+- パッケージとして入れるとき（`-g` や、ほかのパッケージの依存）は、npm 7 からインストールのスクリプトの出力が見えないので、長く止まって見え、失敗しても何が起きたか分からない（クローンの `npm install` では見える。5.7）。
 - npm 11.20 は、グローバルのインストール（`npm install -g`）のスクリプトを既定で走らせず、`--allow-scripts` を求める警告を出す（2026-12-05、M1 の macOS で確かめた。#36 のレビュー）。そのため、npm に載せた後の `npm install -g shljs` では、`postinstall` でヘルパーを作ることも、cargo を入れることも、既定では起きない。
 
 #### 案
@@ -680,8 +680,10 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - a. 一つのパッケージに四つとも入れる（`helper/bin/darwin-arm64/shljs-job` など）。一つ 0.5 MB ほど（M1 の macOS arm64 で 552 KB）で、合わせて約 2 MB。仕組みがいちばん小さい。
   - b. esbuild と同じく、プラットフォームごとのパッケージ（`os`、`cpu` を書いたもの）を `optionalDependencies` にする。npm は合うものだけを入れるので、落とす量が小さい。ただし、パッケージが五つになり、名前（scope）を取る必要がある。
 - 探す順：`SHLJS_JOB_HELPER`、クローンで作ったもの（`helper/target/release/shljs-job`）、配ったもの（`process.platform` と `process.arch` で選ぶ）。クローンで開発する人は、今のとおり cargo で作ったものを使う。`src/repl.js` と `src/runtime.js` の二か所で探しているので、一つの関数にまとめる。
-- `postinstall`（#36）：配ったものが合えば作らない。合うものがなく cargo があれば、今のとおり作る。cargo もなければ、cargo の入れ方（rustup、`brew install rust`、`apt install cargo`）を添えて知らせる。
-- テスト：CI で `npm pack` したものを別のディレクトリに `--ignore-scripts` で入れ、配ったヘルパーでジョブ制御のテストが通ることを確かめる。
+- `postinstall`（#36）：配ったものが合えば作らない。合うものがなく cargo があれば、今のとおり作る。cargo もなければ、今のとおり一行知らせる。ただし、パッケージとして入れるときはその出力が見えず、npm 11.20 の `-g` ではスクリプトそのものが走らないので、まず読まれない。そこで、cargo の入れ方（rustup、`brew install rust`、`apt install cargo`）は、対話モードの初めの知らせ（`src/repl.js` の「no job control ...」）に添える（S5 のレビュー、shima3/shljs#37）。そこなら、ヘルパーがないとき必ず見える。
+- テスト：CI で `npm pack` したものを別のディレクトリに `--ignore-scripts` で入れ、配ったヘルパーでジョブ制御のテストが通ることを確かめる。ランナーで走らせられるのは、そのランナーのアーキテクチャのものだけなので、四つを次のように分ける（S5 のレビュー）。
+  - 走らせてテストする：macOS の arm64（`macos-latest`）、Linux の x64（`ubuntu-24.04` など）、Linux の arm64（`ubuntu-24.04-arm` などの arm64 のランナー）。
+  - 作るだけ：macOS の x64。`macos-latest` で `--target x86_64-apple-darwin` で作れるが、Rosetta がなければ走らせられない。x64 の macOS のランナー（`macos-13` など）が使えるうちは、そこで走らせてもよい。走らせないなら、`file` で x86_64 の Mach-O であることだけ確かめる。
 - 確かめること：macOS で、npm が展開した署名のない実行ファイルを Gatekeeper が止めないか（npm は quarantine の属性を付けないので止めない見込み）。
 
 ## 6. 決めていないこと
