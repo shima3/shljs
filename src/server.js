@@ -42,8 +42,14 @@ const TYPES = {
 // - takeEnv: the names that the page may set for its commands.
 // - limits: the limits of the requests to run commands (PLAN 5.27), each
 //   in place of the one in LIMITS; null for none.
-// - port (8080) and host ("127.0.0.1").
-export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {}, port = 8080, host = "127.0.0.1", hosts = [], origins }) {
+// - port (8080) and host ("127.0.0.1"), or listen: [{ host, port }, ...],
+//   where to listen (PLAN 5.28). With listen, serve gives back the
+//   servers, one for each; else the server.
+// - hosts and origins: the other names of Host and Origin to answer
+//   (PLAN 5.28).
+// - refused(host): called once for each name of Host that was refused;
+//   by default, a line on the standard error.
+export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {}, port = 8080, host = "127.0.0.1", listen, hosts = [], origins, refused = refusedName }) {
   const limit = limits === null ? null : { ...LIMITS, ...limits };
   web = resolve(web);
   root = resolve(root);
@@ -103,23 +109,33 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
   // A path on the server, under root, as the page sees it.
   const shown = (p) => (p === root ? "/" : p.slice(root.length).split(sep).join("/"));
 
-  // The names by which the pages reach the server: those of this machine,
-  // and those of hosts, as Host has them (PLAN 5.28). The pages come from
-  // http:// of the names of this machine, and from origins, or else from
-  // http:// and https:// of hosts. The names are compared in lower case,
-  // as the browsers send them (S9's review, shima3/shljs#72).
+  // The names by which the pages reach the server (PLAN 5.28): those of
+  // this machine, the address that the connection came to (a browser that
+  // opened an address typed it: no DNS rebinding), and hosts, as Host has
+  // them. The pages come from http:// of the first two, and from origins,
+  // or else from http:// and https:// of hosts. The names are compared in
+  // lower case, as the browsers send them (S9's review, shima3/shljs#72).
   const names = hosts.map((h) => h.toLowerCase());
-  const known = () => {
-    const p = server.address().port;
-    return [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`, ...names];
+  const local = (req) => {
+    const p = req.socket.localPort;
+    const a = (req.socket.localAddress ?? "").replace(/^::ffff:/, "");
+    return [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`, a.includes(":") ? `[${a}]:${p}` : `${a}:${p}`];
   };
   const fromHosts = origins?.map((o) => o.toLowerCase()) ?? names.flatMap((h) => [`http://${h}`, `https://${h}`]);
-  const knownOrigin = (o) => fromHosts.includes(o) || known().slice(0, 3).some((h) => o === `http://${h}`);
-  const server = createServer(async (req, res) => {
+  const refusedOnce = new Set();
+  const handle = async (req, res) => {
     const url = new URL(req.url, "http://localhost");
-    if (!known().includes(req.headers.host?.toLowerCase())) return send(res, 403, "text/plain", "forbidden: an unknown host\n");
-    const origin = req.headers.origin;
-    if (origin !== undefined && !knownOrigin(origin.toLowerCase())) return send(res, 403, "text/plain", "forbidden: another origin\n");
+    const ours = local(req);
+    const host = req.headers.host?.toLowerCase();
+    if (!ours.includes(host) && !names.includes(host)) {
+      if (host && !refusedOnce.has(host) && refusedOnce.size < 100) {
+        refusedOnce.add(host);
+        refused(host);
+      }
+      return send(res, 403, "text/plain", "forbidden: an unknown host\n");
+    }
+    const origin = req.headers.origin?.toLowerCase();
+    if (origin !== undefined && !fromHosts.includes(origin) && !ours.some((h) => origin === `http://${h}`)) return send(res, 403, "text/plain", "forbidden: another origin\n");
     if (req.method === "POST" && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) {
       return send(res, 415, "text/plain", "a request must be application/json\n");
     }
@@ -155,7 +171,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
       if (!res.headersSent) send(res, 500, "text/plain", `${e.message}\n`);
       else res.end();
     }
-  });
+  };
 
   // Serves a file of web: a .shljs file transpiled, for the browser runtime.
   function serveFile(pathname, res) {
@@ -285,8 +301,12 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
   }
 
   stopOnExit();
-  server.listen(port, host);
-  return server;
+  const servers = (listen ?? [{ host, port }]).map((l) => createServer(handle).listen(l.port, l.host));
+  return listen ? servers : servers[0];
+}
+
+function refusedName(host) {
+  process.stderr.write(`shljs/server: refused a page that opened the server by the name ${host}\n`);
 }
 
 // The requests running on the servers, by their AbortControllers. When the
