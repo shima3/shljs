@@ -888,7 +888,7 @@ async function execute({ stages, fds, file, line }) {
         // Ctrl-C goes to the job's process group, not to shljs: a stage
         // that SIGINT killed stops the command functions.
         plan.onInterrupt = onInt;
-        job = background ?? new Job(stages.map((s) => s.where.command.join(" ")).join(" | "));
+        job = background ?? new Job(stages.map((s) => s.where.command.map(shellWord).join(" ")).join(" | "));
         startPlan(plan, job, !background);
       }
     } finally {
@@ -1069,6 +1069,9 @@ const aliases = new Map();
 const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env"]);
 const ALIAS_NAME = /^[^\s=/'"`$\\|&;<>()]+$/;
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+// A word as a shell would read it back: quoted unless it is plain (PLAN
+// 5.25), for the commands that jobs, fg and bg show.
+const shellWord = (w) => (/^[A-Za-z0-9_@%+=:,.\/-]+$/.test(w) ? w : quote(w));
 function showValue(x) {
   if (typeof x === "function") return x.name || "(command function)";
   if (Array.isArray(x)) return `[${x.map(showValue).join(", ")}]`;
