@@ -7,12 +7,20 @@ const ctx = canvas.getContext("2d");
 const color = `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0")}`;
 document.getElementById("me").style.background = color;
 
-// Draws a line of board.log.
+// The strokes drawn so far, every page's, from the beginning of the board.
+const status = document.getElementById("status");
+let strokes = 0;
+const showCount = () => { status.textContent = `これまでの線：${strokes}`; };
+showCount();
+
+// Draws a line of board.log, and counts the strokes.
 function draw(line) {
   if (line === "clear") {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     return;
   }
+  strokes++;
+  showCount();
   const [c, x0, y0, x1, y1] = line.split(" ");
   ctx.strokeStyle = c;
   ctx.lineWidth = 3;
@@ -58,12 +66,13 @@ document.getElementById("clear").addEventListener("click", () => {
   pending.push("clear");
 });
 
-const { count } = await (await fetch("/count")).json();
-document.getElementById("status").textContent = `これまでの線：${count}`;
-
 // Every page's strokes, from the beginning of the board, as they are added.
 // EventSource connects again by itself after an error, and the server sends
 // the board from the beginning then: the page starts it again.
 const events = new EventSource("/events");
-events.onopen = () => ctx.clearRect(0, 0, canvas.width, canvas.height);
+events.onopen = () => {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  strokes = 0;
+  showCount();
+};
 events.onmessage = (e) => draw(e.data);

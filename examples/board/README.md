@@ -13,7 +13,7 @@ windows, and draw.
 
 - `server.shljs` runs on Node.js. It starts the server of `shljs/server`,
   which serves `web/` and runs, in `data/`, the external commands that the
-  pages ask for: only `printf`, `tail` and `wc`.
+  pages ask for: only `printf` and `tail`.
 - `web/board.shljs` runs in the browser. Each stroke is a line of
   `board.log`, which the page adds with `$ printf '%s\n' ${lines} >> board.log`.
   It draws every page's strokes on a canvas with

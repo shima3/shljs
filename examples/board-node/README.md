@@ -19,7 +19,7 @@ What differs from `examples/board`:
 
 - The server has code of its own for the board: the routes, the check of
   each stroke, writing the file and sending each line to each page. In
-  `examples/board`, the server only allows `printf`, `tail` and `wc`, and
+  `examples/board`, the server only allows `printf` and `tail`, and
   the page does the rest with command lines; the file and `tail -f` take
   the place of the list of pages.
 - A page that joins must not lose a stroke posted while it reads the

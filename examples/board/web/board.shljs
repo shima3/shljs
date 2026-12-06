@@ -8,13 +8,21 @@ const ctx = canvas.getContext("2d");
 const color = `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0")}`;
 document.getElementById("me").style.background = color;
 
-// Draws the lines of board.log, as they come.
+// The strokes drawn so far, every page's, from the beginning of the board.
+const status = document.getElementById("status");
+let strokes = 0;
+const showCount = () => { status.textContent = `これまでの線：${strokes}`; };
+showCount();
+
+// Draws the lines of board.log, as they come, and counts the strokes.
 function$ draw(args, input, output) {
   for (const line of input) {
     if (line === "clear") {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       continue;
     }
+    strokes++;
+    showCount();
     const [c, x0, y0, x1, y1] = line.split(" ");
     ctx.strokeStyle = c;
     ctx.lineWidth = 3;
@@ -59,9 +67,6 @@ canvas.addEventListener("pointermove", (e) => {
 document.getElementById("clear").addEventListener("click", () => {
   pending.push("clear");
 });
-
-$ wc -l < board.log >$ [count]
-document.getElementById("status").textContent = `これまでの線：${count.trim()}`;
 
 // Every page's strokes, from the beginning of the board, as they are added.
 $ tail -n +1 -f board.log | draw &
