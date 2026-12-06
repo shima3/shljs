@@ -291,6 +291,25 @@ function startFunction(stage, source, sink, closeSink) {
   return done;
 }
 
+// Until when the page sends no request to run commands: the server said it
+// sent too many (429), and to wait (PLAN 5.27). Every request of the page
+// waits, so that they keep their order.
+let pause = Promise.resolve();
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Sends the request to run commands, again after the time that the server
+// asks for, while it answers 429.
+async function post(body, signal) {
+  for (;;) {
+    await pause;
+    const res = await fetch(RUN, { method: "POST", headers: { "content-type": "application/json" }, body, signal });
+    if (res.status !== 429) return res;
+    await res.body?.cancel();
+    const wait = Number(res.headers.get("retry-after"));
+    pause = sleep((Number.isFinite(wait) && wait > 0 ? wait : 1) * 1000);
+  }
+}
+
 // Asks the server to run stages, external commands that follow each other
 // in a pipeline, and puts the lines of their output into sink. Resolves to
 // the result of each.
@@ -313,7 +332,7 @@ function startServer(file, line, stages, sink, closeSink) {
   const done = (async () => {
     let end = null;
     try {
-      const res = await fetch(RUN, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request), signal: ctrl.signal });
+      const res = await post(JSON.stringify(request), ctrl.signal);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = "";
       for (let done = false; !done;) {

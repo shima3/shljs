@@ -192,3 +192,61 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", { s
   assert.equal((await raw("GET", "/shljs/env", { host: `localhost:${port}`, origin: `http://localhost:${port}` })).status, 200);
   assert.equal((await raw("POST", "/shljs/cd", { ...JSON_TYPE, origin: `http://127.0.0.1:${port}` }, JSON.stringify({ cwd: "/", dir: "sub" }))).status, 200);
 });
+
+// The limits of the requests (PLAN 5.27), on servers of their own. The
+// clients are told apart by X-Forwarded-For, which these servers trust.
+test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async () => {
+  mkdirSync(join(dir, "web-limits"));
+  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}"].join("\n") + "\n");
+  const start = async (limits) => {
+    const s = serve({ web: join(dir, "web-limits"), root: join(dir, "data"), allow: ["sleep", "printf"], limits, port: 0 });
+    await new Promise((resolve) => s.once("listening", resolve));
+    return s;
+  };
+  const ask = async (s, line, words, { client = "10.0.0.1", redirs = [] } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${s.address().port}/shljs/run`, {
+      method: "POST",
+      headers: { ...JSON_TYPE, "x-forwarded-for": `1.2.3.4, ${client}` },
+      body: JSON.stringify({ file: "page.shljs", line, cwd: "/", stages: [{ item: 0, stage: 0, words, redirs }] }),
+    });
+    const xs = (await res.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    return { status: res.status, retry: res.headers.get("retry-after"), end: xs.at(-1).end };
+  };
+
+  const a = await start({ running: 2, runningPerClient: 1, fileSize: 20, trustProxy: true });
+  try {
+    // The requests running: one for a client, two in all. The client is the
+    // last address of X-Forwarded-For, not the first (which it can write).
+    const first = ask(a, 1, ["sleep", "1"], { client: "10.0.0.1" });
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.match((await ask(a, 1, ["sleep", "1"], { client: "10.0.0.1" })).end.denied, /as many commands for you/);
+    const second = ask(a, 1, ["sleep", "1"], { client: "10.0.0.2" });
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.match((await ask(a, 1, ["sleep", "1"], { client: "10.0.0.3" })).end.denied, /as many commands as it can/);
+    assert.deepEqual([(await first).end, (await second).end], [{ status: 0 }, { status: 0 }]);
+    // A request that has ended counts no more.
+    assert.deepEqual((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end, { status: 0 });
+    // >> to a file as large as fileSize is refused; > empties it first.
+    writeFileSync(join(dir, "data", "large.txt"), "x".repeat(20));
+    assert.match((await ask(a, 2, ["printf", "x"], { redirs: [{ k: 0, target: "large.txt" }] })).end.denied, /as large as the server lets it be \(20 bytes\)/);
+    assert.deepEqual((await ask(a, 2, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end, { status: 0 });
+    assert.deepEqual((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "large.txt" }] })).end, { status: 0 });
+    assert.equal(readFileSync(join(dir, "data", "large.txt"), "utf8"), "x");
+  } finally {
+    a.close();
+  }
+
+  // Requests a second: 2 at once, then 1 a second; too many get 429.
+  const b = await start({ ratePerClient: 1, burstPerClient: 2 });
+  try {
+    const small = { redirs: [{ k: 0, target: "small.txt" }] };
+    assert.equal((await ask(b, 3, ["printf", "x"], small)).status, 200);
+    assert.equal((await ask(b, 3, ["printf", "x"], small)).status, 200);
+    const third = await ask(b, 3, ["printf", "x"], small);
+    assert.equal(third.status, 429);
+    assert.equal(third.retry, "1");
+    assert.equal((await ask(b, 3, ["printf", "x"], { ...small, client: "10.0.0.9" })).status, 429, "X-Forwarded-For is not trusted unless trustProxy");
+  } finally {
+    b.close();
+  }
+});
