@@ -1,6 +1,6 @@
 // Tests of the server of the browser runtime, a prototype (PLAN 5.24): what
-// it answers to the requests of a page. The server is for macOS and Linux
-// only (PLAN 5.14).
+// it answers to the requests of a page. On Windows too, since the server
+// works there after shima3/shljs#60 (S9, 2026-12-06; PLAN 5.14).
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { request } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
 import { serve } from "../src/server.js";
 
-const skip = process.platform === "win32" ? "the server is for macOS and Linux (PLAN 5.14)" : false;
+const windows = process.platform === "win32";
 
 const JSON_TYPE = { "content-type": "application/json" };
 
@@ -20,7 +20,9 @@ const PAGE = [
   "$ cat a.txt | wc -l",
   "$ sh -c 'echo oops >&2; exit 3' | cat",
   "$ printf '%s\\n' ${words} >> a.txt",
-  `$ sh -c 'echo "$GREETING $(basename "$PWD")"'`,
+  // No double quotes in the argument: on Windows, an MSYS program reads
+  // them again (PLAN 5.8).
+  "$ sh -c 'echo $GREETING ${PWD##*/}'",
   "$ cat < ${file}",
   "$ rm a.txt",
   "$ printf x > ${file}",
@@ -33,7 +35,6 @@ let server;
 let base;
 
 before(async () => {
-  if (skip) return;
   dir = mkdtempSync(join(tmpdir(), "shljs-server-"));
   mkdirSync(join(dir, "web"));
   mkdirSync(join(dir, "data", "sub"), { recursive: true });
@@ -47,7 +48,6 @@ before(async () => {
 });
 
 after(() => {
-  if (skip) return;
   server.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -64,18 +64,18 @@ async function runStages(line, stages, { env = {}, cwd = "/", file = "page.shljs
 const outs = (xs) => xs.filter((x) => "out" in x).map((x) => x.out);
 const endOf = (xs) => xs.at(-1).end;
 
-test("the environment and the directory that a page starts with", { skip }, async () => {
+test("the environment and the directory that a page starts with", async () => {
   const x = await (await fetch(`${base}/shljs/env`)).json();
   assert.deepEqual(x, { env: { SHLJS_SHOWN: "shown" }, cwd: "/", takeEnv: ["GREETING"] });
 });
 
-test("a pipeline, its output and its status", { skip }, async () => {
+test("a pipeline, its output and its status", async () => {
   const xs = await runStages(2, [{ words: ["cat", "a.txt"] }, { words: ["wc", "-l"] }]);
   assert.deepEqual(outs(xs).map((l) => l.trim()), ["3"]);
   assert.deepEqual(endOf(xs), { status: 0 });
 });
 
-test("a failure gives the statuses and the standard error", { skip }, async () => {
+test("a failure gives the statuses and the standard error", async () => {
   const xs = await runStages(3, [{ words: ["sh", "-c", "echo oops >&2; exit 3"] }, { words: ["cat"] }]);
   assert.deepEqual(xs.filter((x) => "err" in x), [{ err: "oops" }]);
   const end = endOf(xs);
@@ -83,34 +83,34 @@ test("a failure gives the statuses and the standard error", { skip }, async () =
   assert.deepEqual(end.statuses, [3, 0]);
 });
 
-test("a file redirection in root, the directory and the variables of the page", { skip }, async () => {
+test("a file redirection in root, the directory and the variables of the page", async () => {
   // The target written on the line is the one used, not the page's.
   let xs = await runStages(4, [{ words: ["printf", "%s\\n", "added"], redirs: [{ k: 0, target: "other.txt" }] }]);
   assert.deepEqual(endOf(xs), { status: 0 });
   assert.equal(readFileSync(join(dir, "data", "a.txt"), "utf8"), "one\ntwo\nthree\nadded\n");
   assert.equal(existsSync(join(dir, "data", "other.txt")), false);
-  xs = await runStages(5, [{ words: ["sh", "-c", 'echo "$GREETING $(basename "$PWD")"'] }], { env: { GREETING: "hello" }, cwd: "/sub" });
+  xs = await runStages(5, [{ words: ["sh", "-c", "echo $GREETING ${PWD##*/}"] }], { env: { GREETING: "hello" }, cwd: "/sub" });
   assert.deepEqual(outs(xs), ["hello sub"]);
   // ".." does not go out of root: "/" is root, as in a chroot.
   xs = await runStages(6, [{ words: ["cat"], redirs: [{ k: 0, target: "../../a.txt" }] }], { cwd: "/sub" });
   assert.equal(outs(xs).length, 4);
 });
 
-test("a hole of the line takes a string or an array of strings (PLAN 5.26)", { skip }, async () => {
+test("a hole of the line takes a string or an array of strings (PLAN 5.26)", async () => {
   const before = readFileSync(join(dir, "data", "a.txt"), "utf8");
   const xs = await runStages(4, [{ words: ["printf", "%s\\n", ["p", "q r"]], redirs: [{ k: 0 }] }]);
   assert.deepEqual(endOf(xs), { status: 0 });
   assert.equal(readFileSync(join(dir, "data", "a.txt"), "utf8"), `${before}p\nq r\n`);
 });
 
-test("a part of a pipeline gets no input from the server (PLAN 5.26)", { skip }, async () => {
+test("a part of a pipeline gets no input from the server (PLAN 5.26)", async () => {
   // cat, the second stage of line 3, alone: it reads nothing, and ends.
   const xs = await runStages(3, [{ words: ["cat"] }], { from: { stage: 1 } });
   assert.deepEqual(outs(xs), []);
   assert.deepEqual(endOf(xs), { status: 0 });
 });
 
-test("the server refuses what it does not allow", { skip }, async () => {
+test("the server refuses what it does not allow", async () => {
   const denied = async (line, stages, opts) => endOf(await runStages(line, stages, opts)).denied;
   // On the page, but not allowed.
   assert.match(await denied(7, [{ words: ["rm", "a.txt"] }]), /rm: the server does not run this command/);
@@ -144,7 +144,7 @@ test("the server refuses what it does not allow", { skip }, async () => {
   assert.match(await denied(9, [{ words: ["cat", "a.txt"] }]), none);
 });
 
-test("cd asks the server whether the directory is there", { skip }, async () => {
+test("cd asks the server whether the directory is there", async () => {
   const cd = async (cwd, to) => (await fetch(`${base}/shljs/cd`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ cwd, dir: to }) })).json();
   assert.deepEqual(await cd("/", "sub"), { cwd: "/sub" });
   assert.deepEqual(await cd("/sub", ".."), { cwd: "/" });
@@ -155,7 +155,7 @@ test("cd asks the server whether the directory is there", { skip }, async () => 
   assert.deepEqual(await cd("/", "a.txt"), { error: "Not a directory" });
 });
 
-test("a .shljs page is transpiled for the browser runtime", { skip }, async () => {
+test("a .shljs page is transpiled for the browser runtime", async () => {
   const js = await (await fetch(`${base}/page.shljs`)).text();
   assert.match(js, /from "\/shljs\/runtime\.js"/);
   assert.match(js, /__shljs\.capture\(/);
@@ -177,7 +177,7 @@ function raw(method, path, headers, data = "") {
   });
 }
 
-test("the server answers only its own pages (M1's review, shima3/shljs#53)", { skip }, async () => {
+test("the server answers only its own pages (M1's review, shima3/shljs#53)", async () => {
   const port = server.address().port;
   const body = JSON.stringify({ file: "page.shljs", line: 8, cwd: "/", stages: [{ item: 0, stage: 0, words: ["printf", "x"], redirs: [{ k: 0, target: "a.txt" }] }] });
   const before = readFileSync(join(dir, "data", "a.txt"), "utf8");
@@ -196,7 +196,7 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", { s
 
 // The limits of the requests (PLAN 5.27), on servers of their own. The
 // clients are told apart by X-Forwarded-For, which these servers trust.
-test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async () => {
+test("the limits of the requests that run commands (PLAN 5.27)", async () => {
   mkdirSync(join(dir, "web-limits"));
   writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}", "$ tail -n 0 -f ${file}", "$ sh -c 'sleep 5; echo late'"].join("\n") + "\n");
   const start = async (limits) => {
@@ -254,7 +254,7 @@ test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async
     const t0 = Date.now();
     const end = (await ask(c, 1, ["sleep", "1"])).end;
     // On Windows, taskkill ends it with a status of its own.
-    if (process.platform === "win32") assert.notEqual(end.status, 0);
+    if (windows) assert.notEqual(end.status, 0);
     else assert.equal(end.signal, "SIGTERM");
     assert.ok(Date.now() - t0 < 900, `stopped after ${Date.now() - t0} ms`);
     // The commands that a command started stop with it (S9's review, #69):
@@ -266,31 +266,6 @@ test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async
   } finally {
     c.close();
   }
-
-  // When the server's process gets SIGTERM, the commands that it runs stop
-  // (S9's review, #69): they are process groups of their own.
-  const script = join(dir, "serve.mjs");
-  writeFileSync(script, `import { serve } from ${JSON.stringify(new URL("../src/server.js", import.meta.url).href)};
-const s = serve({ web: ${JSON.stringify(join(dir, "web-limits"))}, root: ${JSON.stringify(join(dir, "data"))}, allow: ["tail"], port: 0 });
-s.on("listening", () => console.log(s.address().port));
-`);
-  const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
-  const port = await new Promise((ok) => child.stdout.once("data", (d) => ok(Number(String(d).trim()))));
-  writeFileSync(join(dir, "data", "exit-watch.txt"), "");
-  // The tail -f of this test, by its whole command.
-  const tails = () => spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout.split("\n").filter((l) => / tail -n 0 -f exit-watch\.txt$/.test(l)).join("\n");
-  const watching = fetch(`http://127.0.0.1:${port}/shljs/run`, {
-    method: "POST",
-    headers: JSON_TYPE,
-    body: JSON.stringify({ file: "page.shljs", line: 4, cwd: "/", stages: [{ item: 0, stage: 0, words: ["tail", "-n", "0", "-f", "exit-watch.txt"] }] }),
-  }).then((r) => r.text(), () => null);
-  await new Promise((ok) => setTimeout(ok, 500));
-  assert.notEqual(tails(), "");
-  child.kill("SIGTERM");
-  await new Promise((ok) => child.once("exit", ok));
-  await watching;
-  await new Promise((ok) => setTimeout(ok, 300));
-  assert.equal(tails(), "");
 
   // Requests a second: 2 at once, then 1 a second; too many get 429.
   const b = await start({ ratePerClient: 1, burstPerClient: 2 });
@@ -304,5 +279,38 @@ s.on("listening", () => console.log(s.address().port));
     assert.equal((await ask(b, 3, ["printf", "x"], { ...small, client: "10.0.0.9" })).status, 429, "X-Forwarded-For is not trusted unless trustProxy");
   } finally {
     b.close();
+  }
+});
+
+// When the server's process gets SIGTERM, the commands that it runs stop
+// (S9's review, shima3/shljs#69): they are process groups of their own. Not
+// on Windows, where a process ends at once on SIGTERM, without its handler,
+// and ps is another (S9's review, #69).
+test("the commands stop when the server ends (PLAN 5.27)", { skip: windows && "SIGTERM ends a process at once on Windows" }, async () => {
+  const script = join(dir, "serve.mjs");
+  writeFileSync(script, `import { serve } from ${JSON.stringify(new URL("../src/server.js", import.meta.url).href)};
+const s = serve({ web: ${JSON.stringify(join(dir, "web-limits"))}, root: ${JSON.stringify(join(dir, "data"))}, allow: ["tail"], port: 0 });
+s.on("listening", () => console.log(s.address().port));
+`);
+  const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const port = await new Promise((ok) => child.stdout.once("data", (d) => ok(Number(String(d).trim()))));
+    writeFileSync(join(dir, "data", "exit-watch.txt"), "");
+    // The tail -f of this test, by its whole command.
+    const tails = () => spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout.split("\n").filter((l) => / tail -n 0 -f exit-watch\.txt$/.test(l)).join("\n");
+    const watching = fetch(`http://127.0.0.1:${port}/shljs/run`, {
+      method: "POST",
+      headers: JSON_TYPE,
+      body: JSON.stringify({ file: "page.shljs", line: 4, cwd: "/", stages: [{ item: 0, stage: 0, words: ["tail", "-n", "0", "-f", "exit-watch.txt"] }] }),
+    }).then((r) => r.text(), () => null);
+    await new Promise((ok) => setTimeout(ok, 500));
+    assert.notEqual(tails(), "");
+    child.kill("SIGTERM");
+    await new Promise((ok) => child.once("exit", ok));
+    await watching;
+    await new Promise((ok) => setTimeout(ok, 300));
+    assert.equal(tails(), "");
+  } finally {
+    child.kill();
   }
 });
