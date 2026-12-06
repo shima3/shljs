@@ -171,7 +171,8 @@ for await (const x of d) console.log(x);
 - `${expression}`: an external command gets the value as a string, and an
   array as one argument for each element. A command function gets the value
   as it is. There is no glob and no splitting of the value.
-- A template literal `` `a${x}b` `` is one word, the joined string.
+- A template literal `` `a${x}b` `` is one word, the joined string. A bare
+  word joined with `${...}` (`a${x}b`) is an error that asks for one.
 - `'...'` and `"..."` are quotes; `${...}` in `"..."` is not expanded. In
   `"..."`, `\` works only before `"`, `\`, `$`, `` ` `` and a newline, as in
   bash, and stays before other characters (`printf "%s\n"`). Outside quotes,
@@ -182,7 +183,7 @@ for await (const x of d) console.log(x);
   it. `$NAME` is not expanded: `$ echo $HOME` prints `$HOME`.
 - `NAME=value` before a command gives it an environment variable for that
   command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date`. It works
-  for external commands, not for command functions.
+  for external commands, and is an error before a command function.
 - ShlJS does not set `SHELL`: the commands get the value that ShlJS got.
   `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
   the syntax of sh, which ShlJS does not take.
@@ -270,7 +271,8 @@ Binary data goes only through files and between external commands.
 - A command function cannot be stopped from outside (Node.js does not stop
   running JavaScript): it throws `Interrupted` when it reads its input or
   puts a value after Ctrl-C.
-- On Windows, there are no signals (README.md).
+- On Windows, there are no signals, and what Ctrl-C does there is not
+  decided yet (PLAN 6).
 
 **Why:** PLAN 3.9, 5.4, 6 (as of 4c86a93).
 
