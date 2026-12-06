@@ -5,7 +5,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, statSync, unlinkSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -298,7 +298,8 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
     } else if (r.op === ">" || r.op === ">>") {
       if (typeof t === "string") {
         fds.push(openFile(t, r.op === ">" ? "w" : "a", where));
-        io[r.fd] = { fd: fds.at(-1) };
+        // On Windows an external command gets a pipe instead (startExternal).
+        io[r.fd] = windows && r.op === ">>" ? { fd: fds.at(-1), append: true } : { fd: fds.at(-1) };
       } else if (t instanceof DataStream && r.op === ">") {
         io[r.fd] = { sink: t, close: false };
       } else if (t instanceof DataStream) {
@@ -672,9 +673,15 @@ function windowsPath(dir) {
 // commands of MSYS end with the status 13 << 8.
 // There a command whose reader stopped while it ran is not a failure,
 // whatever its status (PLAN 5.3); state.readerStopped tells that.
-function startExternal(stage, input, out, err, owned) {
+//
+// On Windows a program of MSYS cannot write to a file that node opened to
+// add to ({fd, append}: the handle may append, not write), so the parent
+// adds what it reads from a pipe (PLAN 5.8). The descriptor goes into kept,
+// and is closed when the pipes end.
+function startExternal(stage, input, out, err, owned, kept) {
   const fdOf = (x) => {
     if (x === "inherit") return "inherit";
+    if (x.append) return "pipe";
     if (x.fd !== undefined) return x.fd;
     if (x.os) return x.os;
     return "pipe";
@@ -712,6 +719,25 @@ function startExternal(stage, input, out, err, owned) {
   }
   if (out.sink) work.push(drain(child.stdout, out.sink, readerStopped));
   if (err.sink) work.push(drain(child.stderr, err.sink, readerStopped));
+  const adding = new Map(); // fd -> the promises of its pipes
+  for (const [x, pipe] of [[out, child.stdout], [err, child.stderr]]) {
+    if (!x.append) continue;
+    kept.add(x.fd);
+    const ended = new Promise((resolve) => {
+      pipe.on("data", (bytes) => {
+        try {
+          writeSync(x.fd, bytes);
+        } catch {
+          pipe.destroy();
+          resolve();
+        }
+      });
+      pipe.on("close", resolve);
+      pipe.on("error", resolve);
+    });
+    adding.set(x.fd, [...(adding.get(x.fd) ?? []), ended]);
+  }
+  for (const [fd, ended] of adding) work.push(Promise.all(ended).then(() => closeSync(fd)));
   const done = (async () => {
     const r = await exited;
     const results = await Promise.all(work);
@@ -836,7 +862,7 @@ async function execute({ stages, fds, file, line }) {
         } else if (plan) {
           s = planExternal(plan, stage, input, out, err, owned);
         } else {
-          s = startExternal(stage, input, out, err, owned);
+          s = startExternal(stage, input, out, err, owned, kept);
         }
         started.push({ stage, ...s });
         if (next) {
