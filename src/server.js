@@ -43,7 +43,7 @@ const TYPES = {
 // - limits: the limits of the requests to run commands (PLAN 5.27), each
 //   in place of the one in LIMITS; null for none.
 // - port (8080) and host ("127.0.0.1").
-export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {}, port = 8080, host = "127.0.0.1" }) {
+export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {}, port = 8080, host = "127.0.0.1", hosts = [], origins }) {
   const limit = limits === null ? null : { ...LIMITS, ...limits };
   web = resolve(web);
   root = resolve(root);
@@ -103,17 +103,23 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
   // A path on the server, under root, as the page sees it.
   const shown = (p) => (p === root ? "/" : p.slice(root.length).split(sep).join("/"));
 
-  // The names by which the pages reach the server.
-  const hosts = () => {
+  // The names by which the pages reach the server: those of this machine,
+  // and those of hosts, as Host has them (PLAN 5.28). The pages come from
+  // http:// of the names of this machine, and from origins, or else from
+  // http:// and https:// of hosts. The names are compared in lower case,
+  // as the browsers send them (S9's review, shima3/shljs#72).
+  const names = hosts.map((h) => h.toLowerCase());
+  const known = () => {
     const p = server.address().port;
-    return [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`];
+    return [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`, ...names];
   };
+  const fromHosts = origins?.map((o) => o.toLowerCase()) ?? names.flatMap((h) => [`http://${h}`, `https://${h}`]);
+  const knownOrigin = (o) => fromHosts.includes(o) || known().slice(0, 3).some((h) => o === `http://${h}`);
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
-    const known = hosts();
-    if (!known.includes(req.headers.host)) return send(res, 403, "text/plain", "forbidden: an unknown host\n");
+    if (!known().includes(req.headers.host?.toLowerCase())) return send(res, 403, "text/plain", "forbidden: an unknown host\n");
     const origin = req.headers.origin;
-    if (origin !== undefined && !known.some((h) => origin === `http://${h}`)) return send(res, 403, "text/plain", "forbidden: another origin\n");
+    if (origin !== undefined && !knownOrigin(origin.toLowerCase())) return send(res, 403, "text/plain", "forbidden: another origin\n");
     if (req.method === "POST" && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) {
       return send(res, 415, "text/plain", "a request must be application/json\n");
     }

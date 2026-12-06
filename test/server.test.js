@@ -165,9 +165,9 @@ test("a .shljs page is transpiled for the browser runtime", async () => {
 });
 
 // A request with these headers, by node:http, which lets Host be set.
-function raw(method, path, headers, data = "") {
+function raw(method, path, headers, data = "", to = base) {
   return new Promise((resolve, reject) => {
-    const req = request(`${base}${path}`, { method, headers }, (res) => {
+    const req = request(`${to}${path}`, { method, headers }, (res) => {
       let text = "";
       res.on("data", (c) => { text += c; });
       res.on("end", () => resolve({ status: res.statusCode, text }));
@@ -192,6 +192,36 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", asy
   // The pages of the server itself.
   assert.equal((await raw("GET", "/shljs/env", { host: `localhost:${port}`, origin: `http://localhost:${port}` })).status, 200);
   assert.equal((await raw("POST", "/shljs/cd", { ...JSON_TYPE, origin: `http://127.0.0.1:${port}` }, JSON.stringify({ cwd: "/", dir: "sub" }))).status, 200);
+});
+
+// The names of hosts and origins (PLAN 5.28), on servers of their own.
+test("the server answers the names of hosts, from their origins (PLAN 5.28)", async () => {
+  const start = async (opts) => {
+    const s = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: [], port: 0, ...opts });
+    await new Promise((resolve) => s.once("listening", resolve));
+    return [s, `http://127.0.0.1:${s.address().port}`];
+  };
+  const [s1, to1] = await start({ hosts: ["board.example", "Board-PC:8080"] });
+  const [s2, to2] = await start({ hosts: ["board.example"], origins: ["https://board.example"] });
+  try {
+    const port = s1.address().port;
+    const env = (to, headers) => raw("GET", "/shljs/env", headers, "", to).then((r) => r.status);
+    assert.equal(await env(to1, { host: "board.example" }), 200);
+    assert.equal(await env(to1, { host: "board.example", origin: "https://board.example" }), 200);
+    assert.equal(await env(to1, { host: "board-pc:8080", origin: "http://board-pc:8080" }), 200);
+    assert.equal(await env(to1, { host: "BOARD-pc:8080" }), 200);
+    assert.equal(await env(to1, { host: "board-pc" }), 403);
+    assert.equal(await env(to1, { host: "board.example", origin: "http://evil.example" }), 403);
+    assert.equal(await env(to1, { host: "evil.example" }), 403);
+    // The names of this machine stay.
+    assert.equal(await env(to1, { host: `localhost:${port}`, origin: `http://127.0.0.1:${port}` }), 200);
+    // origins, when written, are the only origins of hosts.
+    assert.equal(await env(to2, { host: "board.example", origin: "https://board.example" }), 200);
+    assert.equal(await env(to2, { host: "board.example", origin: "http://board.example" }), 403);
+  } finally {
+    s1.close();
+    s2.close();
+  }
 });
 
 // The limits of the requests (PLAN 5.27), on servers of their own. The
