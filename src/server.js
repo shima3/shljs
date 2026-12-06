@@ -40,13 +40,47 @@ const TYPES = {
 // - allow: the names of the external commands that the pages may run.
 // - showEnv: the names of the environment variables that the page gets.
 // - takeEnv: the names that the page may set for its commands.
+// - limits: the limits of the requests to run commands (PLAN 5.27), each
+//   in place of the one in LIMITS; null for none.
 // - port (8080) and host ("127.0.0.1").
-export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 8080, host = "127.0.0.1" }) {
+export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {}, port = 8080, host = "127.0.0.1" }) {
+  const limit = limits === null ? null : { ...LIMITS, ...limits };
   web = resolve(web);
   root = resolve(root);
   const allowed = new Set(allow);
   const takes = new Set(takeEnv);
   const templates = commandTemplates(web);
+
+  // The requests running, in all and by client, and the token bucket of
+  // each client (PLAN 5.27).
+  let running = 0;
+  const runningBy = new Map();
+  const buckets = new Map();
+  // The client that sent req: its address, or behind a proxy that the
+  // settings trust, the address that the proxy added last to
+  // X-Forwarded-For (the ones before it, the client can write itself).
+  const clientOf = (req) => {
+    const forwarded = limit?.trustProxy ? req.headers["x-forwarded-for"] : undefined;
+    return typeof forwarded === "string" && forwarded.trim() ? forwarded.split(",").at(-1).trim() : req.socket.remoteAddress;
+  };
+  // Takes a token of the client's bucket: 0 if there was one, else the
+  // seconds until there is one.
+  const take = (client) => {
+    const now = Date.now();
+    if (buckets.size > 10000) {
+      const full = (limit.burstPerClient / limit.ratePerClient) * 1000;
+      for (const [c, b] of buckets) if (now - b.at > full) buckets.delete(c);
+    }
+    const b = buckets.get(client) ?? { tokens: limit.burstPerClient, at: now };
+    b.tokens = Math.min(limit.burstPerClient, b.tokens + ((now - b.at) / 1000) * limit.ratePerClient);
+    b.at = now;
+    buckets.set(client, b);
+    if (b.tokens >= 1) {
+      b.tokens -= 1;
+      return 0;
+    }
+    return Math.max(1, Math.ceil((1 - b.tokens) / limit.ratePerClient));
+  };
 
   // A path that the page wrote (relative to its directory dir, or from "/"
   // as root) as a path on the server, or null if it goes out of root.
@@ -144,6 +178,13 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
   // {file, line, stages: [{words, redirs}], env, cwd}. The answer is a JSON
   // value on each line: {out}, {err}, then {end}.
   async function runRequest(req, res) {
+    const client = clientOf(req);
+    // Too fast: the page waits and sends it again (PLAN 5.27).
+    const wait = limit ? take(client) : 0;
+    if (wait > 0) {
+      res.writeHead(429, { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(wait) });
+      return res.end(JSON.stringify({ end: { denied: "too many requests" } }));
+    }
     const r = await body(req);
     const bad = (why) => json(res, 200, { end: { denied: why } });
     const dir = dirOf(r.cwd);
@@ -170,6 +211,8 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
         } else {
           const p = typeof x.target === "string" ? inRoot(shown(dir), x.target) : null;
           if (!p) return bad(`${x.target}: the server does not let a command use this file`);
+          // Only >> (PLAN 5.27): > empties the file first.
+          if (x.op === ">>" && limit && sizeOf(p) >= limit.fileSize) return bad(`${x.target}: the file is as large as the server lets it be (${limit.fileSize} bytes)`);
           redirs.push({ fd: x.fd, op: x.op, target: p });
         }
         ops.add(x.op === ">&" ? 2 : x.fd);
@@ -186,6 +229,19 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
       const pre = [builtin("env"), "-C", dir, ...Object.entries(env).map(([n, x]) => assign(n, x))];
       stages.push([[...pre, ...words], redirs]);
     }
+    // A request counts until its commands end (PLAN 5.27): a command that
+    // does not write, as tail -f on a file that does not grow, goes on after
+    // the page has gone, until it writes and gets SIGPIPE.
+    if (limit && running >= limit.running) return bad("the server runs as many commands as it can now");
+    if (limit && (runningBy.get(client) ?? 0) >= limit.runningPerClient) return bad("the server runs as many commands for you as it can now");
+    running++;
+    runningBy.set(client, (runningBy.get(client) ?? 0) + 1);
+    const done = () => {
+      running--;
+      const n = runningBy.get(client) - 1;
+      if (n > 0) runningBy.set(client, n);
+      else runningBy.delete(client);
+    };
     res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
     // The browser stopped reading, or the page went away: the commands get
     // SIGPIPE when they write again.
@@ -206,6 +262,8 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
     } catch (e) {
       if (e instanceof ShellError) end = { status: e.status, signal: e.signal, statuses: e.statuses, message: e.message };
       else end = { error: e.message };
+    } finally {
+      done();
     }
     out.close();
     err.close();
@@ -217,6 +275,19 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
   server.listen(port, host);
   return server;
 }
+
+// The limits of serve() (PLAN 5.27): the requests running in all and from a
+// client, the requests that a client may send in a second and at once, and
+// the size of a file that >> may add to.
+const LIMITS = { running: 64, runningPerClient: 8, ratePerClient: 50, burstPerClient: 100, fileSize: 10 * 1024 * 1024, trustProxy: false };
+
+const sizeOf = (p) => {
+  try {
+    return statSync(p).size;
+  } catch {
+    return 0;
+  }
+};
 
 // The templates of the command lines of the .shljs files under web (PLAN
 // 5.26), by "file:line" (file as the page names it, from web, with "/").

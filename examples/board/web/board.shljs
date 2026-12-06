@@ -16,6 +16,8 @@ let strokes = 0;
 const showCount = () => { status.textContent = `板の線：${strokes}`; };
 showCount();
 
+const SEGMENT = /^#[0-9a-f]{6} -?\d{1,5} -?\d{1,5} -?\d{1,5} -?\d{1,5}$/;
+
 // Draws the segments of board.log, as they come, and counts the strokes.
 function$ draw(args, input, output) {
   for (const line of input) {
@@ -30,6 +32,9 @@ function$ draw(args, input, output) {
       showCount();
       continue;
     }
+    // A line of another form, as part of a line that tail -f read again
+    // after "clear" (PLAN 5.27), draws nothing.
+    if (!SEGMENT.test(line)) continue;
     const [c, x0, y0, x1, y1] = line.split(" ");
     ctx.strokeStyle = c;
     ctx.lineWidth = 3;
@@ -42,7 +47,9 @@ function$ draw(args, input, output) {
 }
 
 // The strokes not yet sent: every 50 ms they go together, one request at a
-// time.
+// time. "clear" makes board.log a new one with > (PLAN 5.27), so that it does
+// not grow beyond the size that the server lets >> add to; the lines before
+// it are not sent.
 let pending = [];
 let sending = false;
 async function flush() {
@@ -51,7 +58,12 @@ async function flush() {
   const lines = pending;
   pending = [];
   try {
-    $ printf '%s\n' ${lines} >> board.log
+    const k = lines.lastIndexOf("clear");
+    if (k < 0) {
+      $ printf '%s\n' ${lines} >> board.log
+    } else {
+      $ printf '%s\n' clear ${lines.slice(k + 1)} > board.log
+    }
   } finally {
     sending = false;
   }
