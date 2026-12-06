@@ -1,8 +1,8 @@
 // The shared drawing board of examples/board, written in plain JavaScript
 // for Node.js, without ShlJS, to compare the two. The board is the same
-// file, data/board.log, a stroke ("COLOR X0 Y0 X1 Y1") or "clear" on each
-// line. The server adds the strokes that the pages post, and sends every
-// line to every page by Server-Sent Events.
+// file, data/board.log, with a segment ("COLOR X0 Y0 X1 Y1"), "stroke" or
+// "clear" on each line. The server adds the lines that the pages post, and
+// sends every line to every page by Server-Sent Events.
 //   node examples/board-node/server.js [PORT]
 import { createServer } from "node:http";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -24,7 +24,7 @@ const pages = new Set();
 // same line.
 let writing = Promise.resolve();
 
-const LINE = /^(clear|#[0-9a-f]{6} -?\d{1,5} -?\d{1,5} -?\d{1,5} -?\d{1,5})$/;
+const LINE = /^(clear|stroke|#[0-9a-f]{6} -?\d{1,5} -?\d{1,5} -?\d{1,5} -?\d{1,5})$/;
 const FILES = { "/": ["index.html", "text/html"], "/board.js": ["board.js", "text/javascript"] };
 
 const server = createServer(async (req, res) => {

@@ -14,11 +14,13 @@ windows, and draw.
 - `server.shljs` runs on Node.js. It starts the server of `shljs/server`,
   which serves `web/` and runs, in `data/`, the external commands that the
   pages ask for: only `printf` and `tail`.
-- `web/board.shljs` runs in the browser. Each stroke is a line of
-  `board.log`, which the page adds with `$ printf '%s\n' ${lines} >> board.log`.
-  It draws every page's strokes on a canvas with
-  `$ tail -n +1 -f board.log | draw &`, where `draw` is a command function
-  that runs in the browser.
+- `web/board.shljs` runs in the browser. Each line of `board.log` is a
+  segment of a stroke (`COLOR X0 Y0 X1 Y1`), `stroke`, which begins a
+  stroke (from a press to its release), or `clear`. The page adds its lines
+  with `$ printf '%s\n' ${lines} >> board.log`, and draws every page's
+  strokes on a canvas with `$ tail -n +1 -f board.log | draw &`, where
+  `draw` is a command function that runs in the browser; it also counts
+  the strokes since the last `clear` (板の線).
 
 The server listens on 127.0.0.1 only: it does not check the arguments of the
 commands, and has no authentication (PLAN 5.24).
