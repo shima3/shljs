@@ -7,16 +7,18 @@ const ctx = canvas.getContext("2d");
 const color = `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0")}`;
 document.getElementById("me").style.background = color;
 
-// The strokes drawn so far, every page's, from the beginning of the board.
+// The strokes on the board now, every page's: "clear" starts it again.
 const status = document.getElementById("status");
 let strokes = 0;
-const showCount = () => { status.textContent = `これまでの線：${strokes}`; };
+const showCount = () => { status.textContent = `板の線：${strokes}`; };
 showCount();
 
 // Draws a line of board.log, and counts the strokes.
 function draw(line) {
   if (line === "clear") {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    strokes = 0;
+    showCount();
     return;
   }
   strokes++;
