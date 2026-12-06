@@ -247,7 +247,8 @@ function commandTemplates(web) {
 // stage in it, each following the one before; the value of each word of the
 // template, the written word itself, a string or an array of strings for a
 // hole; and its file redirections, by k, their place in the template, with
-// the target for a hole.
+// the target for a hole. Of those of the template, only one to a hole may be
+// left out.
 function fromTemplate(t, asked) {
   const out = [];
   for (const [n, a] of asked.entries()) {
@@ -279,6 +280,11 @@ function fromTemplate(t, asked) {
       if (r.op === ">&") redirs.push({ fd: 2, op: ">&" });
       else redirs.push({ fd: r.fd, op: r.op, target: r.lit ?? x.target });
     }
+    // A redirection written with its file, and 2>&1, cannot be left out
+    // (S9's review, shima3/shljs#66): else the output of `cat secret >> f`
+    // would come to the page. One to ${...} may stay in the page, to a
+    // data stream.
+    if (s.redirs.some((r, k) => !r.page && !r.hole && !used.has(k))) return null;
     out.push({ words, redirs });
   }
   return out;

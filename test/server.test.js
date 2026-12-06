@@ -24,6 +24,7 @@ const PAGE = [
   "$ rm a.txt",
   "$ printf x > ${file}",
   "$ ${cmd} a.txt",
+  "$ sh -c 'echo oops >&2' 2>&1",
 ];
 
 let dir;
@@ -134,6 +135,11 @@ test("the server refuses what it does not allow", { skip }, async () => {
   assert.match(await denied(4, [{ words: ["printf", "%01000000000d", "0"] }]), none);
   assert.match(await denied(99, [{ words: ["printf", "x"] }]), none);
   assert.match(await denied(2, [{ words: ["cat", "a.txt"] }], { file: "other.shljs" }), none);
+  // A redirection written with its file cannot be left out (S9's review,
+  // shima3/shljs#66): the lines added to a.txt would come to the page.
+  assert.match(await denied(4, [{ words: ["printf", "%s\\n", "x"] }]), none);
+  assert.match(await denied(10, [{ words: ["sh", "-c", "echo oops >&2"] }]), none);
+  assert.deepEqual(outs(await runStages(10, [{ words: ["sh", "-c", "echo oops >&2"], redirs: [{ k: 0 }] }])), ["oops"]);
   assert.match(await denied(9, [{ words: ["cat", "a.txt"] }]), none);
 });
 
