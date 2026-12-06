@@ -720,6 +720,9 @@ function startExternal(stage, input, out, err, owned, kept) {
   if (out.sink) work.push(drain(child.stdout, out.sink, readerStopped));
   if (err.sink) work.push(drain(child.stderr, err.sink, readerStopped));
   const adding = new Map(); // fd -> the promises of its pipes
+  // A failure to add (a full disk) fails the command, as the write error of
+  // the command itself would (M1's review, shima3/shljs#60).
+  let addError = null;
   for (const [x, pipe] of [[out, child.stdout], [err, child.stderr]]) {
     if (!x.append) continue;
     kept.add(x.fd);
@@ -727,7 +730,8 @@ function startExternal(stage, input, out, err, owned, kept) {
       pipe.on("data", (bytes) => {
         try {
           writeSync(x.fd, bytes);
-        } catch {
+        } catch (e) {
+          addError ??= new ShellError(`${stage.name}: write error: ${e.message}`, { status: 1, ...stage.where });
           pipe.destroy();
           resolve();
         }
@@ -746,7 +750,7 @@ function startExternal(stage, input, out, err, owned, kept) {
     // A command whose reader stopped fails only as it ends: by SIGPIPE it does
     // not fail, by an exit status it does, as in bash with pipefail. Windows
     // has no SIGPIPE (above).
-    return { ...r, inputError, stopped: windows && state.readerStopped };
+    return { ...r, inputError: inputError ?? addError, stopped: windows && state.readerStopped };
   })();
   return { child, state, done };
 }
