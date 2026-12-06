@@ -197,15 +197,16 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", { s
 // clients are told apart by X-Forwarded-For, which these servers trust.
 test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async () => {
   mkdirSync(join(dir, "web-limits"));
-  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}"].join("\n") + "\n");
+  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}", "$ tail -n 0 -f ${file}"].join("\n") + "\n");
   const start = async (limits) => {
-    const s = serve({ web: join(dir, "web-limits"), root: join(dir, "data"), allow: ["sleep", "printf"], limits, port: 0 });
+    const s = serve({ web: join(dir, "web-limits"), root: join(dir, "data"), allow: ["sleep", "printf", "tail"], limits, port: 0 });
     await new Promise((resolve) => s.once("listening", resolve));
     return s;
   };
-  const ask = async (s, line, words, { client = "10.0.0.1", redirs = [] } = {}) => {
+  const ask = async (s, line, words, { client = "10.0.0.1", redirs = [], signal } = {}) => {
     const res = await fetch(`http://127.0.0.1:${s.address().port}/shljs/run`, {
       method: "POST",
+      signal,
       headers: { ...JSON_TYPE, "x-forwarded-for": `1.2.3.4, ${client}` },
       body: JSON.stringify({ file: "page.shljs", line, cwd: "/", stages: [{ item: 0, stage: 0, words, redirs }] }),
     });
@@ -232,8 +233,29 @@ test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async
     assert.deepEqual((await ask(a, 2, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end, { status: 0 });
     assert.deepEqual((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "large.txt" }] })).end, { status: 0 });
     assert.equal(readFileSync(join(dir, "data", "large.txt"), "utf8"), "x");
+    // A page that goes stops its commands (PLAN 5.27): tail -f on a file
+    // that does not grow ends, and counts no more (S9's review, #68).
+    const page = new AbortController();
+    const watching = ask(a, 4, ["tail", "-n", "0", "-f", "small.txt"], { signal: page.signal }).catch((e) => e.name);
+    await new Promise((ok) => setTimeout(ok, 300));
+    assert.match((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end.denied, /as many commands for you/);
+    page.abort();
+    assert.equal(await watching, "AbortError");
+    await new Promise((ok) => setTimeout(ok, 300));
+    assert.deepEqual((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end, { status: 0 });
   } finally {
     a.close();
+  }
+
+  // maxTime: the commands of a request get SIGTERM after it.
+  const c = await start({ maxTime: 300 });
+  try {
+    const t0 = Date.now();
+    const end = (await ask(c, 1, ["sleep", "1"])).end;
+    assert.equal(end.signal, "SIGTERM");
+    assert.ok(Date.now() - t0 < 900, `stopped after ${Date.now() - t0} ms`);
+  } finally {
+    c.close();
   }
 
   // Requests a second: 2 at once, then 1 a second; too many get 429.

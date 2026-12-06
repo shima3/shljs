@@ -165,6 +165,14 @@ export const cwd = () => cwdStore.getStore()?.dir ?? process.cwd();
 // The directory where the files of redirections are found.
 const inStage = (path) => (cwdStore.getStore() ? resolve(cwd(), path) : path);
 
+// The AbortSignal that stops the commands that start in a call of
+// stoppable() (PLAN 5.27): the external commands get SIGTERM (on Windows,
+// they end), and the command functions stop where they read or write, as on
+// Ctrl-C. The commands run without the helper, which would leave them
+// running when it ended.
+const stopStore = new AsyncLocalStorage();
+export const stoppable = (signal, fn) => stopStore.run(signal, fn);
+
 // A bare first word that names a command function in scope, or a name of
 // `import command` (PLAN 5.20): fn is called, unless an alias of that name
 // replaces the word.
@@ -815,11 +823,12 @@ async function execute({ stages, fds, file, line }) {
   const started = [];
   // With job control (PLAN 5.7), the external commands run through the
   // helper, in a process group of their own.
-  let plan = jobControl && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
+  const stop = stopStore.getStore();
+  let plan = jobControl && !stop && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
   // The external commands joined by an OS pipe to the next: on Linux by a
   // FIFO; on macOS by the helper (PLAN 5.15).
   const joined = (stage, k) => stage.io[1] === NEXT && !stage.fn && !stages[k + 1].fn && stage.io[2] !== NEXT;
-  if (!plan && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
+  if (!plan && !stop && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
   const background = jobStore.getStore();
   let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
@@ -831,6 +840,10 @@ async function execute({ stages, fds, file, line }) {
     for (const s of owned) s.interrupt();
   };
   process.on("SIGINT", onInt);
+  const onStop = () => {
+    for (const s of started) if (s.child?.kill) s.child.kill("SIGTERM");
+    for (const s of owned) s.interrupt();
+  };
   try {
     try {
       let input = stages[0].io[0];
@@ -895,6 +908,10 @@ async function execute({ stages, fds, file, line }) {
     } finally {
       for (const fd of fds) if (!kept.has(fd)) closeSync(fd);
     }
+    if (stop) {
+      if (stop.aborted) onStop();
+      else stop.addEventListener("abort", onStop, { once: true });
+    }
     const finish = settle(started, statusOf, file, line, () => interrupted);
     if (job && !background) {
       // Ctrl-Z: the job goes on without ShlJS waiting; the input ends.
@@ -909,6 +926,7 @@ async function execute({ stages, fds, file, line }) {
     return await finish;
   } finally {
     process.off("SIGINT", onInt);
+    stop?.removeEventListener("abort", onStop);
   }
 }
 

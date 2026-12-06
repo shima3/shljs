@@ -19,7 +19,7 @@ import { createServer } from "node:http";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { devNull } from "node:os";
 import { extname, join, normalize, posix, relative, resolve, sep } from "node:path";
-import { assign, builtin, DataStream, run, ShellError, v } from "./runtime.js";
+import { assign, builtin, DataStream, run, ShellError, stoppable, v } from "./runtime.js";
 import { transpile } from "./transpile.js";
 
 const browserRuntime = new URL("./browser/runtime.js", import.meta.url);
@@ -229,9 +229,10 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
       const pre = [builtin("env"), "-C", dir, ...Object.entries(env).map(([n, x]) => assign(n, x))];
       stages.push([[...pre, ...words], redirs]);
     }
-    // A request counts until its commands end (PLAN 5.27): a command that
-    // does not write, as tail -f on a file that does not grow, goes on after
-    // the page has gone, until it writes and gets SIGPIPE.
+    // A request counts until its commands end (PLAN 5.27), which the server
+    // stops when the page has gone: else a command that does not write, as
+    // tail -f on a file that does not grow, would go on until it wrote and
+    // got SIGPIPE.
     if (limit && running >= limit.running) return bad("the server runs as many commands as it can now");
     if (limit && (runningBy.get(client) ?? 0) >= limit.runningPerClient) return bad("the server runs as many commands for you as it can now");
     running++;
@@ -244,8 +245,10 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
     };
     res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
     // The browser stopped reading, or the page went away: the commands get
-    // SIGPIPE when they write again.
-    res.on("close", () => { out.cancel(); err.cancel(); });
+    // SIGTERM (PLAN 5.27), as after maxTime.
+    const stop = new AbortController();
+    res.on("close", () => { out.cancel(); err.cancel(); stop.abort(); });
+    const timer = limit?.maxTime ? setTimeout(() => stop.abort(), limit.maxTime) : null;
     const put = async (x) => {
       if (res.destroyed) return;
       if (!res.write(`${JSON.stringify(x)}\n`)) await new Promise((ok) => { res.once("drain", ok); res.once("close", ok); });
@@ -257,12 +260,13 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
     let end;
     try {
       const [[words, redirs], ...rest] = stages;
-      await run(r.file ?? "<page>", r.line ?? 0, words, redirs, rest);
+      await stoppable(stop.signal, () => run(r.file ?? "<page>", r.line ?? 0, words, redirs, rest));
       end = { status: 0 };
     } catch (e) {
       if (e instanceof ShellError) end = { status: e.status, signal: e.signal, statuses: e.statuses, message: e.message };
       else end = { error: e.message };
     } finally {
+      clearTimeout(timer);
       done();
     }
     out.close();
@@ -277,9 +281,10 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
 }
 
 // The limits of serve() (PLAN 5.27): the requests running in all and from a
-// client, the requests that a client may send in a second and at once, and
-// the size of a file that >> may add to.
-const LIMITS = { running: 64, runningPerClient: 8, ratePerClient: 50, burstPerClient: 100, fileSize: 10 * 1024 * 1024, trustProxy: false };
+// client, the requests that a client may send in a second and at once, the
+// size of a file that >> may add to, and the time (ms) after which the
+// commands of a request are stopped (null: none, for tail -f).
+const LIMITS = { running: 64, runningPerClient: 8, ratePerClient: 50, burstPerClient: 100, fileSize: 10 * 1024 * 1024, maxTime: null, trustProxy: false };
 
 const sizeOf = (p) => {
   try {
