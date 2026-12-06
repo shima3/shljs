@@ -2,8 +2,8 @@
 
 The board of `examples/board`, written without ShlJS, to compare the two.
 It looks and works the same: pages in several browsers draw on one board,
-kept in `data/board.log`, a stroke (`COLOR X0 Y0 X1 Y1`) or `clear` on
-each line.
+kept in `data/board.log`, a segment of a stroke (`COLOR X0 Y0 X1 Y1`),
+`stroke` (which begins a stroke) or `clear` on each line.
 
 ```
 node examples/board-node/server.js [PORT]
