@@ -1,12 +1,21 @@
 // The server of the shared drawing board (docs/PLAN-ja.md 5.24): it serves
 // web/ and runs, in data/, the commands that the pages ask for. The pages
 // share the board through data/board.log, with $ (web/board.shljs).
-//   shljs examples/board/server.shljs [PORT]
+//   shljs examples/board/server.shljs [PORT] [--lan NAME[,NAME...]]
+// With --lan, the machines of the LAN reach it by the NAMEs of this
+// machine (PLAN 5.28).
 import { serve } from "shljs/server";
 
 const here = import.meta.dirname;
 const data = `${here}/data`;
-const port = Number(process.argv[2] ?? 8080);
+const args = process.argv.slice(2);
+const lanAt = args.indexOf("--lan");
+const lan = lanAt < 0 ? [] : (args.splice(lanAt, 2)[1] ?? "").split(",").filter(Boolean);
+if (lanAt >= 0 && lan.length === 0) {
+  console.error("usage: server.shljs [PORT] [--lan NAME[,NAME...]]");
+  process.exit(2);
+}
+const port = Number(args[0] ?? 8080);
 
 // A new board each time the server starts.
 $ mkdir -p ${data}
@@ -18,5 +27,6 @@ serve({
   root: data,
   allow: ["printf", "tail"],
   port,
+  ...(lan.length > 0 && { host: "0.0.0.0", hosts: lan.map((n) => `${n}:${port}`) }),
 });
-console.log(`the board: http://127.0.0.1:${port}/`);
+for (const n of ["127.0.0.1", ...lan]) console.log(`the board: http://${n}:${port}/`);
