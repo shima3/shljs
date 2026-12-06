@@ -13,11 +13,11 @@ for (const f of ["a.txt", "b.txt"]) {
 $ ls | upper >$ names
 ```
 
-`function$ name(args, input, output) { ... }` defines a command function, with the name on the same line (docs/PLAN-ja.md, 3.3; it was written `command function` before 2026-12-05).
+`function$ name(args, input, output) { ... }` defines a command function, with the name on the same line ([docs/REFERENCE.md](docs/REFERENCE.md), 3; it was written `command function` before 2026-12-05).
 
 A script gets the classes of the runtime with `import { DataStream, ShellError } from "shljs"`.
 
-A command function exported from a `.shljs` file is a command function where it is imported too. A function of a plain JavaScript module becomes one with `command` (docs/PLAN-ja.md, 3.3); write it as an `async function` that reads its input with `for await`, since ShlJS does not transpile it:
+A command function exported from a `.shljs` file is a command function where it is imported too. A function of a plain JavaScript module becomes one with `command` (docs/REFERENCE.md, 3); write it as an `async function` that reads its input with `for await`, since ShlJS does not transpile it:
 
 ```js
 // lower.js
@@ -37,7 +37,7 @@ $ echo ABC | lower
 - A failed command throws an exception that carries the exit status.
 - It has an interactive mode with job control.
 
-ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. It is in the planning stage: the specification and design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
+ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for job control. What is made is described in [docs/REFERENCE.md](docs/REFERENCE.md); the plan and the design are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
 
 ## Quick start
 
