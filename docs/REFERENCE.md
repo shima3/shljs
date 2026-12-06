@@ -4,15 +4,23 @@ This is how ShlJS works now: the features that are made. What is planned or
 not decided is in [PLAN-ja.md](PLAN-ja.md) (Japanese), the plan, which also
 gives the reasons of what is here.
 
-Each section ends with **Why:**, the sections of the plan and the main pull
-requests (shima3/shljs#N) where it was decided. The parts of the plan that
-moved here keep their headings there, with a pointer. Their text as it was
-when it moved, with the options that were not chosen and the reviews, is in
-the commit before the move:
+Each section ends with **Why:**, the sections of the plan where it was
+decided, the commit whose plan has their text, and the main pull requests
+(shima3/shljs#N):
 
 ```
-git show 4c86a93:docs/PLAN-ja.md
+**Why:** PLAN 3.2, 5.20 (as of 4c86a93); shima3/shljs#29.
 ```
+
+`git show 4c86a93:docs/PLAN-ja.md` shows the plan as it was then, with the
+options that were not chosen and the reviews. The plan goes on changing.
+Adding to a section or correcting it keeps the commit, since the section
+still has the text. A section that is summarized or shortened gets, in
+every **Why:** line that names it, the commit just before it is
+summarized, in the same pull request:
+`PLAN 5.20 (as of 4c86a93), 5.21 (as of <commit>)`. The parts of the plan
+that moved here keep their headings there, with a pointer, since the code
+names them (`PLAN 3.5`).
 
 ## Contents
 
@@ -61,7 +69,7 @@ for (const f of files) {
 - Anywhere else, a `$ ` after other code on the line is an error: a command
   line begins its own line.
 
-**Why:** PLAN 3.1, 5.1, 5.13.
+**Why:** PLAN 3.1, 5.1, 5.13 (as of 4c86a93).
 
 ## 2. Commands
 
@@ -76,7 +84,7 @@ function (3).
   value is an error.
 - A quoted first word (`'ls'`) is always an external command.
 
-**Why:** PLAN 3.2, 5.20, 5.21, 5.22.
+**Why:** PLAN 3.2, 5.20, 5.21, 5.22 (as of 4c86a93).
 
 ## 3. Command functions
 
@@ -124,7 +132,7 @@ $ echo ABC | lower
 `command function name(...)`, the way of writing it before 2026-12-05, is an
 error that suggests `function$`.
 
-**Why:** PLAN 3.3, 5.5, 5.20; shima3/shljs#29, #30.
+**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93); shima3/shljs#29, #30.
 
 ## 4. Data streams
 
@@ -154,7 +162,7 @@ for await (const x of d) console.log(x);
 `"shljs"` also exports `ShellError` (8), `ReaderStopped`, `Interrupted`
 (9), `command` (3) and `cwd` (10).
 
-**Why:** PLAN 3.4, 5.2, 5.5.
+**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93).
 
 ## 5. Words and expansion
 
@@ -179,7 +187,7 @@ for await (const x of d) console.log(x);
   `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
   the syntax of sh, which ShlJS does not take.
 
-**Why:** PLAN 3.5, 5.1, 5.4, 5.12; the value `undefined` is open (PLAN 6).
+**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93); the value `undefined` is open (PLAN 6).
 
 ## 6. Redirections
 
@@ -224,7 +232,7 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
   (`$ grep -c x f >$ [n] && echo ${n}`); a pipeline that does not run
   (after `&&` or `||`) sets nothing.
 
-**Why:** PLAN 3.6, 5.2, 5.11.
+**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93).
 
 ## 7. Between the stages of a pipeline
 
@@ -237,7 +245,7 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
 
 Binary data goes only through files and between external commands.
 
-**Why:** PLAN 3.7, 5.3, 5.15.
+**Why:** PLAN 3.7, 5.3, 5.15 (as of 4c86a93).
 
 ## 8. Pipelines, lists and failures
 
@@ -254,7 +262,7 @@ Binary data goes only through files and between external commands.
   for it, it is written to the standard error, and does not change the exit
   status of the script.
 
-**Why:** PLAN 3.8, 5.3, 5.4.
+**Why:** PLAN 3.8, 5.3, 5.4 (as of 4c86a93).
 
 ## 9. Interruption
 
@@ -264,7 +272,7 @@ Binary data goes only through files and between external commands.
   puts a value after Ctrl-C.
 - On Windows, there are no signals (README.md).
 
-**Why:** PLAN 3.9, 5.4, 6.
+**Why:** PLAN 3.9, 5.4, 6 (as of 4c86a93).
 
 ## 10. Built-in commands
 
@@ -292,7 +300,7 @@ Binary data goes only through files and between external commands.
   function has its name.
 - `alias` and `unalias`: README.md, for now.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21.
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93).
 
 ## 11. await
 
@@ -304,7 +312,7 @@ Binary data goes only through files and between external commands.
   `setTimeout`) is not waited for, and ShlJS warns about it: use
   `for ... of` instead.
 
-**Why:** PLAN 3.11, 5.5.
+**Why:** PLAN 3.11, 5.5 (as of 4c86a93).
 
 ## 12. Scripts and the interactive mode
 
@@ -328,4 +336,4 @@ shljs --version                # print "shljs 0.1.0", the version of package.jso
 - The rc file, the settings (`shljs.prompt` and others) and job control:
   README.md, for now.
 
-**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20.
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93).
