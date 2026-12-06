@@ -132,29 +132,41 @@ function session() {
 
 const scriptMissing = spawnSync("sh", ["-c", "command -v script"]).status !== 0;
 
+// A command that says on its standard error that it has started: a test
+// waits for that line, not for a fixed time, before it sends Ctrl-Z or
+// Ctrl-C, which is lost if it comes before the command (a fixed 300 ms was
+// too short on a busy macOS runner, shima3/shljs#57). tag tells the lines
+// of one session apart.
+const sleeper = (tag) => `sh -c 'echo ${tag} >&2; exec sleep 30'`;
+// How jobs shows it: the words, without the quotes.
+const shown = (tag) => `sh -c echo ${tag} >&2; exec sleep 30`;
+const started = (tag) => new RegExp(`\\n${tag}\\n`);
+const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 test("Ctrl-Z, jobs, bg and fg", { skip: skip || (scriptMissing && "no script(1)") }, async () => {
   const s = session();
   try {
     await s.until(/\$ $/);
-    s.send("sleep 30\r");
-    await s.until(/sleep 30\n/);
-    await new Promise((r) => setTimeout(r, 300));
+    const sleep = sleeper("go1");
+    const name = literally(shown("go1"));
+    s.send(`${sleep}\r`);
+    await s.until(started("go1"));
     s.send("\x1a");
-    await s.until(/\[1\]\+  Stopped  sleep 30\n\$ $/);
+    await s.until(new RegExp(`\\[1\\]\\+  Stopped  ${name}\\n\\$ $`));
     s.send("jobs\r");
-    await s.until(/\[1\]\+  Stopped  sleep 30\n\$ $/m);
+    await s.until(new RegExp(`jobs\\n\\[1\\]\\+  Stopped  ${name}\\n\\$ $`));
     s.send("bg\r");
-    await s.until(/\[1\]\+  sleep 30 &\n\$ $/);
+    await s.until(new RegExp(`\\[1\\]\\+  ${name} &\\n\\$ $`));
     s.send("jobs\r");
-    await s.until(/\[1\]\+  Running  sleep 30\n\$ $/);
+    await s.until(new RegExp(`\\[1\\]\\+  Running  ${name}\\n\\$ $`));
     // jobs in a pipeline (PLAN 5.21).
     s.send("jobs | cat\r");
-    await s.until(/jobs \| cat\n\[1\]\+  Running  sleep 30\n\$ $/);
+    await s.until(new RegExp(`jobs \\| cat\\n\\[1\\]\\+  Running  ${name}\\n\\$ $`));
     s.send("fg %1\r");
-    await s.until(/fg %1\nsleep 30\n/);
+    await s.until(new RegExp(`fg %1\\n${name}\\n`));
     await new Promise((r) => setTimeout(r, 300));
     s.send("\x03");
-    await s.until(/sleep: interrupted\n\$ $/);
+    await s.until(/sh: interrupted\n\$ $/);
     s.send("jobs\r");
     await s.until(/jobs\n\$ $/);
   } finally {
@@ -170,13 +182,14 @@ test("jobs of &: Done, Exit and the current job", { skip: skip || (scriptMissing
     await s.until(/\[1\] sleep 30 \| cat &\n\$ $/);
     s.send("sh -c 'exit 3' &\r");
     await s.until(/\[2\]\+  Exit 3  sh -c 'exit 3' &\n/);
-    s.send("echo one && sleep 30\r");
-    await s.until(/one\n/);
-    await new Promise((r) => setTimeout(r, 300));
+    const sleep = sleeper("go2");
+    const name = literally(shown("go2"));
+    s.send(`echo one && ${sleep}\r`);
+    await s.until(started("go2"));
     s.send("\x1a");
-    await s.until(/\[2\]\+  Stopped  sleep 30\n\$ $/);
+    await s.until(new RegExp(`\\[2\\]\\+  Stopped  ${name}\\n\\$ $`));
     s.send("jobs\r");
-    await s.until(/\[1\]   Running  sleep 30 \| cat &\n\[2\]\+  Stopped  sleep 30\n\$ $/);
+    await s.until(new RegExp(`\\[1\\]   Running  sleep 30 \\| cat &\\n\\[2\\]\\+  Stopped  ${name}\\n\\$ $`));
     s.send("fg 1\r");
     await s.until(/sleep 30 \| cat\n/);
     await new Promise((r) => setTimeout(r, 300));
@@ -185,10 +198,10 @@ test("jobs of &: Done, Exit and the current job", { skip: skip || (scriptMissing
     // The rest of a list stopped by Ctrl-Z was abandoned: fg goes on with
     // the pipeline.
     s.send("fg\r");
-    await s.until(/fg\nsleep 30\n/);
+    await s.until(new RegExp(`fg\\n${name}\\n`));
     await new Promise((r) => setTimeout(r, 300));
     s.send("\x03");
-    await s.until(/fg\nsleep 30\n.*sleep: interrupted\n\$ $/s);
+    await s.until(new RegExp(`fg\\n${name}\\n.*sh: interrupted\\n\\$ $`, "s"));
   } finally {
     await s.end();
   }
@@ -199,8 +212,8 @@ test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "
   try {
     await s.until(/\$ $/);
     // >$ name: the stream stays in the name, and fg writes the rest into it.
-    s.send("sh -c 'echo a; sleep 1; echo b' >$ out\r");
-    await new Promise((r) => setTimeout(r, 300));
+    s.send("sh -c 'echo a; echo go3 >&2; sleep 2; echo b' >$ out\r");
+    await s.until(started("go3"));
     s.send("\x1a");
     await s.until(/\[1\]\+  Stopped  sh -c [^\n]*\n\$ $/);
     s.send("fg\r");
@@ -212,8 +225,8 @@ test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "
     // >$ [pattern]: nothing is put, and the writer stops when it goes on.
     s.send("$\r");
     await s.until(/\n\$ $/);
-    s.send("sh -c 'echo x; sleep 1; echo y; echo z >&2' >$ [p]\r");
-    await new Promise((r) => setTimeout(r, 300));
+    s.send("sh -c 'echo x; echo go4 >&2; sleep 2; echo y; echo z >&2' >$ [p]\r");
+    await s.until(started("go4"));
     s.send("\x1a");
     await s.until(/\[1\]\+  Stopped  sh -c [^\n]*\n\$ $/);
     s.send("fg\r");
