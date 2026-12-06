@@ -17,7 +17,7 @@
 
 import { createServer } from "node:http";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { devNull } from "node:os";
+import { constants, devNull } from "node:os";
 import { extname, join, normalize, posix, relative, resolve, sep } from "node:path";
 import { assign, builtin, DataStream, run, ShellError, stoppable, v } from "./runtime.js";
 import { transpile } from "./transpile.js";
@@ -247,6 +247,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
     // The browser stopped reading, or the page went away: the commands get
     // SIGTERM (PLAN 5.27), as after maxTime.
     const stop = new AbortController();
+    stops.add(stop);
     res.on("close", () => { out.cancel(); err.cancel(); stop.abort(); });
     const timer = limit?.maxTime ? setTimeout(() => stop.abort(), limit.maxTime) : null;
     const put = async (x) => {
@@ -267,6 +268,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
       else end = { error: e.message };
     } finally {
       clearTimeout(timer);
+      stops.delete(stop);
       done();
     }
     out.close();
@@ -276,8 +278,29 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
     res.end();
   }
 
+  stopOnExit();
   server.listen(port, host);
   return server;
+}
+
+// The requests running on the servers, by their AbortControllers. When the
+// process ends, or gets SIGINT, SIGTERM or SIGHUP, their commands are
+// stopped first (PLAN 5.27): they are process groups of their own, which
+// Ctrl-C at the terminal does not reach, and a tail -f on a file that does
+// not grow would run on (S9's review, shima3/shljs#69).
+const stops = new Set();
+let stopping = false;
+function stopOnExit() {
+  if (stopping) return;
+  stopping = true;
+  const stopAll = () => { for (const s of stops) s.abort(); };
+  process.on("exit", stopAll);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => {
+      stopAll();
+      process.exit(128 + constants.signals[sig]);
+    });
+  }
 }
 
 // The limits of serve() (PLAN 5.27): the requests running in all and from a

@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
+import { spawn, spawnSync } from "node:child_process";
 import { serve } from "../src/server.js";
 
 const skip = process.platform === "win32" ? "the server is for macOS and Linux (PLAN 5.14)" : false;
@@ -265,6 +266,31 @@ test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async
   } finally {
     c.close();
   }
+
+  // When the server's process gets SIGTERM, the commands that it runs stop
+  // (S9's review, #69): they are process groups of their own.
+  const script = join(dir, "serve.mjs");
+  writeFileSync(script, `import { serve } from ${JSON.stringify(new URL("../src/server.js", import.meta.url).href)};
+const s = serve({ web: ${JSON.stringify(join(dir, "web-limits"))}, root: ${JSON.stringify(join(dir, "data"))}, allow: ["tail"], port: 0 });
+s.on("listening", () => console.log(s.address().port));
+`);
+  const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+  const port = await new Promise((ok) => child.stdout.once("data", (d) => ok(Number(String(d).trim()))));
+  writeFileSync(join(dir, "data", "exit-watch.txt"), "");
+  // The tail -f of this test, by its whole command.
+  const tails = () => spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout.split("\n").filter((l) => / tail -n 0 -f exit-watch\.txt$/.test(l)).join("\n");
+  const watching = fetch(`http://127.0.0.1:${port}/shljs/run`, {
+    method: "POST",
+    headers: JSON_TYPE,
+    body: JSON.stringify({ file: "page.shljs", line: 4, cwd: "/", stages: [{ item: 0, stage: 0, words: ["tail", "-n", "0", "-f", "exit-watch.txt"] }] }),
+  }).then((r) => r.text(), () => null);
+  await new Promise((ok) => setTimeout(ok, 500));
+  assert.notEqual(tails(), "");
+  child.kill("SIGTERM");
+  await new Promise((ok) => child.once("exit", ok));
+  await watching;
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.equal(tails(), "");
 
   // Requests a second: 2 at once, then 1 a second; too many get 429.
   const b = await start({ ratePerClient: 1, burstPerClient: 2 });
