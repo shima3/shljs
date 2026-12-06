@@ -5,7 +5,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
@@ -32,6 +32,7 @@ const PAGE = [
 
 let dir;
 let server;
+const refusedNames = [];
 let base;
 
 before(async () => {
@@ -42,7 +43,7 @@ before(async () => {
   writeFileSync(join(dir, "web", "page.shljs"), PAGE.join("\n") + "\n");
   writeFileSync(join(dir, "data", "a.txt"), "one\ntwo\nthree\n");
   process.env.SHLJS_SHOWN = "shown";
-  server = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: ["printf", "cat", "wc", "sh"], showEnv: ["SHLJS_SHOWN"], takeEnv: ["GREETING"], port: 0 });
+  server = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: ["printf", "cat", "wc", "sh"], showEnv: ["SHLJS_SHOWN"], takeEnv: ["GREETING"], port: 0, refused: (h) => refusedNames.push(h) });
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -189,6 +190,8 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", asy
   assert.equal((await raw("POST", "/shljs/run", { ...JSON_TYPE, host: `evil.example:${port}` }, body)).status, 403);
   assert.equal((await raw("GET", "/shljs/env", { host: `evil.example:${port}` })).status, 403);
   assert.equal(readFileSync(join(dir, "data", "a.txt"), "utf8"), before);
+  // Each refused name is told once (PLAN 5.28).
+  assert.deepEqual(refusedNames, [`evil.example:${port}`]);
   // The pages of the server itself.
   assert.equal((await raw("GET", "/shljs/env", { host: `localhost:${port}`, origin: `http://localhost:${port}` })).status, 200);
   assert.equal((await raw("POST", "/shljs/cd", { ...JSON_TYPE, origin: `http://127.0.0.1:${port}` }, JSON.stringify({ cwd: "/", dir: "sub" }))).status, 200);
@@ -197,7 +200,7 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", asy
 // The names of hosts and origins (PLAN 5.28), on servers of their own.
 test("the server answers the names of hosts, from their origins (PLAN 5.28)", async () => {
   const start = async (opts) => {
-    const s = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: [], port: 0, ...opts });
+    const s = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: [], port: 0, refused: () => {}, ...opts });
     await new Promise((resolve) => s.once("listening", resolve));
     return [s, `http://127.0.0.1:${s.address().port}`];
   };
@@ -221,6 +224,31 @@ test("the server answers the names of hosts, from their origins (PLAN 5.28)", as
   } finally {
     s1.close();
     s2.close();
+  }
+});
+
+// Where to listen (PLAN 5.28): servers of their own, which answer the
+// address that the connection came to.
+test("the server listens where listen says, and answers its addresses (PLAN 5.28)", async () => {
+  const lan = Object.values(networkInterfaces()).flat().find((i) => i.family === "IPv4" && !i.internal)?.address;
+  const servers = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: [], refused: () => {}, listen: [{ host: "127.0.0.1", port: 0 }, { host: "0.0.0.0", port: 0 }] });
+  try {
+    assert.equal(servers.length, 2);
+    await Promise.all(servers.map((s) => new Promise((resolve) => s.once("listening", resolve))));
+    const [p1, p2] = servers.map((s) => s.address().port);
+    assert.notEqual(p1, p2);
+    const env = (to, headers = {}) => raw("GET", "/shljs/env", headers, "", to).then((r) => r.status);
+    assert.equal(await env(`http://127.0.0.1:${p1}`), 200);
+    assert.equal(await env(`http://127.0.0.1:${p2}`, { origin: `http://localhost:${p2}` }), 200);
+    // The name of the other server's port is not this one's.
+    assert.equal(await env(`http://127.0.0.1:${p1}`, { host: `127.0.0.1:${p2}` }), 403);
+    if (lan) {
+      assert.equal(await env(`http://${lan}:${p2}`, { origin: `http://${lan}:${p2}` }), 200);
+      assert.equal(await env(`http://${lan}:${p2}`, { host: `evil.example:${p2}` }), 403);
+      assert.equal(await env(`http://${lan}:${p2}`, { origin: "http://evil.example" }), 403);
+    }
+  } finally {
+    for (const s of servers) s.close();
   }
 });
 

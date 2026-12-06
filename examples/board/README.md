@@ -5,11 +5,11 @@ several browsers draw on one board. They share it through a file on the
 server, with command lines (`$`) that run in the page.
 
 ```
-shljs examples/board/server.shljs [PORT] [--lan[=NAME,...]]
+shljs examples/board/server.shljs [[ADDR]:PORT ...]
 ```
 
-Then open `http://127.0.0.1:8080/` (or the port given) in two or more
-windows, and draw.
+Then open `http://127.0.0.1:8080/` (or the URL that it prints) in two or
+more windows, and draw. Ctrl-C stops it.
 
 - `server.shljs` runs on Node.js. It starts the server of `shljs/server`,
   which serves `web/` and runs, in `data/`, the external commands that the
@@ -29,32 +29,38 @@ running at once, 8 from one address (each page keeps a `tail -f`, so 8
 pages from behind one NAT), 50 a second from one address, and `>>` to a
 file of 10 MB or more. "消す" writes `board.log` anew with `>`, so it
 shrinks. When a page goes, the server stops its `tail -f`.
-Without `--lan`, it listens on 127.0.0.1 only: it has no authentication,
-and many addresses together can still go beyond the limits (PLAN 5.24,
-5.27).
+With `PORT` alone (8080 by default), it listens on 127.0.0.1 only: it has
+no authentication, and many addresses together can still go beyond the
+limits (PLAN 5.24, 5.27).
 
 ## On a LAN
 
 ```
-shljs examples/board/server.shljs 8080 --lan
-shljs examples/board/server.shljs 8080 --lan=board-pc,192.168.1.10
+shljs examples/board/server.shljs :8080
+shljs examples/board/server.shljs 192.168.1.10:8080 10.8.0.2:9090
+shljs examples/board/server.shljs board-pc:8080
 ```
 
-With `--lan`, the server listens on all the addresses of the machine
-(`0.0.0.0`), and answers the pages that open it by the names given:
-`http://board-pc:8080/` and `http://192.168.1.10:8080/` here, as the other
-machines reach this one (PLAN 5.28). `--lan` alone takes the IPv4
-addresses of the machine and its host name (`os.hostname()`). They
-include the addresses of virtual switches (Hyper-V and WSL on Windows,
-virtual machines on a Mac), which only this machine reaches. The server
-prints the URLs it answers. The names follow `=`: `--lan board-pc` is an
-error, so that a port is never taken for a name.
+Each argument is a place to listen (PLAN 5.28), one or more:
 
-The Bonjour name of a Mac (`mac2021m1.local`, in System Settings, General,
-Sharing) may differ from its host name: write it with `--lan=`. A `.local`
-name may not be found from a machine without mDNS, such as Windows
-without Bonjour: give the IP address too. Other names are refused, against DNS
-rebinding. What remains:
+- `PORT`: 127.0.0.1 only, as above.
+- `:PORT`: all the addresses of the machine.
+- `ADDR:PORT`: that address only (`[::1]:8080` for IPv6), so that each
+  address can have a port of its own.
+- `NAME:PORT`: the address that `NAME` is found at, and the pages that open
+  the board by that name. Another machine can open it only if it finds the
+  name too (DNS, `/etc/hosts`, mDNS): a `.local` name may not be found from
+  Windows without Bonjour.
+
+The server prints the URLs to open, from this machine and from others.
+With `:PORT`, they include the addresses of virtual switches (Hyper-V and
+WSL on Windows, virtual machines on a Mac), which only this machine
+reaches. If another machine cannot open the board, the firewall of the
+board's machine may block node: let it through.
+
+The server answers a page that opened it by an address it listens on, or
+by a `NAME` given; it refuses other names, against DNS rebinding, and
+prints each refused name once. What remains:
 
 - No authentication: anyone who can reach the port can draw, and clear the
   board.
@@ -62,7 +68,8 @@ rebinding. What remains:
 - Only the network keeps the machines outside the organization away: check
   that a firewall closes the port to the Internet.
 
-Without `--lan`, another machine can still open the board through SSH:
+Without listening on the LAN, another machine can still open the board
+through SSH:
 `ssh -N -L 8080:127.0.0.1:8080 board-pc`, then `http://127.0.0.1:8080/`.
 Use the same port on both sides, or the server refuses the `Host`.
 
