@@ -147,8 +147,6 @@ const scriptMissing = spawnSync("sh", ["-c", "command -v script"]).status !== 0;
 // too short on a busy macOS runner, shima3/shljs#57). tag tells the lines
 // of one session apart.
 const sleeper = (tag) => `sh -c 'echo ${tag} >&2; exec sleep 30'`;
-// How jobs shows it: the words, without the quotes.
-const shown = (tag) => `sh -c echo ${tag} >&2; exec sleep 30`;
 // Waits for the tag, then 100 ms more: the helper gives the terminal to the
 // command (tcsetpgrp, helper/src/job.rs) after spawn returns, and the
 // command may write the tag before that (S9's review of shima3/shljs#58).
@@ -163,7 +161,8 @@ test("Ctrl-Z, jobs, bg and fg", { skip: skip || (scriptMissing && "no script(1)"
   try {
     await s.until(/\$ $/);
     const sleep = sleeper("go1");
-    const name = literally(shown("go1"));
+    // jobs shows its words quoted as they were written (PLAN 5.25).
+    const name = literally(sleep);
     s.send(`${sleep}\r`);
     await started(s, "go1");
     s.send("\x1a");
@@ -198,7 +197,8 @@ test("jobs of &: Done, Exit and the current job", { skip: skip || (scriptMissing
     s.send("sh -c 'exit 3' &\r");
     await s.until(/\[2\]\+  Exit 3  sh -c 'exit 3' &\n/);
     const sleep = sleeper("go2");
-    const name = literally(shown("go2"));
+    // jobs shows its words quoted as they were written (PLAN 5.25).
+    const name = literally(sleep);
     s.send(`echo one && ${sleep}\r`);
     await started(s, "go2");
     s.send("\x1a");
@@ -251,6 +251,13 @@ test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "
     s.send("typeof p\r");
     await s.until(/'undefined'\n> $/);
     assert.doesNotMatch(s.output(), /\nz\n/);
+    // The name of a command function is not quoted (PLAN 5.25).
+    s.send("const { command } = await import(\"shljs\"); const f = [async (a, i, o) => { for await (const x of i) await o.put(x); }][0]; command(f);\r");
+    await s.until(/\n> $/);
+    s.send(`$ ${sleeper("go5")} | \${f}\r`);
+    await started(s, "go5");
+    s.send("\x1a");
+    await s.until(new RegExp(`\\[1\\]\\+  Stopped  ${literally(sleeper("go5"))} \\| \\(command function\\)\\n> $`));
   } finally {
     await s.end();
   }
