@@ -50,7 +50,9 @@ Each argument is a place to listen (PLAN 5.28), one or more:
 - `NAME:PORT`: the address that `NAME` is found at, and the pages that open
   the board by that name. Another machine can open it only if it finds the
   name too (DNS, `/etc/hosts`, mDNS): a `.local` name may not be found from
-  Windows without Bonjour.
+  Windows without Bonjour. If the name has several addresses, the board
+  listens on the first that the lookup gives, which may be one of a
+  virtual switch: then give `ADDR:PORT` (S9's review, shima3/shljs#73).
 
 The server prints the URLs to open, from this machine and from others.
 With `:PORT`, they include the addresses of virtual switches (Hyper-V and
