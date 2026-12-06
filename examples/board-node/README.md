@@ -6,8 +6,14 @@ kept in `data/board.log`, a segment of a stroke (`COLOR X0 Y0 X1 Y1`),
 `stroke` (which begins a stroke) or `clear` on each line.
 
 ```
-node examples/board-node/server.js [PORT]
+node examples/board-node/server.js [[ADDR]:PORT ...]
 ```
+
+It takes the same arguments as `examples/board` (PLAN 5.28): `PORT` (8080
+by default) on 127.0.0.1, `:PORT` on all the addresses, `ADDR:PORT` or
+`NAME:PORT` on one; see "On a LAN" in `examples/board/README.md`, also for
+what remains without authentication. It prints the URLs to open; Ctrl-C
+stops it.
 
 - `server.js` (Node.js) serves `web/`, adds the strokes that a page posts
   to `/strokes` to the file, and sends every line to every page by
@@ -27,3 +33,7 @@ What differs from `examples/board`:
   the writes. In `examples/board`, `tail -n +1 -f` does this.
 - The server checks what a page sends (a stroke must look like one). In
   `examples/board`, it only checks the command names and the files.
+- The server listens and checks the `Host` itself: a server for each place
+  to listen, the address that the connection came to, the names given,
+  each refused name told once. In `examples/board`, `serve()` of
+  `shljs/server` does this with `listen` and `refused`.

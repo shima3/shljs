@@ -3,19 +3,43 @@
 // file, data/board.log, with a segment ("COLOR X0 Y0 X1 Y1"), "stroke" or
 // "clear" on each line. The server adds the lines that the pages post, and
 // sends every line to every page by Server-Sent Events.
-//   node examples/board-node/server.js [PORT]
+//   node examples/board-node/server.js [[ADDR]:PORT ...]
+// It listens where the arguments say, as examples/board does (PLAN 5.28):
+// PORT on 127.0.0.1, :PORT on all the addresses, ADDR:PORT on that address
+// or name; 8080 if none.
 import { createServer } from "node:http";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 
 const here = import.meta.dirname;
 const data = join(here, "data");
 const log = join(data, "board.log");
-const port = Number(process.argv[2] ?? 8080);
 
-// A new board each time the server starts.
-await mkdir(data, { recursive: true });
-await writeFile(log, "");
+// The arguments.
+const usage = (why) => {
+  console.error(`server.js: ${why}\nusage: server.js [[ADDR]:PORT ...]`);
+  process.exit(2);
+};
+const listen = [];
+for (const a of process.argv.slice(2)) {
+  if (a.startsWith("-")) usage(`an unknown option: ${a}`);
+  const m = /^(?:(\[[^\]]+\]|[^:\[\]]*):)?(\d+)$/.exec(a);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) usage(`not [ADDR]:PORT: ${a}`);
+  const [, addr, p] = m;
+  const port = Number(p);
+  if (addr === undefined) listen.push({ host: "127.0.0.1", port });
+  else if (addr === "") listen.push({ host: "0.0.0.0", port });
+  else {
+    const host = addr.startsWith("[") ? addr.slice(1, -1) : addr;
+    listen.push({ host, port, name: isIP(host) ? undefined : addr });
+  }
+}
+if (listen.length === 0) listen.push({ host: "127.0.0.1", port: 8080 });
+// The names given, to answer as Host has them, in lower case as the
+// browsers send them.
+const names = listen.filter((l) => l.name).map((l) => `${l.name}:${l.port}`.toLowerCase());
 
 // The pages that listen to the board (their responses of /events).
 const pages = new Set();
@@ -27,14 +51,27 @@ let writing = Promise.resolve();
 const LINE = /^(clear|stroke|#[0-9a-f]{6} -?\d{1,5} -?\d{1,5} -?\d{1,5} -?\d{1,5})$/;
 const FILES = { "/": ["index.html", "text/html"], "/board.js": ["board.js", "text/javascript"] };
 
-const server = createServer(async (req, res) => {
+// The names of Host that were refused, each told once.
+const refused = new Set();
+
+async function handle(req, res) {
   // Only the server's own pages: the Host (against DNS rebinding), the
-  // Origin, and a POST of JSON (shima3/shljs#53, M1's review).
-  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-  const origin = req.headers.origin;
-  if (!hosts.includes(req.headers.host) || (origin && !hosts.some((h) => origin === `http://${h}`))) {
+  // Origin, and a POST of JSON (shima3/shljs#53, M1's review). The Host
+  // may be a name of this machine, the address that the connection came
+  // to (a browser that opened an address typed it), or a name given.
+  const p = req.socket.localPort;
+  const a = (req.socket.localAddress ?? "").replace(/^::ffff:/, "");
+  const hosts = [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`, a.includes(":") ? `[${a}]:${p}` : `${a}:${p}`, ...names];
+  const host = req.headers.host?.toLowerCase();
+  const origin = req.headers.origin?.toLowerCase();
+  if (!hosts.includes(host)) {
+    if (host && !refused.has(host) && refused.size < 100) {
+      refused.add(host);
+      console.error(`the board refused a page that opened it as ${host}: if that is a name of this machine, give ${host} as an argument`);
+    }
     return reply(res, 403, "text/plain", "forbidden\n");
   }
+  if (origin && !hosts.some((h) => origin === `http://${h}`)) return reply(res, 403, "text/plain", "forbidden\n");
   const { pathname } = new URL(req.url, "http://localhost");
   if (req.method === "GET" && FILES[pathname]) {
     const [file, type] = FILES[pathname];
@@ -76,12 +113,46 @@ const server = createServer(async (req, res) => {
     return reply(res, 204);
   }
   reply(res, 404, "text/plain", "not found\n");
-});
+}
 
 function reply(res, status, type, body) {
   res.writeHead(status, type ? { "content-type": type, "cache-control": "no-store" } : {});
   res.end(body);
 }
 
-server.listen(port, "127.0.0.1");
-console.log(`the board: http://127.0.0.1:${port}/`);
+const servers = listen.map((l) => createServer(handle).listen(l.port, l.host));
+for (const s of servers) {
+  s.on("error", (e) => {
+    console.error(`server.js: cannot listen: ${e.message}`);
+    process.exit(1);
+  });
+}
+await Promise.all(servers.map((s) => new Promise((resolve) => s.once("listening", resolve))));
+
+// A new board each time the server starts, once it listens: a server that
+// cannot listen leaves the board of the one that does as it is.
+await mkdir(data, { recursive: true });
+await writeFile(log, "");
+
+// The URLs to open, from this machine and from others.
+const url = (h, port) => `  http://${h.includes(":") ? `[${h}]` : h}:${port}/`;
+const loopback = (h) => h === "localhost" || h === "::1" || h.startsWith("127.");
+const addresses = Object.values(networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
+const mine = [];
+const others = [];
+for (const l of listen) {
+  if (l.host === "0.0.0.0") {
+    mine.push(url("127.0.0.1", l.port));
+    others.push(...addresses.map((a) => url(a, l.port)));
+  } else if (loopback(l.host)) {
+    mine.push(url(l.host, l.port));
+  } else {
+    others.push(url(l.name ?? l.host, l.port));
+  }
+}
+if (mine.length > 0) console.log(["The board, from this machine:", ...mine].join("\n"));
+if (others.length > 0) {
+  console.log(["The board, from other machines:", ...others].join("\n"));
+  console.log("If another machine cannot open it, let node through the firewall of this machine.");
+}
+console.log("Press Ctrl-C to stop the board.");
