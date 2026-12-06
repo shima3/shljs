@@ -5,16 +5,20 @@
 // (PLAN 5.14).
 //
 // The server cannot trust the page code (PLAN 5.14): it checks every request
-// by itself, against the names in allow, root and the names of takeEnv. The
-// arguments of a command are not checked, so the prototype listens on
-// 127.0.0.1 only, and answers only its own pages: the Host must be the
+// by itself, against the names in allow, root and the names of takeEnv. It
+// runs only the command lines of the .shljs files in web (PLAN 5.26): the
+// words that are written there, and the values of the ${...} in them. What
+// goes in those values is not checked, nor is there authentication, so the
+// prototype listens on 127.0.0.1 only, and answers only its own pages: the
+// Host must be the
 // server's (against DNS rebinding), the Origin, if any, too, and a POST
 // must be application/json, which other sites cannot send without asking
 // first (M1's review, shima3/shljs#53).
 
 import { createServer } from "node:http";
-import { readFileSync, statSync } from "node:fs";
-import { extname, join, normalize, posix, resolve, sep } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { devNull } from "node:os";
+import { extname, join, normalize, posix, relative, resolve, sep } from "node:path";
 import { assign, builtin, DataStream, run, ShellError, v } from "./runtime.js";
 import { transpile } from "./transpile.js";
 
@@ -42,6 +46,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
   root = resolve(root);
   const allowed = new Set(allow);
   const takes = new Set(takeEnv);
+  const templates = commandTemplates(web);
 
   // A path that the page wrote (relative to its directory dir, or from "/"
   // as root) as a path on the server, or null if it goes out of root.
@@ -144,6 +149,9 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
     const dir = dirOf(r.cwd);
     if (!dir) return bad(`no such directory: ${r.cwd}`);
     if (!Array.isArray(r.stages) || r.stages.length === 0) return bad("no commands");
+    // The words and redirections from the templates of the line (PLAN 5.26).
+    const asked = (templates.get(`${r.file}:${r.line}`) ?? []).map((t) => fromTemplate(t, r.stages)).find(Boolean);
+    if (!asked) return bad(`${r.file}:${r.line}: no command line of the pages there has these commands`);
     const env = r.env ?? {};
     for (const [n, x] of Object.entries(env)) {
       if (!takes.has(n) || typeof x !== "string") return bad(`the server does not take the environment variable ${n}`);
@@ -151,14 +159,12 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
     const out = new DataStream();
     const err = new DataStream();
     const stages = [];
-    for (const [k, s] of r.stages.entries()) {
+    for (const [k, s] of asked.entries()) {
       const words = s.words;
-      if (!Array.isArray(words) || words.length === 0 || !words.every((w) => typeof w === "string")) return bad("bad words");
       if (!allowed.has(words[0])) return bad(`${words[0]}: the server does not run this command`);
       const redirs = [];
       const ops = new Set();
-      for (const x of s.redirs ?? []) {
-        if (![0, 1, 2].includes(x.fd) || !["<", ">", ">>", ">&"].includes(x.op) || (x.op === ">&" && x.fd !== 2)) return bad("bad redirection");
+      for (const x of s.redirs) {
         if (x.op === ">&") {
           redirs.push({ fd: 2, op: ">&" });
         } else {
@@ -171,8 +177,10 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
       // The output of the last command and the standard error of each come
       // back to the browser, unless redirected (before `2>&1`, so that it
       // goes with the output).
-      const last = k === r.stages.length - 1;
+      const last = k === asked.length - 1;
       if (last && !ops.has(1)) redirs.unshift({ fd: 1, op: ">", target: v(out) });
+      // No input from the server's own (PLAN 5.26): the page sends none.
+      if (k === 0 && !ops.has(0)) redirs.unshift({ fd: 0, op: "<", target: devNull });
       if (!ops.has(2)) redirs.push({ fd: 2, op: ">", target: v(err) });
       // env -C runs it in the page's directory, with the page's variables.
       const pre = [builtin("env"), "-C", dir, ...Object.entries(env).map(([n, x]) => assign(n, x))];
@@ -208,6 +216,72 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], port = 808
 
   server.listen(port, host);
   return server;
+}
+
+// The templates of the command lines of the .shljs files under web (PLAN
+// 5.26), by "file:line" (file as the page names it, from web, with "/").
+// A file that does not transpile has none.
+function commandTemplates(web) {
+  const all = new Map();
+  for (const e of readdirSync(web, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile() || !e.name.endsWith(".shljs")) continue;
+    const path = join(e.parentPath, e.name);
+    const file = relative(web, path).split(sep).join("/");
+    const found = [];
+    try {
+      transpile(readFileSync(path, "utf8"), { file, runtimeUrl: RUNTIME_PATH, templates: found });
+    } catch {
+      continue;
+    }
+    for (const t of found) {
+      const key = `${file}:${t.line}`;
+      all.set(key, [...(all.get(key) ?? []), t]);
+    }
+  }
+  return all;
+}
+
+// The stages that a page asks for, from the template t of a command line
+// (PLAN 5.26): [{words, redirs}], or null if they are not of t. Each stage
+// asked is {item, stage, words, redirs}: the pipeline in the line and the
+// stage in it, each following the one before; the value of each word of the
+// template, the written word itself, a string or an array of strings for a
+// hole; and its file redirections, by k, their place in the template, with
+// the target for a hole.
+function fromTemplate(t, asked) {
+  const out = [];
+  for (const [n, a] of asked.entries()) {
+    if (a === null || typeof a !== "object") return null;
+    const item = t.items[asked[0].item];
+    const s = Number.isInteger(asked[0].stage) && Number.isInteger(asked[0].item) && a.item === asked[0].item && a.stage === asked[0].stage + n ? item?.[a.stage] : null;
+    if (!s || !Array.isArray(a.words) || a.words.length !== s.words.length) return null;
+    const words = [];
+    for (const [k, w] of s.words.entries()) {
+      const x = a.words[k];
+      if (w.lit !== undefined) {
+        if (x !== w.lit) return null;
+        words.push(w.lit);
+      } else if (typeof x === "string") {
+        words.push(x);
+      } else if (Array.isArray(x) && x.every((y) => typeof y === "string")) {
+        words.push(...x);
+      } else {
+        return null;
+      }
+    }
+    if (words.length === 0) return null;
+    const redirs = [];
+    const used = new Set();
+    for (const x of a.redirs ?? []) {
+      const r = s.redirs[x?.k];
+      if (!r || r.page || used.has(x.k)) return null;
+      used.add(x.k);
+      if (r.op === ">&") redirs.push({ fd: 2, op: ">&" });
+      else redirs.push({ fd: r.fd, op: r.op, target: r.lit ?? x.target });
+    }
+    out.push({ words, redirs });
+  }
+  return out;
 }
 
 function send(res, status, type, data) {

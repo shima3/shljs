@@ -4,7 +4,7 @@
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
@@ -13,6 +13,18 @@ import { serve } from "../src/server.js";
 const skip = process.platform === "win32" ? "the server is for macOS and Linux (PLAN 5.14)" : false;
 
 const JSON_TYPE = { "content-type": "application/json" };
+
+const PAGE = [
+  "$ printf hi >$ [x]",
+  "$ cat a.txt | wc -l",
+  "$ sh -c 'echo oops >&2; exit 3' | cat",
+  "$ printf '%s\\n' ${words} >> a.txt",
+  `$ sh -c 'echo "$GREETING $(basename "$PWD")"'`,
+  "$ cat < ${file}",
+  "$ rm a.txt",
+  "$ printf x > ${file}",
+  "$ ${cmd} a.txt",
+];
 
 let dir;
 let server;
@@ -23,7 +35,8 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), "shljs-server-"));
   mkdirSync(join(dir, "web"));
   mkdirSync(join(dir, "data", "sub"), { recursive: true });
-  writeFileSync(join(dir, "web", "page.shljs"), "$ printf hi >$ [x]\n");
+  // The command lines that the requests may ask for (PLAN 5.26), by line.
+  writeFileSync(join(dir, "web", "page.shljs"), PAGE.join("\n") + "\n");
   writeFileSync(join(dir, "data", "a.txt"), "one\ntwo\nthree\n");
   process.env.SHLJS_SHOWN = "shown";
   server = serve({ web: join(dir, "web"), root: join(dir, "data"), allow: ["printf", "cat", "wc", "sh"], showEnv: ["SHLJS_SHOWN"], takeEnv: ["GREETING"], port: 0 });
@@ -37,9 +50,13 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-// Sends a request to run stages, and gives back the JSON values it answered.
-async function runStages(stages, { env = {}, cwd = "/" } = {}) {
-  const res = await fetch(`${base}/shljs/run`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ file: "t", line: 1, stages, env, cwd }) });
+// Sends a request to run stages of the command line of the page at line,
+// and gives back the JSON values it answered. Each stage is {words, redirs},
+// and the first is stage 0 of item 0 unless from says otherwise.
+async function runStages(line, stages, { env = {}, cwd = "/", file = "page.shljs", from = {} } = {}) {
+  const { item = 0, stage = 0 } = from;
+  stages = stages.map((s, k) => ({ item, stage: stage + k, redirs: [], ...s }));
+  const res = await fetch(`${base}/shljs/run`, { method: "POST", headers: JSON_TYPE, body: JSON.stringify({ file, line, stages, env, cwd }) });
   return (await res.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 const outs = (xs) => xs.filter((x) => "out" in x).map((x) => x.out);
@@ -51,13 +68,13 @@ test("the environment and the directory that a page starts with", { skip }, asyn
 });
 
 test("a pipeline, its output and its status", { skip }, async () => {
-  const xs = await runStages([{ words: ["cat", "a.txt"] }, { words: ["wc", "-l"] }]);
+  const xs = await runStages(2, [{ words: ["cat", "a.txt"] }, { words: ["wc", "-l"] }]);
   assert.deepEqual(outs(xs).map((l) => l.trim()), ["3"]);
   assert.deepEqual(endOf(xs), { status: 0 });
 });
 
 test("a failure gives the statuses and the standard error", { skip }, async () => {
-  const xs = await runStages([{ words: ["sh", "-c", "echo oops >&2; exit 3"] }, { words: ["cat"] }]);
+  const xs = await runStages(3, [{ words: ["sh", "-c", "echo oops >&2; exit 3"] }, { words: ["cat"] }]);
   assert.deepEqual(xs.filter((x) => "err" in x), [{ err: "oops" }]);
   const end = endOf(xs);
   assert.equal(end.status, 3);
@@ -65,23 +82,59 @@ test("a failure gives the statuses and the standard error", { skip }, async () =
 });
 
 test("a file redirection in root, the directory and the variables of the page", { skip }, async () => {
-  let xs = await runStages([{ words: ["printf", "%s\\n", "added"], redirs: [{ fd: 1, op: ">>", target: "a.txt" }] }]);
+  // The target written on the line is the one used, not the page's.
+  let xs = await runStages(4, [{ words: ["printf", "%s\\n", "added"], redirs: [{ k: 0, target: "other.txt" }] }]);
   assert.deepEqual(endOf(xs), { status: 0 });
   assert.equal(readFileSync(join(dir, "data", "a.txt"), "utf8"), "one\ntwo\nthree\nadded\n");
-  xs = await runStages([{ words: ["sh", "-c", 'echo "$GREETING $(basename "$PWD")"'] }], { env: { GREETING: "hello" }, cwd: "/sub" });
+  assert.equal(existsSync(join(dir, "data", "other.txt")), false);
+  xs = await runStages(5, [{ words: ["sh", "-c", 'echo "$GREETING $(basename "$PWD")"'] }], { env: { GREETING: "hello" }, cwd: "/sub" });
   assert.deepEqual(outs(xs), ["hello sub"]);
   // ".." does not go out of root: "/" is root, as in a chroot.
-  xs = await runStages([{ words: ["cat"], redirs: [{ fd: 0, op: "<", target: "../../a.txt" }] }], { cwd: "/sub" });
+  xs = await runStages(6, [{ words: ["cat"], redirs: [{ k: 0, target: "../../a.txt" }] }], { cwd: "/sub" });
   assert.equal(outs(xs).length, 4);
 });
 
+test("a hole of the line takes a string or an array of strings (PLAN 5.26)", { skip }, async () => {
+  const before = readFileSync(join(dir, "data", "a.txt"), "utf8");
+  const xs = await runStages(4, [{ words: ["printf", "%s\\n", ["p", "q r"]], redirs: [{ k: 0 }] }]);
+  assert.deepEqual(endOf(xs), { status: 0 });
+  assert.equal(readFileSync(join(dir, "data", "a.txt"), "utf8"), `${before}p\nq r\n`);
+});
+
+test("a part of a pipeline gets no input from the server (PLAN 5.26)", { skip }, async () => {
+  // cat, the second stage of line 3, alone: it reads nothing, and ends.
+  const xs = await runStages(3, [{ words: ["cat"] }], { from: { stage: 1 } });
+  assert.deepEqual(outs(xs), []);
+  assert.deepEqual(endOf(xs), { status: 0 });
+});
+
 test("the server refuses what it does not allow", { skip }, async () => {
-  const denied = async (stages, opts) => endOf(await runStages(stages, opts)).denied;
-  assert.match(await denied([{ words: ["rm", "a.txt"] }]), /rm: the server does not run this command/);
-  assert.match(await denied([{ words: ["printf", "x"] }], { env: { PATH: "/tmp" } }), /does not take the environment variable PATH/);
-  assert.match(await denied([{ words: ["printf", "x"] }], { cwd: "/nowhere" }), /no such directory/);
-  assert.match(await denied([{ words: ["printf", "x"], redirs: [{ fd: 1, op: ">", target: { not: "a string" } }] }]), /does not let a command use this file/);
-  assert.match(await denied([{ words: ["printf", "x"], redirs: [{ fd: 1, op: ">&" }] }]), /bad redirection/);
+  const denied = async (line, stages, opts) => endOf(await runStages(line, stages, opts)).denied;
+  // On the page, but not allowed.
+  assert.match(await denied(7, [{ words: ["rm", "a.txt"] }]), /rm: the server does not run this command/);
+  assert.match(await denied(8, [{ words: ["printf", "x"], redirs: [{ k: 0, target: "a.txt" }] }], { env: { PATH: "/tmp" } }), /does not take the environment variable PATH/);
+  assert.match(await denied(8, [{ words: ["printf", "x"], redirs: [{ k: 0, target: "a.txt" }] }], { cwd: "/nowhere" }), /no such directory/);
+  assert.match(await denied(8, [{ words: ["printf", "x"], redirs: [{ k: 0, target: { not: "a string" } }] }]), /does not let a command use this file/);
+  // A hole of a redirection stays in root: /etc/passwd is root's etc/passwd.
+  const xs = await runStages(6, [{ words: ["cat"], redirs: [{ k: 0, target: "/../../../etc/passwd" }] }]);
+  assert.deepEqual(outs(xs), []);
+  assert.notEqual(endOf(xs).status, 0);
+  // Not on the page (PLAN 5.26): another argument, another command, a word
+  // more, a redirection or a stage that the line does not have, a hole of
+  // another kind, a line or a file with no command line, a command named
+  // by a hole.
+  const none = /no command line of the pages there has these commands/;
+  assert.match(await denied(2, [{ words: ["cat", "/etc/passwd"] }]), none);
+  assert.match(await denied(2, [{ words: ["rm", "a.txt"] }]), none);
+  assert.match(await denied(2, [{ words: ["cat", "a.txt", "b.txt"] }]), none);
+  assert.match(await denied(2, [{ words: ["cat", "a.txt"], redirs: [{ k: 0, target: "x" }] }]), none);
+  assert.match(await denied(2, [{ words: ["cat", "a.txt"] }, { words: ["wc", "-l"] }, { words: ["cat"] }]), none);
+  assert.match(await denied(2, [{ words: ["cat", "a.txt"] }, { words: ["wc", "-l"], stage: 0 }]), none);
+  assert.match(await denied(4, [{ words: ["printf", "%s\\n", { not: "a string" }] }]), none);
+  assert.match(await denied(4, [{ words: ["printf", "%01000000000d", "0"] }]), none);
+  assert.match(await denied(99, [{ words: ["printf", "x"] }]), none);
+  assert.match(await denied(2, [{ words: ["cat", "a.txt"] }], { file: "other.shljs" }), none);
+  assert.match(await denied(9, [{ words: ["cat", "a.txt"] }]), none);
 });
 
 test("cd asks the server whether the directory is there", { skip }, async () => {
@@ -119,7 +172,7 @@ function raw(method, path, headers, data = "") {
 
 test("the server answers only its own pages (M1's review, shima3/shljs#53)", { skip }, async () => {
   const port = server.address().port;
-  const body = JSON.stringify({ cwd: "/", stages: [{ words: ["printf", "x"], redirs: [{ fd: 1, op: ">", target: "a.txt" }] }] });
+  const body = JSON.stringify({ file: "page.shljs", line: 8, cwd: "/", stages: [{ item: 0, stage: 0, words: ["printf", "x"], redirs: [{ k: 0, target: "a.txt" }] }] });
   const before = readFileSync(join(dir, "data", "a.txt"), "utf8");
   // Another site: a POST of text/plain needs no preflight.
   assert.equal((await raw("POST", "/shljs/run", { "content-type": "text/plain", origin: "http://evil.example" }, body)).status, 403);
