@@ -187,7 +187,7 @@ test("lists, background commands and built-in commands", () => {
     "",
   ].join("\n"));
   const exec = process.execPath;
-  assert.equal(r.stderr, `shljs: list.shljs:42: ${exec}: exit status 7\nshljs: list.shljs:94: ${exec}: exit status 8\n`);
+  assert.equal(r.stderr, `shljs: list.shljs:44: ${exec}: exit status 7\nshljs: list.shljs:96: ${exec}: exit status 8\n`);
   assert.equal(r.status, 0);
 });
 

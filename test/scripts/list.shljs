@@ -37,7 +37,9 @@ let i = 0;
 $ ${say} ${++i} || ${say} ${++i}
 console.log(`i ${i}`);
 
-$ ${node} -e "setTimeout(() => console.log('bg'), 300)" &
+// bg comes after "started": 2 s, as starting three node takes more than
+// 300 ms on a busy Windows runner (shima3/shljs#63, the CI of main).
+$ ${node} -e "setTimeout(() => console.log('bg'), 2000)" &
 $ ${node} -e "setTimeout(() => process.exit(6), 100)" &
 $ ${node} -e "setTimeout(() => process.exit(7), 200)" &
 console.log("started");
