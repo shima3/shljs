@@ -61,8 +61,9 @@ test("the helper with --pipes: no process group of its own (PLAN 5.15)", { skip 
   assert.equal(r.stdout, "y\n");
   assert.equal(r.lines.at(-1), "exit s13 c0");
   // SIGINT does not end the helper, which tells how the command ended.
-  // SIGINT goes after the command says that its trap is set, not after a
-  // fixed time (as the tests of Ctrl-Z below, shima3/shljs#58).
+  // SIGINT goes to the helper after the command says that it has started,
+  // not after a fixed time (as the tests of Ctrl-Z below, shima3/shljs#58):
+  // the helper is ready for SIGINT before it starts the command.
   const child = spawn(helper, ["--pipes", "0", "1", "2", "3", "sh", "-c", "trap '' INT; echo go >&2; sleep 0.5; exit 3"], { stdio: ["ignore", "ignore", "pipe", "pipe"] });
   let channel = "";
   child.stdio[3].on("data", (d) => { channel += d; });
