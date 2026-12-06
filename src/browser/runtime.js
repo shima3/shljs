@@ -183,10 +183,19 @@ function externalArgs(words) {
 
 const notHere = (file, line, what) => new TypeError(`${file}:${line}: ${what} does not work in the browser runtime yet (PLAN 5.24)`);
 
+// The value of each word as it goes to the server, before it is split into
+// words (PLAN 5.26): a string, or the strings of an array.
+const templateWord = (w) => {
+  if (!(w instanceof Value)) return String(w);
+  return Array.isArray(w.value) ? w.value.map(String) : String(w.value);
+};
+
 // Works out one command of a pipeline. io[0] is "inherit" or {source}; io[1]
 // is "inherit" or {sink}. The file redirections of an external command go to
-// the server as they are, in redirs.
-function prepareStage(file, line, words, redirs, capture) {
+// the server, in redirs, with k, their place among those of the command line
+// (PLAN 5.26). at is {item, stage}: the pipeline in the line and the stage
+// in it, by which the server finds the template of the command.
+function prepareStage(file, line, words, redirs, capture, at) {
   if (words[0] instanceof Named) {
     const { name, fn } = words[0];
     if (isCommand(fn)) words = [new Value(fn), ...words.slice(1)];
@@ -219,13 +228,16 @@ function prepareStage(file, line, words, redirs, capture) {
     name = first;
   }
   const args = fn ? words.slice(1).map((w) => (w instanceof Value ? w.value : w)) : externalArgs(words.slice(1));
+  const template = fn ? null : [name, ...words.slice(1).map(templateWord)];
   const where = { command: [name, ...(fn ? [] : args)], file, line };
   const io = { 0: "inherit", 1: "inherit" };
   const server = [];
   const env = {};
   const bad = (msg) => new TypeError(`${file}:${line}: ${msg}`);
+  let k = -1;
   for (const r of redirs) {
     const t = r.target instanceof Value ? r.target.value : r.target;
+    if (r.op !== "env") k++;
     if (r.op === "env") {
       if (fn) throw bad(`NAME=value works only for an external command; ${name} is a command function`);
       env[r.name] = String(t);
@@ -237,17 +249,17 @@ function prepareStage(file, line, words, redirs, capture) {
       io[1] = { sink: t };
     } else if (typeof t === "string" && (r.op === "<" || r.op === ">" || r.op === ">>")) {
       if (fn) throw notHere(file, line, `a file redirection of a command function (${name})`);
-      server.push({ fd: r.fd, op: r.op, target: t });
+      server.push({ k, fd: r.fd, op: r.op, target: t });
       if (r.fd === 1) io[1] = "inherit";
       if (r.fd === 0) io[0] = "inherit";
     } else if (r.op === ">&") {
       if (fn) throw bad(`'2>&1' works only for an external command; ${name} is a command function`);
-      server.push({ fd: 2, op: ">&" });
+      server.push({ k, fd: 2, op: ">&" });
     } else {
       throw bad(`'${r.op}' does not take ${describe(t)}`);
     }
   }
-  return { name, args, fn, io, server, env, where, fileIn: server.some((r) => r.fd === 0), fileOut: server.some((r) => r.fd === 1) };
+  return { name, args, fn, template, at, io, server, env, where, fileIn: server.some((r) => r.fd === 0), fileOut: server.some((r) => r.fd === 1) };
 }
 
 // The output of the page with no redirection: the console.
@@ -289,7 +301,7 @@ function startServer(file, line, stages, sink, closeSink) {
   const request = {
     file, line, cwd: dir,
     env: Object.assign({}, ...stages.map((s) => s.env)),
-    stages: stages.map((s) => ({ words: [s.name, ...s.args], redirs: s.server })),
+    stages: stages.map((s) => ({ ...s.at, words: s.template, redirs: s.server })),
   };
   // Only what the page set, of the names that the server takes, goes with
   // them (PLAN 5.14, takeEnv): a name that the page keeps for itself does
@@ -404,9 +416,9 @@ async function execute(file, line, stages) {
   });
 }
 
-function runPipeline(file, line, [words, redirs = [], rest = []], sink = null) {
+function runPipeline(file, line, [words, redirs = [], rest = []], sink = null, item = 0) {
   if (words[0] instanceof Builtin && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
-  const stages = [[words, redirs], ...rest].map(([w, r = []]) => prepareStage(file, line, w, r, sink));
+  const stages = [[words, redirs], ...rest].map(([w, r = []], stage) => prepareStage(file, line, w, r, sink, { item, stage }));
   return execute(file, line, stages);
 }
 
@@ -460,7 +472,7 @@ export async function list(file, line, items, sink = null, captured = null) {
     const capturing = sink !== null && hasCapture(args);
     try {
       try {
-        await runPipeline(file, line, args, capturing ? sink : null);
+        await runPipeline(file, line, args, capturing ? sink : null, k);
       } catch (e) {
         if (capturing && captured) await captured();
         throw e;

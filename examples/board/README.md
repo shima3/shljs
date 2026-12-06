@@ -22,8 +22,11 @@ windows, and draw.
   `draw` is a command function that runs in the browser; it also counts
   the strokes since the last `clear` (板の線).
 
-The server listens on 127.0.0.1 only: it does not check the arguments of the
-commands, and has no authentication (PLAN 5.24).
+The server runs only the command lines written in the `.shljs` files of
+`web/`, with the values of their `${...}` (PLAN 5.26): a page cannot ask
+for `tail /etc/passwd`. It still listens on 127.0.0.1 only: it does not
+limit how often a page writes or how many `tail -f` run, and has no
+authentication (PLAN 5.24, 5.26).
 
 `examples/board-node` is the same board in plain JavaScript, without
 ShlJS, to compare the two.

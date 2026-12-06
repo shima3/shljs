@@ -749,6 +749,24 @@ function checkPipeline(sc, stages, pos, background) {
   });
 }
 
+// The template of a stage that may run on the server of the browser
+// runtime (PLAN 5.26): each word {lit: text} or {hole: true}, and each
+// redirection {fd, op} with {lit} or {hole} for its file, or {page: true}
+// for one that stays in the page. null if the name of the command is a
+// hole: the server runs none of those.
+function stageTemplate(st) {
+  const lit = (w) => (w.type === "literal" ? { lit: w.text } : { hole: true });
+  if (st.words[0].type !== "literal") return null;
+  return {
+    words: st.words.map(lit),
+    redirs: st.redirs.map((r) => {
+      if (r.op === ">$" || r.op === "<$") return { page: true };
+      if (r.op === ">&") return { fd: 2, op: ">&" };
+      return { fd: r.fd, op: r.op, ...lit(r.target) };
+    }),
+  };
+}
+
 const wordCode = (w) => {
   if (w.type === "assign") return `__shljs.assign(${JSON.stringify(w.name)}, ${wordCode(w.value)})`;
   if (w.type === "literal") return JSON.stringify(w.text);
@@ -765,6 +783,7 @@ function generate(sc, edit, how, named) {
   if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
   const { cmd, line } = edit;
   let capture = null;
+  const templates = [];
   // The code of the word that names the command of a stage, not a built-in
   // (PLAN 5.18, 5.20).
   const command = (w) => {
@@ -830,6 +849,8 @@ function generate(sc, edit, how, named) {
       words0 = null;
     }
     if (words0) checkBuiltin(sc, words0, st, item.stages, edit.start, cmd.background);
+    // A built-in runs in the page (PLAN 5.26).
+    stageTemplates.push(words0 ? null : stageTemplate(st));
     // A quoted first word is a value, as `${"..."}`, so that no alias
     // replaces it (PLAN 5.18).
     // A bare word that names a command function in scope (or of
@@ -857,7 +878,14 @@ function generate(sc, edit, how, named) {
   });
   const argsOf = (stages) => `${stages[0]}${stages.length > 1 ? `, [${stages.slice(1).map((x) => `[${x}]`).join(", ")}]` : ""}`;
   // (pipeline sets capture, so these come first.)
-  const pipelines = cmd.items.map(pipeline);
+  let stageTemplates;
+  const pipelines = cmd.items.map((item) => {
+    stageTemplates = [];
+    const code = pipeline(item);
+    templates.push(stageTemplates);
+    return code;
+  });
+  sc.templates?.push({ line, items: templates });
   // A list: each pipeline as a function, so that its words are worked out
   // only when it runs (PLAN 5.4).
   const items = () => `[${cmd.items.map((item, k) => `[${JSON.stringify(item.op)}, () => [${argsOf(pipelines[k])}]]`).join(", ")}]`;
@@ -925,8 +953,14 @@ function keepLines(original, text) {
 // its import declarations at the top level become `await import(...)` at
 // the head, and a relative path in them or in `import("./...")` is resolved
 // from rcDir.
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null }) {
+//
+// With templates (an array), it pushes there the templates of its command
+// lines, for the server of the browser runtime (PLAN 5.26): {line, items},
+// items having, for each pipeline of the line, the template of each stage
+// (see stageTemplate).
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, templates = null }) {
   const sc = new Scanner(src, file);
+  sc.templates = templates;
   let edits;
   try {
     edits = sc.run();
