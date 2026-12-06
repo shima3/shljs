@@ -28,10 +28,7 @@ for `tail /etc/passwd`. It limits the requests (PLAN 5.27): 64
 running at once, 8 from one address (each page keeps a `tail -f`, so 8
 pages from behind one NAT), 50 a second from one address, and `>>` to a
 file of 10 MB or more. "消す" writes `board.log` anew with `>`, so it
-shrinks. A page that has gone keeps its `tail -f` running, and counted,
-until someone draws: on a quiet board, 8 reloads from one address leave
-it unable to see or draw until another address draws (to be fixed by
-stopping the commands of a request when the page goes, PLAN 5.27).
+shrinks. When a page goes, the server stops its `tail -f`.
 It still listens on 127.0.0.1 only: it has no authentication,
 and many addresses together can still go beyond the limits (PLAN 5.24,
 5.27).

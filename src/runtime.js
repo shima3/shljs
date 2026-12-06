@@ -7,7 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
 import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { findHelper } from "./helper.js";
 
@@ -164,6 +164,62 @@ const cwdStore = new AsyncLocalStorage();
 export const cwd = () => cwdStore.getStore()?.dir ?? process.cwd();
 // The directory where the files of redirections are found.
 const inStage = (path) => (cwdStore.getStore() ? resolve(cwd(), path) : path);
+
+// The AbortSignal that stops the commands that start in a call of
+// stoppable() (PLAN 5.27): the external commands get SIGTERM (on Windows,
+// they end), and the command functions stop where they read or write, as on
+// Ctrl-C. The commands run without the helper, which would leave them
+// running when it ended.
+const stopStore = new AsyncLocalStorage();
+export const stoppable = (signal, fn) => stopStore.run(signal, fn);
+
+// Stops a command and the commands that it started (S9's review,
+// shima3/shljs#69): on Unix its process group, by SIGTERM. On Windows, a
+// program of MSYS by the kill of MSYS, to its process group: the Windows
+// parent of a program that an MSYS program starts is a process that has
+// ended (fork and exec), so taskkill /T does not find it. Another program
+// by taskkill /T /F, which ends the tree of its processes.
+function stopTree(child) {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    if (!windows) process.kill(-child.pid, "SIGTERM");
+    else if (!stopMsys(child.pid)) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+  } catch {
+    child.kill("SIGTERM");
+  }
+}
+
+// The folder of the ps and kill of MSYS (Git Bash's usr/bin) in PATH, or
+// null; not another kill that PATH may have.
+let msysBin;
+const msysBinDir = () => {
+  if (msysBin === undefined) {
+    const has = (d, f) => { try { accessSync(join(d, f)); return true; } catch { return false; } };
+    msysBin = (process.env.PATH ?? process.env.Path ?? "").split(delimiter).find((d) => d && has(d, "msys-2.0.dll") && has(d, "ps.exe") && has(d, "kill.exe")) ?? null;
+  }
+  return msysBin;
+};
+
+// Sends SIGTERM to the process group of the MSYS process whose Windows
+// process is winpid, which leads its group (setsid of detached is not
+// there, but a process that node starts is one). False if it is no MSYS
+// process. ps tells "PID PPID PGID WINPID ...", after a letter of state on
+// some lines.
+function stopMsys(winpid) {
+  const bin = msysBinDir();
+  if (!bin) return false;
+  const ps = spawnSync(join(bin, "ps.exe"), [], { encoding: "utf8", windowsHide: true });
+  for (const l of (ps.stdout ?? "").split("\n")) {
+    const w = l.trim().split(/\s+/);
+    if (w.length > 0 && !/^\d+$/.test(w[0])) w.shift();
+    if (w[3] !== String(winpid)) continue;
+    // Its group, if it leads one; else only itself, not the group of
+    // another (as of the shell that started the server).
+    const kill = spawnSync(join(bin, "kill.exe"), ["-TERM", "--", w[2] === w[0] ? `-${w[0]}` : w[0]], { stdio: "ignore", windowsHide: true });
+    return kill.status === 0;
+  }
+  return false;
+}
 
 // A bare first word that names a command function in scope, or a name of
 // `import command` (PLAN 5.20): fn is called, unless an alias of that name
@@ -686,7 +742,10 @@ function startExternal(stage, input, out, err, owned, kept) {
     if (x.os) return x.os;
     return "pipe";
   };
-  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage) });
+  // A command that can be stopped (PLAN 5.27) is a process group of its own
+  // on Unix, so that the commands it starts stop with it.
+  const group = !windows && stopStore.getStore() !== undefined;
+  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage), ...(group ? { detached: true } : {}) });
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
@@ -815,11 +874,12 @@ async function execute({ stages, fds, file, line }) {
   const started = [];
   // With job control (PLAN 5.7), the external commands run through the
   // helper, in a process group of their own.
-  let plan = jobControl && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
+  const stop = stopStore.getStore();
+  let plan = jobControl && !stop && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
   // The external commands joined by an OS pipe to the next: on Linux by a
   // FIFO; on macOS by the helper (PLAN 5.15).
   const joined = (stage, k) => stage.io[1] === NEXT && !stage.fn && !stages[k + 1].fn && stage.io[2] !== NEXT;
-  if (!plan && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
+  if (!plan && !stop && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
   const background = jobStore.getStore();
   let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
@@ -831,6 +891,10 @@ async function execute({ stages, fds, file, line }) {
     for (const s of owned) s.interrupt();
   };
   process.on("SIGINT", onInt);
+  const onStop = () => {
+    for (const s of started) if (s.child?.kill) stopTree(s.child);
+    for (const s of owned) s.interrupt();
+  };
   try {
     try {
       let input = stages[0].io[0];
@@ -895,6 +959,10 @@ async function execute({ stages, fds, file, line }) {
     } finally {
       for (const fd of fds) if (!kept.has(fd)) closeSync(fd);
     }
+    if (stop) {
+      if (stop.aborted) onStop();
+      else stop.addEventListener("abort", onStop, { once: true });
+    }
     const finish = settle(started, statusOf, file, line, () => interrupted);
     if (job && !background) {
       // Ctrl-Z: the job goes on without ShlJS waiting; the input ends.
@@ -909,6 +977,7 @@ async function execute({ stages, fds, file, line }) {
     return await finish;
   } finally {
     process.off("SIGINT", onInt);
+    stop?.removeEventListener("abort", onStop);
   }
 }
 
