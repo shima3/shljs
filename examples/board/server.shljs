@@ -16,7 +16,7 @@ $ touch `${data}/board.log`
 serve({
   web: `${here}/web`,
   root: data,
-  allow: ["printf", "tail", "wc"],
+  allow: ["printf", "tail"],
   port,
 });
 console.log(`the board: http://127.0.0.1:${port}/`);

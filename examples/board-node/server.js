@@ -40,10 +40,6 @@ const server = createServer(async (req, res) => {
     const [file, type] = FILES[pathname];
     return reply(res, 200, `${type}; charset=utf-8`, await readFile(join(here, "web", file)));
   }
-  if (req.method === "GET" && pathname === "/count") {
-    const text = await readFile(log, "utf8");
-    return reply(res, 200, "application/json", JSON.stringify({ count: text.split("\n").length - 1 }));
-  }
   if (req.method === "GET" && pathname === "/events") {
     // The lines so far, then each new line, as an event each.
     // Reading the file and joining pages wait in the same line as writing,
