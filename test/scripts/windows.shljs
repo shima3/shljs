@@ -11,6 +11,13 @@ $ cd ${here}
 if (process.argv[2] === "msys") {
   $ printf "<%s>" '*.shljs' "{a,b}" "[ab]" >$ glob
   await show("glob", glob);
+  // >> with a program of MSYS (PLAN 5.8): the parent adds what it reads.
+  $ printf '%s\n' one > append.tmp
+  $ printf '%s\n' two >> append.tmp
+  $ sh -c "echo err >&2" >> append.tmp 2>&1
+  $ sh -c "echo e2 >&2" 2>> append.tmp
+  $ cat append.tmp >$ added
+  await show("append", added);
 }
 
 // A line in the code page of the console, and one in UTF-8.

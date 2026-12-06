@@ -382,8 +382,9 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 - コードページ：Windows では、データストリームに入れる出力の行（`>$`、`> ${データストリーム}`、コマンド型関数へのパイプ）を、UTF-8 として正しければ UTF-8 で、正しくなければ端末のコードページ（`chcp` で一度だけ調べる。I7 では 932 = Shift_JIS）で読む。ファイルへのリダイレクトと外部コマンドどうしのパイプは、バイトのまま通すので変わらない。macOS と Linux は今までどおり UTF-8 だけで読む。
 - `cd`：Windows では、`/c/Users` のような Git Bash の形のパスを `C:\Users` に直してから移る。ドライブ文字のない形（`/tmp`、`/usr/bin`）は、`cygpath -w` があればそれで直す。なければ今までどおりエラーにする。
 - PowerShell で Ctrl-Z と Enter で入力が終わらない件：ShlJS を通さずに、PowerShell で `node -e "process.stdin.pipe(process.stdout)"` を直接走らせても、Ctrl-Z と Enter で終わらず、Ctrl-Z は文字（0x1A）としてそのまま読まれた（2026-12-03、ユーザーが I7 で確かめた）。Windows の Node.js のふるまいで、ShlJS のせいではない。そこで、ShlJS 自身が端末から読むとき（入力のないコマンド型関数が標準入力を読むとき）だけ、Windows の端末で Ctrl-D（0x04）か Ctrl-Z（0x1A）だけの行を入力の終わりとする（2026-12-03、ユーザーの求め）。端末を受け継いだ外部コマンド（`$ cat`、`$ node ...`）の入力は ShlJS を通らないので、判定できない。中継すれば判定できるが、子から見た入力が端末でなくなり、`vim` や `less` のような対話型のプログラムが壊れるので、しない。終わり方はコマンドに任せる（Windows のネイティブなコマンドは Ctrl-Z と Enter で終わり、`node` は終わらない）。
+- `>>`（`2>>` も）：Node.js が追記で開いたファイルは、Windows では書く権利がなく追記する権利だけのハンドルになり、Git Bash（MSYS）のコマンドはそれに書けない（`printf: write error: Bad file descriptor`。2026-12-06、S9 が shima3/shljs#59 のレビューで見つけた。`node` のようなネイティブなコマンドは書ける）。そこで、Windows では、`>>` の外部コマンドの出力をパイプで受け取り、ShlJS がそのファイルに書き足す。ファイルは追記で開いたままなので、ほかのプロセスと同時に書き足しても混ざらない。書き足すのに失敗すれば（ディスクがいっぱいなど）、その段の失敗にする（`printf: write error: ...`。コマンド自身の書くエラーと同じく。M1 のレビュー、shima3/shljs#60）。コマンドから見た出力はファイルでなくパイプになる。`2>&1` で出力と標準エラーが同じファイルに行くとき、二つの間の順は、パイプを読んだ順になる。コマンド型関数とほかの OS は今までどおり。
 - 終了状態とシグナル（128 + 番号）、Ctrl-C、ジョブ制御は、今までどおり Windows では扱わない（制限）。
-- テスト：`test/windows.test.js`（`test/scripts/windows.shljs` を走らせる）。Windows でだけ走り、`cd /c/`、`MSYS=noglob`（Git Bash の `printf` があるとき）、コードページ 932 の行（`chcp` が 932 のとき）、UTF-8 の行を確かめる。走らせる人の `MSYS` は外す。I7 の Git Bash（全部）と PowerShell（`printf` がないので glob の部分を飛ばす）で通った。
+- テスト：`test/windows.test.js`（`test/scripts/windows.shljs` を走らせる）。Windows でだけ走り、`cd /c/`、`MSYS=noglob` と Git Bash のコマンドの `>>`（Git Bash の `printf` があるとき。`>>` は 2026-12-06 から）、コードページ 932 の行（`chcp` が 932 のとき）、UTF-8 の行を確かめる。走らせる人の `MSYS` は外す。I7 の Git Bash（全部）と PowerShell（`printf` がないので glob の部分を飛ばす）で通った。
 
 ### 5.9 段階 9 の結果（2026-12-03）
 

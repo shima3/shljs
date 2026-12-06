@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
@@ -20,9 +21,10 @@ test("Windows: cd, MSYS=noglob and code pages", { skip: !windows && "only on Win
   // Without the MSYS of whoever runs the tests.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "MSYS"));
   const r = spawnSync(process.execPath, [bin, "windows.shljs", msys ? "msys" : "-", codePage], { cwd, encoding: "utf8", env });
+  rmSync(new URL("./scripts/append.tmp", import.meta.url), { force: true });
   assert.equal(r.stderr, "");
   const want = ["cd C:\\"];
-  if (msys) want.push('glob ["<*.shljs><{a,b}><[ab]>"]');
+  if (msys) want.push('glob ["<*.shljs><{a,b}><[ab]>"]', 'append ["one","two","err","e2"]');
   if (codePage === "932") want.push('cp932 ["あいう"]');
   want.push('utf8 ["UTF-8 です"]');
   assert.equal(r.stdout, `${want.join("\n")}\n`);
