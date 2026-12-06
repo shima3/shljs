@@ -16,6 +16,8 @@ const usage = (why) => {
   console.error(`server.shljs: ${why}\nusage: server.shljs [PORT] [--lan[=NAME,...]]`);
   process.exit(2);
 };
+// A name after a bare --lan was meant for it: say how to write it.
+const hint = (a) => (process.argv.includes("--lan") ? ` (a name of --lan is written --lan=${a})` : "");
 let port;
 let lan = null;
 for (const a of process.argv.slice(2)) {
@@ -26,9 +28,9 @@ for (const a of process.argv.slice(2)) {
   } else if (a.startsWith("-")) {
     usage(`an unknown option: ${a}`);
   } else if (port !== undefined) {
-    usage(`another argument: ${a} (a name of --lan is written --lan=${a})`);
+    usage(`another argument: ${a}${hint(a)}`);
   } else if (!/^\d+$/.test(a)) {
-    usage(`not a port: ${a} (a name of --lan is written --lan=${a})`);
+    usage(`not a port: ${a}${hint(a)}`);
   } else if (Number(a) < 1 || Number(a) > 65535) {
     usage(`not a port: ${a}`);
   } else {

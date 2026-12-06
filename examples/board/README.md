@@ -44,7 +44,9 @@ With `--lan`, the server listens on all the addresses of the machine
 (`0.0.0.0`), and answers the pages that open it by the names given:
 `http://board-pc:8080/` and `http://192.168.1.10:8080/` here, as the other
 machines reach this one (PLAN 5.28). `--lan` alone takes the IPv4
-addresses of the machine and its host name (`os.hostname()`). The server
+addresses of the machine and its host name (`os.hostname()`). They
+include the addresses of virtual switches (Hyper-V and WSL on Windows,
+virtual machines on a Mac), which only this machine reaches. The server
 prints the URLs it answers. The names follow `=`: `--lan board-pc` is an
 error, so that a port is never taken for a name.
 
