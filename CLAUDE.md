@@ -20,13 +20,14 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 - Write documents for developers in English, except the plan, which is in Japanese for now.
 - Commit messages: a summary of 50–70 characters, a blank line, then what changed, why, and what you ran.
 
-## Tests
+## Tests and machines
 
 These come from shima3/conma CLAUDE.md (2026-12-06).
 
 - Do not switch the checkout while tests run in the background: they read the working tree. Use a worktree to test another commit, such as a pull request under review.
 - Do not kill processes by a broad pattern (`pkill -f shljs`, `pkill node`): other sessions on the machine run the same commands. Stop only the processes you started.
 - On M1, M2 and M4 the shell is macOS bash 3.2 and BSD sed (`sed -i ''`). S9 and S5 are Windows: Git Bash with GNU sed, and PowerShell. A script for more than one machine keeps to what both have.
+- Before a bulk replace with sed, check how many lines match: a pattern often matches fewer lines, or more, than you expect (M1's replace in src/transpile.js, 2026-12-05).
 
 ## Related
 
