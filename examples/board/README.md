@@ -5,7 +5,7 @@ several browsers draw on one board. They share it through a file on the
 server, with command lines (`$`) that run in the page.
 
 ```
-shljs examples/board/server.shljs [PORT] [--lan NAME[,NAME...]]
+shljs examples/board/server.shljs [PORT] [--lan[=NAME,...]]
 ```
 
 Then open `http://127.0.0.1:8080/` (or the port given) in two or more
@@ -36,15 +36,22 @@ and many addresses together can still go beyond the limits (PLAN 5.24,
 ## On a LAN
 
 ```
-shljs examples/board/server.shljs 8080 --lan board-pc,192.168.1.10
+shljs examples/board/server.shljs 8080 --lan
+shljs examples/board/server.shljs 8080 --lan=board-pc,192.168.1.10
 ```
 
 With `--lan`, the server listens on all the addresses of the machine
 (`0.0.0.0`), and answers the pages that open it by the names given:
 `http://board-pc:8080/` and `http://192.168.1.10:8080/` here, as the other
-machines reach this one (PLAN 5.28). A `.local` name may not be found
-from a machine without mDNS, such as Windows without Bonjour: give the
-IP address too. Other names are refused, against DNS
+machines reach this one (PLAN 5.28). `--lan` alone takes the IPv4
+addresses of the machine and its host name (`os.hostname()`). The server
+prints the URLs it answers. The names follow `=`: `--lan board-pc` is an
+error, so that a port is never taken for a name.
+
+The Bonjour name of a Mac (`mac2021m1.local`, in System Settings, General,
+Sharing) may differ from its host name: write it with `--lan=`. A `.local`
+name may not be found from a machine without mDNS, such as Windows
+without Bonjour: give the IP address too. Other names are refused, against DNS
 rebinding. What remains:
 
 - No authentication: anyone who can reach the port can draw, and clear the

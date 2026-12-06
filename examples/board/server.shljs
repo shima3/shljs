@@ -1,21 +1,47 @@
 // The server of the shared drawing board (docs/PLAN-ja.md 5.24): it serves
 // web/ and runs, in data/, the commands that the pages ask for. The pages
 // share the board through data/board.log, with $ (web/board.shljs).
-//   shljs examples/board/server.shljs [PORT] [--lan NAME[,NAME...]]
+//   shljs examples/board/server.shljs [PORT] [--lan[=NAME,...]]
 // With --lan, the machines of the LAN reach it by the NAMEs of this
-// machine (PLAN 5.28).
+// machine, or by its IPv4 addresses and host name (PLAN 5.28).
+import { hostname, networkInterfaces } from "node:os";
 import { serve } from "shljs/server";
 
 const here = import.meta.dirname;
 const data = `${here}/data`;
-const args = process.argv.slice(2);
-const lanAt = args.indexOf("--lan");
-const lan = lanAt < 0 ? [] : (args.splice(lanAt, 2)[1] ?? "").split(",").filter(Boolean);
-if (lanAt >= 0 && lan.length === 0) {
-  console.error("usage: server.shljs [PORT] [--lan NAME[,NAME...]]");
+
+// The arguments. A name is joined to --lan with =, so that the next
+// argument is never taken for one (PLAN 5.28).
+const usage = (why) => {
+  console.error(`server.shljs: ${why}\nusage: server.shljs [PORT] [--lan[=NAME,...]]`);
   process.exit(2);
+};
+let port;
+let lan = null;
+for (const a of process.argv.slice(2)) {
+  if (a === "--lan" || a.startsWith("--lan=")) {
+    if (lan !== null) usage("--lan twice");
+    lan = a === "--lan" ? [] : a.slice(6).split(",");
+    if (lan.some((n) => n === "")) usage(`an empty name in ${a}`);
+  } else if (a.startsWith("-")) {
+    usage(`an unknown option: ${a}`);
+  } else if (port !== undefined) {
+    usage(`another argument: ${a} (a name of --lan is written --lan=${a})`);
+  } else if (!/^\d+$/.test(a)) {
+    usage(`not a port: ${a} (a name of --lan is written --lan=${a})`);
+  } else if (Number(a) < 1 || Number(a) > 65535) {
+    usage(`not a port: ${a}`);
+  } else {
+    port = Number(a);
+  }
 }
-const port = Number(args[0] ?? 8080);
+port ??= 8080;
+// --lan alone: the IPv4 addresses of this machine, and its host name.
+if (lan?.length === 0) {
+  const addresses = Object.values(networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal);
+  lan = [...addresses.map((i) => i.address), hostname()];
+}
+lan ??= [];
 
 // A new board each time the server starts.
 $ mkdir -p ${data}
