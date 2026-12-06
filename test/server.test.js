@@ -287,9 +287,12 @@ test("the limits of the requests that run commands (PLAN 5.27)", async () => {
 // on Windows, where a process ends at once on SIGTERM, without its handler,
 // and ps is another (S9's review, #69).
 test("the commands stop when the server ends (PLAN 5.27)", { skip: windows && "SIGTERM ends a process at once on Windows" }, async () => {
+  // A page of its own, so that the test runs alone too (S9's review, #70).
+  mkdirSync(join(dir, "web-exit"));
+  writeFileSync(join(dir, "web-exit", "page.shljs"), "$ tail -n 0 -f ${file}\n");
   const script = join(dir, "serve.mjs");
   writeFileSync(script, `import { serve } from ${JSON.stringify(new URL("../src/server.js", import.meta.url).href)};
-const s = serve({ web: ${JSON.stringify(join(dir, "web-limits"))}, root: ${JSON.stringify(join(dir, "data"))}, allow: ["tail"], port: 0 });
+const s = serve({ web: ${JSON.stringify(join(dir, "web-exit"))}, root: ${JSON.stringify(join(dir, "data"))}, allow: ["tail"], port: 0 });
 s.on("listening", () => console.log(s.address().port));
 `);
   const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
@@ -301,7 +304,7 @@ s.on("listening", () => console.log(s.address().port));
     const watching = fetch(`http://127.0.0.1:${port}/shljs/run`, {
       method: "POST",
       headers: JSON_TYPE,
-      body: JSON.stringify({ file: "page.shljs", line: 4, cwd: "/", stages: [{ item: 0, stage: 0, words: ["tail", "-n", "0", "-f", "exit-watch.txt"] }] }),
+      body: JSON.stringify({ file: "page.shljs", line: 1, cwd: "/", stages: [{ item: 0, stage: 0, words: ["tail", "-n", "0", "-f", "exit-watch.txt"] }] }),
     }).then((r) => r.text(), () => null);
     await new Promise((ok) => setTimeout(ok, 500));
     assert.notEqual(tails(), "");
