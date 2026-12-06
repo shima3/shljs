@@ -201,7 +201,7 @@ test("the server answers the names of hosts, from their origins (PLAN 5.28)", as
     await new Promise((resolve) => s.once("listening", resolve));
     return [s, `http://127.0.0.1:${s.address().port}`];
   };
-  const [s1, to1] = await start({ hosts: ["board.example", "board-pc:8080"] });
+  const [s1, to1] = await start({ hosts: ["board.example", "Board-PC:8080"] });
   const [s2, to2] = await start({ hosts: ["board.example"], origins: ["https://board.example"] });
   try {
     const port = s1.address().port;
@@ -209,6 +209,7 @@ test("the server answers the names of hosts, from their origins (PLAN 5.28)", as
     assert.equal(await env(to1, { host: "board.example" }), 200);
     assert.equal(await env(to1, { host: "board.example", origin: "https://board.example" }), 200);
     assert.equal(await env(to1, { host: "board-pc:8080", origin: "http://board-pc:8080" }), 200);
+    assert.equal(await env(to1, { host: "BOARD-pc:8080" }), 200);
     assert.equal(await env(to1, { host: "board-pc" }), 403);
     assert.equal(await env(to1, { host: "board.example", origin: "http://evil.example" }), 403);
     assert.equal(await env(to1, { host: "evil.example" }), 403);

@@ -42,7 +42,9 @@ shljs examples/board/server.shljs 8080 --lan board-pc,192.168.1.10
 With `--lan`, the server listens on all the addresses of the machine
 (`0.0.0.0`), and answers the pages that open it by the names given:
 `http://board-pc:8080/` and `http://192.168.1.10:8080/` here, as the other
-machines reach this one (PLAN 5.28). Other names are refused, against DNS
+machines reach this one (PLAN 5.28). A `.local` name may not be found
+from a machine without mDNS, such as Windows without Bonjour: give the
+IP address too. Other names are refused, against DNS
 rebinding. What remains:
 
 - No authentication: anyone who can reach the port can draw, and clear the
