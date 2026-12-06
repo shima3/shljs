@@ -197,9 +197,9 @@ test("the server answers only its own pages (M1's review, shima3/shljs#53)", { s
 // clients are told apart by X-Forwarded-For, which these servers trust.
 test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async () => {
   mkdirSync(join(dir, "web-limits"));
-  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}", "$ tail -n 0 -f ${file}"].join("\n") + "\n");
+  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}", "$ tail -n 0 -f ${file}", "$ sh -c 'sleep 5; echo late'"].join("\n") + "\n");
   const start = async (limits) => {
-    const s = serve({ web: join(dir, "web-limits"), root: join(dir, "data"), allow: ["sleep", "printf", "tail"], limits, port: 0 });
+    const s = serve({ web: join(dir, "web-limits"), root: join(dir, "data"), allow: ["sleep", "printf", "tail", "sh"], limits, port: 0 });
     await new Promise((resolve) => s.once("listening", resolve));
     return s;
   };
@@ -252,8 +252,16 @@ test("the limits of the requests that run commands (PLAN 5.27)", { skip }, async
   try {
     const t0 = Date.now();
     const end = (await ask(c, 1, ["sleep", "1"])).end;
-    assert.equal(end.signal, "SIGTERM");
+    // On Windows, taskkill ends it with a status of its own.
+    if (process.platform === "win32") assert.notEqual(end.status, 0);
+    else assert.equal(end.signal, "SIGTERM");
     assert.ok(Date.now() - t0 < 900, `stopped after ${Date.now() - t0} ms`);
+    // The commands that a command started stop with it (S9's review, #69):
+    // sleep 5 does not keep the output open.
+    const t1 = Date.now();
+    const late = await ask(c, 5, ["sh", "-c", "sleep 5; echo late"]);
+    assert.notEqual(late.end.status, 0);
+    assert.ok(Date.now() - t1 < 2000, `stopped after ${Date.now() - t1} ms`);
   } finally {
     c.close();
   }

@@ -173,6 +173,19 @@ const inStage = (path) => (cwdStore.getStore() ? resolve(cwd(), path) : path);
 const stopStore = new AsyncLocalStorage();
 export const stoppable = (signal, fn) => stopStore.run(signal, fn);
 
+// Stops a command and the commands that it started (S9's review,
+// shima3/shljs#69): on Unix its process group, by SIGTERM; on Windows the
+// tree of its processes, by taskkill, which ends them.
+function stopTree(child) {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    if (windows) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else process.kill(-child.pid, "SIGTERM");
+  } catch {
+    child.kill("SIGTERM");
+  }
+}
+
 // A bare first word that names a command function in scope, or a name of
 // `import command` (PLAN 5.20): fn is called, unless an alias of that name
 // replaces the word.
@@ -694,7 +707,10 @@ function startExternal(stage, input, out, err, owned, kept) {
     if (x.os) return x.os;
     return "pipe";
   };
-  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage) });
+  // A command that can be stopped (PLAN 5.27) is a process group of its own
+  // on Unix, so that the commands it starts stop with it.
+  const group = !windows && stopStore.getStore() !== undefined;
+  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage), ...(group ? { detached: true } : {}) });
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
@@ -841,7 +857,7 @@ async function execute({ stages, fds, file, line }) {
   };
   process.on("SIGINT", onInt);
   const onStop = () => {
-    for (const s of started) if (s.child?.kill) s.child.kill("SIGTERM");
+    for (const s of started) if (s.child?.kill) stopTree(s.child);
     for (const s of owned) s.interrupt();
   };
   try {
