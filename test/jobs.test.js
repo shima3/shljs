@@ -61,12 +61,20 @@ test("the helper with --pipes: no process group of its own (PLAN 5.15)", { skip 
   assert.equal(r.stdout, "y\n");
   assert.equal(r.lines.at(-1), "exit s13 c0");
   // SIGINT does not end the helper, which tells how the command ended.
-  const child = spawn(helper, ["--pipes", "0", "1", "2", "3", "sh", "-c", "trap '' INT; sleep 0.5; exit 3"], { stdio: ["ignore", "ignore", "inherit", "pipe"] });
+  // SIGINT goes after the command says that its trap is set, not after a
+  // fixed time (as the tests of Ctrl-Z below, shima3/shljs#58).
+  const child = spawn(helper, ["--pipes", "0", "1", "2", "3", "sh", "-c", "trap '' INT; echo go >&2; sleep 0.5; exit 3"], { stdio: ["ignore", "ignore", "pipe", "pipe"] });
   let channel = "";
   child.stdio[3].on("data", (d) => { channel += d; });
-  setTimeout(() => child.kill("SIGINT"), 200);
+  let errors = "";
+  let sent = false;
+  child.stdio[2].on("data", (d) => {
+    errors += d;
+    if (!sent && errors.includes("go\n")) sent = child.kill("SIGINT");
+  });
   const code = await new Promise((resolve) => child.on("close", resolve));
   assert.equal(code, 0);
+  assert.equal(sent, true);
   assert.equal(channel.trim().split("\n").at(-1), "exit c3");
 });
 
@@ -140,7 +148,13 @@ const scriptMissing = spawnSync("sh", ["-c", "command -v script"]).status !== 0;
 const sleeper = (tag) => `sh -c 'echo ${tag} >&2; exec sleep 30'`;
 // How jobs shows it: the words, without the quotes.
 const shown = (tag) => `sh -c echo ${tag} >&2; exec sleep 30`;
-const started = (tag) => new RegExp(`\\n${tag}\\n`);
+// Waits for the tag, then 100 ms more: the helper gives the terminal to the
+// command (tcsetpgrp, helper/src/job.rs) after spawn returns, and the
+// command may write the tag before that (S9's review of shima3/shljs#58).
+const started = async (s, tag) => {
+  await s.until(new RegExp(`\\n${tag}\\n`));
+  await new Promise((r) => setTimeout(r, 100));
+};
 const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test("Ctrl-Z, jobs, bg and fg", { skip: skip || (scriptMissing && "no script(1)") }, async () => {
@@ -150,7 +164,7 @@ test("Ctrl-Z, jobs, bg and fg", { skip: skip || (scriptMissing && "no script(1)"
     const sleep = sleeper("go1");
     const name = literally(shown("go1"));
     s.send(`${sleep}\r`);
-    await s.until(started("go1"));
+    await started(s, "go1");
     s.send("\x1a");
     await s.until(new RegExp(`\\[1\\]\\+  Stopped  ${name}\\n\\$ $`));
     s.send("jobs\r");
@@ -185,7 +199,7 @@ test("jobs of &: Done, Exit and the current job", { skip: skip || (scriptMissing
     const sleep = sleeper("go2");
     const name = literally(shown("go2"));
     s.send(`echo one && ${sleep}\r`);
-    await s.until(started("go2"));
+    await started(s, "go2");
     s.send("\x1a");
     await s.until(new RegExp(`\\[2\\]\\+  Stopped  ${name}\\n\\$ $`));
     s.send("jobs\r");
@@ -213,7 +227,7 @@ test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "
     await s.until(/\$ $/);
     // >$ name: the stream stays in the name, and fg writes the rest into it.
     s.send("sh -c 'echo a; echo go3 >&2; sleep 2; echo b' >$ out\r");
-    await s.until(started("go3"));
+    await started(s, "go3");
     s.send("\x1a");
     await s.until(/\[1\]\+  Stopped  sh -c [^\n]*\n\$ $/);
     s.send("fg\r");
@@ -226,7 +240,7 @@ test("Ctrl-Z on a line with >$ (PLAN 5.11)", { skip: skip || (scriptMissing && "
     s.send("$\r");
     await s.until(/\n\$ $/);
     s.send("sh -c 'echo x; echo go4 >&2; sleep 2; echo y; echo z >&2' >$ [p]\r");
-    await s.until(started("go4"));
+    await started(s, "go4");
     s.send("\x1a");
     await s.until(/\[1\]\+  Stopped  sh -c [^\n]*\n\$ $/);
     s.send("fg\r");
