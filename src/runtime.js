@@ -888,7 +888,8 @@ async function execute({ stages, fds, file, line }) {
         // Ctrl-C goes to the job's process group, not to shljs: a stage
         // that SIGINT killed stops the command functions.
         plan.onInterrupt = onInt;
-        job = background ?? new Job(stages.map((s) => s.where.command.map(shellWord).join(" ")).join(" | "));
+        // The name of a command function is no word to read back: as it is.
+        job = background ?? new Job(stages.map((s) => (s.fn ? s.where.command : s.where.command.map(shellWord)).join(" ")).join(" | "));
         startPlan(plan, job, !background);
       }
     } finally {
