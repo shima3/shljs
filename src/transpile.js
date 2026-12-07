@@ -797,7 +797,7 @@ function generate(sc, edit, how, named) {
     if (!w.pattern) return wordCode(w);
     if (sc.browser) throw sc.error(`${w.text}: glob is not made in the browser runtime yet; quote the word to pass it as text`, w.at);
     if (typeof named("glob") !== "string") {
-      throw sc.error(`${w.text} is a pattern, and no command function glob is in scope. Import one of the three of shljs/glob: bash_like (no match passes the word as written), zsh_like (no match is an error; **/ crosses folders) or shljs (no match is an error; code point order), as import command { bash_like as glob } from "shljs/glob". Or quote the word to pass it as text`, w.at);
+      throw sc.error(`${w.text} is a pattern, and no command function glob is in scope. Import one, as import command { shljs as glob } from "shljs/glob"; bash_like and zsh_like can be chosen too (docs/REFERENCE.md, section 20, tells how they differ). Or quote the word to pass it as text`, w.at);
     }
     return `__shljs.pattern(glob, ${JSON.stringify(w.pattern)}, ${JSON.stringify(w.text)})`;
   };

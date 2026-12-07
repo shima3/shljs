@@ -499,7 +499,7 @@ M1 は初め、組み込みの広げ方を一つ作り、合うものがない�
 #### 形：広げ方は、スコープの `glob` というコマンド型関数が決める
 
 - 引用の外に `*`、`?`、`[...]` がある語（パターンの語）を、走らせるときに、その行から見えるスコープの `glob` という名前のコマンド型関数で広げる。どの名前かは、名前だけで呼ぶコマンド型関数（5.20 の 3）と同じく、変換するときにスコープで決まる。`function$ glob` の宣言か、`import command` の名前。
-- スコープに `glob` がなければ、変換のエラーにする。そのとき、`shljs/glob` の三つ（`bash_like`、`zsh_like`、`shljs`）とそれぞれの違いを示し、import する一行を勧める（`import command { bash_like as glob } from "shljs/glob"`）。三つから選べることを知らせるため（ユーザーが決めた、2026-12-07）。今のエラー（「not supported yet」）の代わり。
+- スコープに `glob` がなければ、変換のエラーにする。そのとき、`shljs` を import する例（`import command { shljs as glob } from "shljs/glob"`）を示し、`bash_like` と `zsh_like` も選べると書く。違いは REFERENCE.md の 20 を見てもらう（ユーザーが決めた、2026-12-07）。今のエラー（「not supported yet」）の代わり。
 - 標準ライブラリ `shljs/glob` に、三つのコマンド型関数を用意し、利用者が import で選ぶ（下）。
 
   ```js
