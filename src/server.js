@@ -186,7 +186,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
     }
     if (p.endsWith(".shljs")) {
       try {
-        const js = transpile(text.toString("utf8"), { file: rel.slice(1), runtimeUrl: RUNTIME_PATH });
+        const js = transpile(text.toString("utf8"), { file: rel.slice(1), runtimeUrl: RUNTIME_PATH, browser: true });
         return send(res, 200, TYPES[".js"], js);
       } catch (e) {
         // The page shows it in the console, as an error of the module.
@@ -354,7 +354,7 @@ function commandTemplates(web) {
     const file = relative(web, path).split(sep).join("/");
     const found = [];
     try {
-      transpile(readFileSync(path, "utf8"), { file, runtimeUrl: RUNTIME_PATH, templates: found });
+      transpile(readFileSync(path, "utf8"), { file, runtimeUrl: RUNTIME_PATH, templates: found, browser: true });
     } catch {
       continue;
     }

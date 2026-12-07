@@ -148,7 +148,6 @@ test("what stage 4 does not support", () => {
   fails("$ (ls)", /'\(' in a command line is not supported/);
   fails("$ cat << EOF", /here document/);
   fails("$ ls >& x", /only 2>&1/);
-  fails("$ ls *.js", /glob/);
   fails("$ echo a${x}", /template literal/);
   fails("$ echo ${x}b", /template literal/);
   fails("$ echo 'a", /unterminated/);
@@ -579,3 +578,30 @@ test("import command * as: names looked up in the namespaces (PLAN 5.20)", () =>
   // default is the key of the default export, not a name there.
   assert.equal(body('import command * as ns from "m";\n$ default\n').split("\n")[1], 'await __shljs.run(__shljs_file, 2, ["default"], []);');
 });
+
+test("pattern words (PLAN 5.29)", () => {
+  const g = 'import command { bash_like as glob } from "shljs/glob";\n';
+  const line2 = (src) => body(g + src).split("\n")[1];
+  const pat = (p, text = p) => `__shljs.pattern(glob, ${JSON.stringify(p)}, ${JSON.stringify(text)})`;
+  assert.equal(line2("$ ls *.js src/?.[ch]"), `await __shljs.run(__shljs_file, 2, ["ls", ${pat("*.js")}, ${pat("src/?.[ch]")}], []);`);
+  // Quoted characters come with \ before them, if glob would read them.
+  assert.equal(line2(`$ ls "a*"/*.txt 'b c'?`), `await __shljs.run(__shljs_file, 2, ["ls", ${pat("a\\*/*.txt", "a*/*.txt")}, ${pat("b c?")}], []);`);
+  // Not patterns: quoted, a [ without its ], and the values of export and NAME=value.
+  assert.equal(line2("$ echo '*' \\? [ -f x ] a[b"), 'await __shljs.run(__shljs_file, 2, ["echo", "*", "?", "[", "-f", "x", "]", "a[b"], []);');
+  assert.equal(line2("$ export A=*.txt"), 'await __shljs.run(__shljs_file, 2, [__shljs.builtin("export"), "A=*.txt"], []);');
+  assert.equal(line2("$ A=*.txt ls"), 'await __shljs.run(__shljs_file, 2, ["ls"], [{ op: "env", name: "A", target: "*.txt" }]);');
+  assert.equal(line2("$ cat < *.log"), `await __shljs.run(__shljs_file, 2, ["cat"], [{ fd: 0, op: "<", target: ${pat("*.log")} }]);`);
+  // A glob of one's own.
+  assert.match(body("function$ glob(args, input, output) {}\n$ ls *"), /__shljs\.pattern\(glob, "\*", "\*"\)/);
+  // No glob in scope, and the browser runtime.
+  assert.throws(() => t("$ ls *.js"), (e) => e instanceof TranspileError && e.message === [
+    "t.shljs:1: *.js is a pattern, but no glob is in scope. Add one of these:",
+    '  import command { shljs as glob } from "shljs/glob";',
+    '  import command { bash_like as glob } from "shljs/glob";',
+    '  import command { zsh_like as glob } from "shljs/glob";',
+    "or quote it ('*.js') to pass it as text. How they differ: docs/REFERENCE.md, section 20.",
+  ].join("\n"));
+  fails("const glob = 1;\n$ ls *.js", /no glob is in scope/);
+  assert.throws(() => transpile(g + "$ ls *.js", { file: "t.shljs", runtimeUrl: "rt", browser: true }), /\*\.js: glob is not made in the browser runtime yet/);
+});
+

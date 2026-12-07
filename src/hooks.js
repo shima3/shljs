@@ -12,6 +12,8 @@ import { RC_PREFIX, transpile } from "./transpile.js";
 export const runtimeUrl = new URL("./runtime.js", import.meta.url).href;
 // The server of the browser runtime, a prototype (PLAN 5.24).
 const serverUrl = new URL("./server.js", import.meta.url).href;
+// The standard globs (PLAN 5.29).
+const globUrl = new URL("./glob.js", import.meta.url).href;
 
 const warn = (message) => process.stderr.write(`shljs: warning: ${message}\n`);
 
@@ -35,6 +37,7 @@ export function installHooks({ entryUrl = null, rcUrl = null } = {}) {
     resolve(specifier, context, nextResolve) {
       if (specifier === "shljs") return { url: runtimeUrl, shortCircuit: true };
       if (specifier === "shljs/server") return { url: serverUrl, shortCircuit: true };
+      if (specifier === "shljs/glob") return { url: globUrl, shortCircuit: true };
       if (specifier.startsWith(RC_PREFIX) && rcUrl !== null) {
         return nextResolve(specifier.slice(RC_PREFIX.length), { ...context, parentURL: rcUrl });
       }
