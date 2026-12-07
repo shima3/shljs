@@ -173,6 +173,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 19. プロンプトと、走らせる前と後に出すもの（`shljs.prompt`、`shljs.mode`、`shljs.preexec`、`shljs.postexec`）。2026-12-05 にユーザーが決め、M1 が作った（5.20 の 2）。
 20. コマンド型関数を名前だけで呼ぶことと、`import command`。2026-12-05 にユーザーが決め、M1 が作った（5.20 の 3）。
 21. glob（`*`、`?`、`[...]`）。2026-12-07 に、ユーザーが選び、M1 が案を書いた（5.29）。
+23. `export function$` と、ShlJS で書いた `shljs/glob`（`lib/glob.shljs`）。2026-12-07 にユーザーが決め、M1 が作る（5.31）。
 
 ### 5.1 段階 1 の結果（2026-12-02）
 
@@ -190,7 +191,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 
 → REFERENCE.md の 3、7、8。設計の細かいこと、選ばなかった案、テストは、`git show 4c86a93:docs/PLAN-ja.md` のこの節にある（2026-12-07 に移した）。
 
-- まだのこと：`export function$` は、まだ書けない（エラー）。
+- `export function$` は 5.31 で作った。
 
 ### 5.4 段階 4 の結果（2026-12-03）
 
@@ -570,6 +571,26 @@ M1 は初め、組み込みの広げ方を一つ作り、合うものがない�
 - エディターの構文定義（5.9）：`*`、`?`、`[...]` に色を付けるかは、作るときに見る。
 - テスト：三つのそれぞれの、各記号、隠しファイル、`.` と `..`、合わないとき、順、`**/`（`zsh_like`）。変換器の、パターンの語、一部を引用した語、`glob` のないときのエラー、`${式}` に効かないこと。ランタイムの、段の作業ディレクトリ、絶対パス、リダイレクト、コマンド型関数の `args`、0 以外を返したとき、自分で定義した `glob`。Windows（`C:/`、`/c/`、隠し属性）。
 - REFERENCE.md の 5（語）と 6（リダイレクト）、`shljs/glob` の節。3.5 の「まだ作っていないこと」を消す。
+
+### 5.31 `export function$` と、ShlJS で書いた `shljs/glob`（2026-12-07、決めた）
+
+ユーザーが、`shljs/glob` の三つ（5.29）を ShlJS で定義できないかを聞いた。三つの定義が、利用者が `function$` で glob を書くときのお手本になるため。M1 は、`.shljs` のモジュールで `function$` を定義して `export { ... }` すれば、ほかのファイルから `import command` で使えることを確かめた。ユーザーは次を決めた（2026-12-07）。
+
+- ShlJS で書いた標準のものは、JavaScript のソース（`src/`）と別のフォルダ `lib/` に置く。`shljs/glob` は `lib/glob.shljs`。標準の rc ファイル（5.30）も `lib/rc.shljs` にする（#79 で移した）。
+- 先に `export function$` を書けるようにして、それで三つを定義する（`export { ... }` で済ませない）。
+
+`export function$`：
+
+- `export function$ name(args, input, output) { ... }` は `export async function name(...)` に、`export default function$ name(...)` は `export default async function name(...)` になる。印（`__shljs.command(name)`）は、ほかのトップレベルの `function$` と同じく前置きに置く（関数の宣言は巻き上げられるので、前置きで付けられる）。
+- 名前のない `export default function$ (...)` はエラー（印を付ける名前がないため）。名前を付けるよう勧める。
+- `export` はトップレベルにしか書けないので、ブロックの中の `export function$` はエラー。
+- 今までは「`export function$` is not supported yet」のエラーだった（5.3）。
+
+`lib/glob.shljs`：
+
+- 三つを `export function$` で定義する。フォルダをたどる所は、ふつうの関数のまま同じファイルに置く。合うかを調べる部分は、変換器も使うので、`src/pattern.js` のまま（`lib/glob.shljs` が import し、`matches` などを export し直す）。
+- `"shljs/glob"` は、フックで `lib/glob.shljs` を指す。読むときに変換器が通る（`.shljs` の import と同じ）。
+- `src/glob.js` はなくなる。REFERENCE.md の 20 に、`lib/glob.shljs` が読めるお手本であることを書く。
 
 ## 6. 決めていないこと
 
