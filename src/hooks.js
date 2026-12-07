@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { RC_PREFIX, transpile } from "./transpile.js";
 
 export const runtimeUrl = new URL("./runtime.js", import.meta.url).href;
@@ -24,9 +24,12 @@ export function shown(file) {
   return r && !r.startsWith(`..${sep}`) && r !== ".." ? r : file;
 }
 
-// A .shljs file (or the script) as an ES module.
-export function transpileFile(file) {
-  return transpile(readFileSync(file, "utf8"), { file: shown(file), runtimeUrl, warn });
+// A .shljs file (or the script) as an ES module, with a source map unless
+// sourceMap is false (--emit; PLAN 5.34). Its source is the file: URL of
+// file, also on Windows (file:///C:/...; S9's review, shima3/shljs#94).
+export function transpileFile(file, { sourceMap = true } = {}) {
+  const sourceUrl = sourceMap ? pathToFileURL(file).href : null;
+  return transpile(readFileSync(file, "utf8"), { file: shown(file), runtimeUrl, warn, sourceUrl });
 }
 
 // entryUrl: the script, whatever its name. rcUrl: the rc file of the

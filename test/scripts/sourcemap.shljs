@@ -1,0 +1,4 @@
+import { y } from "./sourcemap-lib.shljs";
+// For "an exception points into the .shljs files" in run.test.js.
+$ echo start
+$ echo hi ${y(null)}

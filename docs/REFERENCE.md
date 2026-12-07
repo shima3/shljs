@@ -426,8 +426,15 @@ shljs --version                # print "shljs 0.2.0", the version of package.jso
 - When the input is not a terminal, the lines are given one at a time,
   each after the input before it ended; commands cannot read that input.
 - The rc file and the settings: 14. Job control: 15.
+- A script, and a `.shljs` file that it imports, is transpiled with a
+  source map in it, and the script mode turns source maps on: the line and
+  the column of an exception, and the line shown under it, are those of
+  the `.shljs` file, also inside the `${...}` of a command line. The rest
+  of the code of a command line points to its `$`. `--emit` prints the
+  JavaScript without the source map. The inputs of the interactive mode
+  and the rc file have none.
 
-**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30.
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34.
 
 ## 13. The names of commands, and aliases
 
@@ -644,8 +651,9 @@ serve({ web: "web", root: "data", allow: ["printf", "tail"], port: 8080 });
 `serve(settings)` starts an HTTP server:
 
 - `web`: the folder of the pages. A `.shljs` file is served transpiled for
-  the browser, and the browser runtime at `/shljs/runtime.js`; a page maps
-  `"shljs"` to it with an import map.
+  the browser, with a source map in it, so that the developer tools of the
+  browser show and stop in the `.shljs` file; and the browser runtime at
+  `/shljs/runtime.js`; a page maps `"shljs"` to it with an import map.
 - `root`: the folder where the commands run; the pages see it as `/`, and
   files and working directories cannot go out of it (`..` stops at `/`).
 - `allow`: the names of the external commands that the pages may run.
@@ -700,7 +708,7 @@ JavaScript) are a board that several browsers draw on. Both take
 the addresses, `ADDR:PORT` or `NAME:PORT` on one; they print the URLs to
 open. See their READMEs.
 
-**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93);
+**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34;
 shima3/shljs#53, #66, #68–#74.
 
 ## 18. Editors
@@ -821,16 +829,16 @@ a `ShellError` with status 126 that suggests a pipe:
 npm run coverage
 ```
 
-runs the tests of `npm test` and measures which lines of the JavaScript
-of `bin/` and `src/` they run, with the coverage of Node.js
-(`--experimental-test-coverage`; no package is added). It prints, for each
+runs the tests of `npm test` and measures which lines of `bin/`, `src/`
+and `lib/` they run, with the coverage of Node.js
+(`--experimental-test-coverage`; no package is added). The ShlJS of `lib/`
+is measured through the source maps that the transpiler makes (12). It prints, for each
 file, the percentage of lines, branches and functions, and the lines that
 no test ran. The `shljs` processes that the tests start are counted too.
 
 It does not measure `src/browser/runtime.js` (it runs in a browser), the
-helper (Rust), the editor modes, or the ShlJS of `lib/`: the transpiler
-makes no source map, so the numbers for a `.shljs` file would be wrong.
-CI does not run it, and there is no lower limit: it shows where tests
+helper (Rust) or the editor modes. In a `.shljs` file, all the code of a
+command line counts on the line of its `$`. CI does not run it, and there is no lower limit: it shows where tests
 could be added.
 
 The numbers differ from machine to machine: the tests that need signals,
@@ -838,4 +846,4 @@ job control or the helper are skipped on Windows and where the helper is
 not built, and the lines that only they run count as not run (on Windows,
 `src/runtime.js` and `src/repl.js` are lower than on macOS).
 
-**Why:** PLAN 5.33.
+**Why:** PLAN 5.33, 5.34.

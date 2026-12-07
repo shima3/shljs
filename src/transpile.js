@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { escape as escapePattern, isPattern } from "./pattern.js";
 import { analyze } from "./scope.js";
+import { copyPoints, mark, sourceMapComment, unmark } from "./sourcemap.js";
 
 export class TranspileError extends Error {
   // incomplete: the source ends before the statement does, so that the
@@ -646,14 +647,14 @@ function parseCommandLine(sc, pos) {
       try { sc.scanExpr(); } finally { sc.inCommand--; }
       const text = src.slice(i + 2, sc.i);
       if (text.trim() === "") throw sc.error("empty ${}", i);
-      addSpecial({ type: "expr", text }, i);
+      addSpecial({ type: "expr", text, src: i + 2 }, i);
       i = sc.i + 1;
       continue;
     }
     if (c === "`") {
       sc.i = i;
       sc.skipTemplate();
-      addSpecial({ type: "template", text: src.slice(i, sc.i) }, i);
+      addSpecial({ type: "template", text: src.slice(i, sc.i), src: i }, i);
       i = sc.i;
       continue;
     }
@@ -874,8 +875,11 @@ function stageTemplate(st) {
 const wordCode = (w) => {
   if (w.type === "assign") return `__shljs.assign(${JSON.stringify(w.name)}, ${wordCode(w.value)})`;
   if (w.type === "literal") return JSON.stringify(w.text);
-  if (w.type === "expr") return `__shljs.v((${w.text}))`;
-  return `(${w.text})`;
+  // A mark, which transpile puts back, noting where it went for the source
+  // map (PLAN 5.34).
+  const text = w.src === undefined ? w.text : mark(w.src, w.text);
+  if (w.type === "expr") return `__shljs.v((${text}))`;
+  return `(${text})`;
 };
 
 // The JavaScript for a command line. how(name) tells how a name is declared
@@ -1059,6 +1063,11 @@ function generate(sc, edit, how, named) {
   }
   // The body of a control statement without braces: one statement (PLAN 5.13).
   if (edit.body) text = `{ ${text} }`;
+  // The parts of the source in the text (PLAN 5.34), before keepLines, which
+  // counts their newlines.
+  let parts;
+  ({ text, parts } = unmark(sc.src, text));
+  edit.parts = parts;
   return keepLines(sc.src.slice(edit.start, edit.end), text);
 }
 
@@ -1094,7 +1103,10 @@ function keepLines(original, text) {
 //
 // With browser, it is for the browser runtime, where a pattern word is an
 // error (PLAN 5.29).
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, rcHint = null, templates = null, browser = false }) {
+//
+// With sourceUrl (the URL of src), the module ends with a source map, whose
+// source is sourceUrl (PLAN 5.34). Not for the interactive mode.
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, rcHint = null, templates = null, browser = false, sourceUrl = null }) {
   const sc = new Scanner(src, file);
   sc.templates = templates;
   sc.browser = browser;
@@ -1108,19 +1120,38 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   }
   // Joins the source with texts in place of the edits, and inserts the
   // texts of inserts ([position, text], positions outside the edits; or
-// [start, text, end], which replaces what is between).
-  const join = (texts, inserts = []) => {
+  // [start, text, end], which replaces what is between).
+  // With points (an array), it pushes there where the parts of the output
+  // came from in src, for the source map (PLAN 5.34): copied text at each
+  // word, an edit or an insert at its start, and the parts of src in an
+  // edit (its parts, from generate) at each word, the rest of the edit
+  // after them at its start again.
+  const join = (texts, inserts = [], points = null) => {
     const all = [
-      ...edits.map((e, k) => ({ start: e.start, end: e.end, text: texts[k] })),
+      ...edits.map((e, k) => ({ start: e.start, end: e.end, text: texts[k], parts: e.parts })),
       ...inserts.map(([pos, text, end = pos]) => ({ start: pos, end, text })),
     ].sort((a, b) => a.start - b.start);
     let out = "";
     let at = 0;
+    const copy = (end) => {
+      points && copyPoints(points, src, at, end, out.length);
+      out += src.slice(at, end);
+    };
     for (const e of all) {
-      out += src.slice(at, e.start) + e.text;
+      copy(e.start);
+      if (points) {
+        points.push([out.length, e.start]);
+        for (const [offset, from, len] of e.parts ?? []) {
+          if (offset + len > e.text.length) continue;
+          copyPoints(points, src, from, from + len, out.length + offset);
+          points.push([out.length + offset + len, e.start]);
+        }
+      }
+      out += e.text;
       at = e.end;
     }
-    return out + src.slice(at);
+    copy(src.length);
+    return out;
   };
   // Read the source with each command line as a call, to find out where
   // names are declared, which functions become async and where `await` goes.
@@ -1215,15 +1246,20 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
       if (at && rcSpecifier(literal.value, rcDir) !== literal.value) inserts.push([at[0], spec(literal.value), at[1]]);
     }
   }
-  const out = join(texts, inserts);
+  const points = sourceUrl === null || repl ? null : [];
+  const out = join(texts, inserts, points);
   if (repl) return { code: head + marks + out, top, topCommands };
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; ${marks}`;
-  if (out.startsWith("#!")) {
-    const nl = out.indexOf("\n");
-    return prelude + (nl < 0 ? "" : out.slice(nl));
-  }
-  return prelude + out;
+  // The line of `#!` gives way to the prelude.
+  const cut = out.startsWith("#!") ? (out.indexOf("\n") < 0 ? out.length : out.indexOf("\n")) : 0;
+  const code = prelude + out.slice(cut);
+  if (points === null) return code;
+  // The points of out as points of code; the prelude comes from the start
+  // of src.
+  const moved = [[0, 0]];
+  for (const [at, from] of points) if (at >= cut) moved.push([at - cut + prelude.length, from]);
+  return code + sourceMapComment(code, src, moved, sourceUrl);
 }
 
 // A specifier of an import of the rc file, resolved from its directory rcDir

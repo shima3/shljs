@@ -3,6 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { SourceMap } from "node:module";
 import { pathToFileURL } from "node:url";
 import { transpile, TranspileError } from "../src/transpile.js";
 
@@ -680,3 +681,61 @@ test("export function$ (PLAN 5.31)", () => {
   fails("{\n  export function$ f() {}\n}", /export function\$ can stand only at the top level/);
 });
 
+
+// The source map (PLAN 5.34): where a part of the output came from.
+test("source maps (PLAN 5.34)", () => {
+  const src = [
+    "let a = 1;",
+    "$ ls ${a + 1} `x${a}` > out",
+    "const up = $ (args, input, output) => { for (const x of input) output.put(x); };",
+    "  const b = a;",
+    "if (a) $ ls",
+    "const c = b;",
+  ].join("\n");
+  const code = transpile(src, { file: "t.shljs", runtimeUrl: "rt", sourceUrl: "file:///t.shljs" });
+  const m = /\n\/\/# sourceMappingURL=data:application\/json;charset=utf-8;base64,(.*)\n$/.exec(code);
+  assert.ok(m, "a source map at the end");
+  const payload = JSON.parse(Buffer.from(m[1], "base64").toString("utf8"));
+  assert.deepEqual(payload.sources, ["file:///t.shljs"]);
+  assert.deepEqual(payload.sourcesContent, [src]);
+  const map = new SourceMap(payload);
+  const js = code.slice(0, m.index);
+  // [line, column] in src (from 0) of the k-th text in js (k from 0).
+  const from = (text, k = 0) => {
+    let at = -1;
+    for (let n = 0; n <= k; n++) at = js.indexOf(text, at + 1);
+    assert.ok(at >= 0, text);
+    const before = js.slice(0, at);
+    const line = before.split("\n").length - 1;
+    const e = map.findEntry(line, at - (before.lastIndexOf("\n") + 1));
+    return [e.originalLine, e.originalColumn];
+  };
+  // The prelude, and copied text: at each word.
+  assert.deepEqual(from("import * as __shljs"), [0, 0]);
+  assert.deepEqual(from("let a"), [0, 0]);
+  assert.deepEqual(from("a = 1"), [0, 4]);
+  assert.deepEqual(from("b = a"), [3, 8]);
+  assert.deepEqual(from("a;\nif"), [3, 12]);
+  // A command line: its code at its $, a ${...} and a template inside it
+  // at their places (S9's review, #94), and the code after them at the $
+  // again.
+  assert.deepEqual(from("await __shljs.run(__shljs_file, 2"), [1, 0]);
+  assert.deepEqual(from("a + 1"), [1, 7]);
+  assert.deepEqual(from("+ 1"), [1, 9]);
+  assert.deepEqual(from("`x${a}`"), [1, 14]);
+  assert.deepEqual(from("{ fd: 1"), [1, 0]);
+  // A command arrow function: async at its $, its body as it is.
+  assert.deepEqual(from("async (args"), [2, 11]);
+  assert.deepEqual(from("output.put(x)"), [2, 63]);
+  // A body without braces: the command line at its $.
+  assert.deepEqual(from("{ await __shljs.run(__shljs_file, 5"), [4, 7]);
+  assert.deepEqual(from("c = b"), [5, 6]);
+  // A #! line gives way to the prelude; the lines after it keep their places.
+  const shebang = transpile("#!/usr/bin/env shljs\nlet z = 1;", { file: "t.shljs", runtimeUrl: "rt", sourceUrl: "file:///t.shljs" });
+  const p2 = JSON.parse(Buffer.from(/base64,(.*)\n$/.exec(shebang)[1], "base64").toString("utf8"));
+  const e2 = new SourceMap(p2).findEntry(1, 4);
+  assert.deepEqual([e2.originalLine, e2.originalColumn], [1, 4]);
+  // None without sourceUrl, nor in the interactive mode.
+  assert.doesNotMatch(transpile(src, { file: "t.shljs", runtimeUrl: "rt" }), /sourceMappingURL/);
+  assert.doesNotMatch(transpile("$ ls ${1}", { file: "repl", repl: true, sourceUrl: "file:///t.shljs" }).code, /sourceMappingURL/);
+});
