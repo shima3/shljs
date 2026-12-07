@@ -178,11 +178,13 @@ class Scanner {
       throw this.error("a function$ after if (...), else, while (...), do or for (...) needs a block: { function$ name(args, input, output) { ... } }", pos);
     }
     // Where a property or a method begins: after `{`, `,` or `;` (or `}`,
-    // or a word such as static) in an object or a class body.
+    // or a word that begins a method) in an object or a class body; not
+    // after an operator word (`{ k: typeof function$ f() {} }`, S9's review).
     const top = this.stack[this.stack.length - 1];
     const t = this.last;
     if (top && (top.kind === "object" || top.kind === "class") &&
-      (t.type === "word" || (t.type === "punct" && ["{", ",", ";", "}"].includes(t.value)))) {
+      ((t.type === "word" && ["static", "async", "get", "set", "accessor"].includes(t.value)) ||
+        (t.type === "punct" && ["{", ",", ";", "}"].includes(t.value)))) {
       throw this.error(top.kind === "class"
         ? `a function$ cannot be a method of a class; write it as a field: ${m[1]} = function$ ${m[1]}(args, input, output) { ... };`
         : `a function$ cannot be a method of an object; write it as a value: { ${m[1]}: function$ ${m[1]}(args, input, output) { ... } }`, pos);

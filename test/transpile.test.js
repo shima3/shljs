@@ -626,6 +626,9 @@ test("function$ expressions (PLAN 5.23)", () => {
   ].join("\n"));
   fails("const o = { function$ up(a, i, o) {} };", /^t\.shljs:1: a function\$ cannot be a method of an object; write it as a value: \{ up: function\$ up/);
   fails("class C {\n  static function$ up(a, i, o) {}\n}", /^t\.shljs:2: a function\$ cannot be a method of a class; write it as a field: up = function\$ up/);
+  // After an operator word, it is a value (S9's review of #86).
+  assert.equal(body("const o = { k: typeof function$ f(a) {}, v: void function$ g(a) {} };"),
+    "const o = { k: typeof __shljs.commandValue(async function f(a) {}), v: void __shljs.commandValue(async function g(a) {}) };");
   fails("$ ls | ${function$ up(a, i, o) {}}", /^t\.shljs:1: a function\$ cannot stand in a command line; put it in a variable first/);
   fails("const f = async function$ up(a) {};", /a function\$ is async already/);
 });
