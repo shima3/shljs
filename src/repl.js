@@ -6,11 +6,11 @@
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { findHelper } from "./helper.js";
 import { installHooks, shown as shownFile } from "./hooks.js";
 import * as runtime from "./runtime.js";
@@ -21,6 +21,9 @@ const PROMPTS = { js: "> ", sh: "$ " };
 // The rc file (PLAN 5.20): $XDG_CONFIG_HOME/shljs/rc.shljs if
 // XDG_CONFIG_HOME is an absolute path, else ~/.config/shljs/rc.shljs, where
 // ~ is os.homedir() (HOME on Unix, USERPROFILE on Windows).
+// The standard rc file, run when there is no rc file (PLAN 5.30).
+export const DEFAULT_RC = fileURLToPath(new URL("../lib/rc.shljs", import.meta.url));
+
 export function rcPath() {
   const xdg = process.env.XDG_CONFIG_HOME;
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".config"), "shljs", "rc.shljs");
@@ -81,7 +84,14 @@ export function startRepl({ shell = false, rc = true } = {}) {
   }
   // `import ... from "shljs"` and the import of .shljs files, from the rc
   // file and from inputs (`await import("./x.shljs")`).
-  const rcFile = rc ? rcPath() : null;
+  // The rc file, or without one the standard rc file of ShlJS (PLAN 5.30),
+  // shown as rcShown in messages.
+  let rcFile = rc ? rcPath() : null;
+  let rcShown = rcFile === null ? null : shownFile(rcFile);
+  if (rcFile !== null && !existsSync(rcFile)) {
+    rcFile = DEFAULT_RC;
+    rcShown = "(default rc)";
+  }
   installHooks({ rcUrl: rcFile === null ? null : pathToFileURL(rcFile).href });
   const rcText = rcFile === null ? null : readRc(rcFile);
   // Running the rc file, which is shown as rcName in messages.
@@ -203,7 +213,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
     if (mode === "sh" && !/^\s*\$\s/.test(src)) src = `$ ${src}`;
     let result;
     try {
-      result = transpile(src, { file: "repl", repl: true, known, knownCommands, warn });
+      result = transpile(src, { file: "repl", repl: true, known, knownCommands, warn, rcHint: { path: rcPath(), norc: !rc } });
     } catch (e) {
       if (!(e instanceof TranspileError)) return done(e);
       if (e.incomplete) return done(new repl.Recoverable(e));
@@ -269,7 +279,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // there for them. A failure is shown with the file and the line, and the
   // interactive mode goes on.
   async function runRc() {
-    rcName = shownFile(rcFile);
+    rcName = rcShown;
     try {
       const result = transpile(rcText, { file: rcName, repl: true, known, knownCommands, warn, rcDir: dirname(rcFile) });
       pending = result;

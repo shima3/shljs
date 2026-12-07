@@ -457,8 +457,8 @@ test("the rc file: import declarations and import() (PLAN 5.20)", () => {
     'await __shljs.run(__shljs_file, 11, ["echo", __shljs.v((await import("./kept.js")))], []);',
     "",
   ].join("\n"));
-  // Not the rc file: as before.
-  assert.equal(transpile('import "m";\n', { file: "repl", repl: true, known: new Set() }).code, 'import "m";\n');
+  // Not the rc file: an input cannot have them (PLAN 5.30).
+  assert.throws(() => transpile('1;\nimport "m";\n', { file: "repl", repl: true, known: new Set() }), /^TranspileError: repl:2: an input of the interactive mode cannot have import declarations/);
 });
 
 test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
