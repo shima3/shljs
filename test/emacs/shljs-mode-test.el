@@ -48,7 +48,10 @@
     (should (shljs-test-has 'shljs-operator-face "[!a]"))
     (should (shljs-test-has 'font-lock-string-face "'*'"))
     (should (shljs-test-has 'default "[ -f"))
-    (should (shljs-test-has 'default "src/"))))
+    (should (shljs-test-has 'default "src/")))
+  ;; \\] does not close a class (S9's review, #81).
+  (shljs-test-with "$ ls [a\\]\n"
+    (should-not (shljs-test-has 'shljs-operator-face "[a"))))
 
 (ert-deftest shljs-block-builtins-quotes ()
   (shljs-test-with "function f() {\n  $ cd /tmp && echo 'it''s' \"c\\\"d\" 2>&1 &\n  return 1;\n}\n"

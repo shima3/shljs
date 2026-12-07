@@ -118,6 +118,8 @@ function cases(name, js) {
     has(t, "[!a]", "keyword.operator.glob.shljs");
     assert.ok(!scopes(t, "*", "'").includes("keyword.operator.glob.shljs"));
     assert.ok(!scopes(t, " [ -f x ]").includes("keyword.operator.glob.shljs"));
+    // \] does not close a class (S9's review, #81).
+    assert.ok(!tokenize(g, "$ ls [a\\]").some(([text, s]) => text.startsWith("[") && s.includes("keyword.operator.glob.shljs")));
   });
 
   test(`grammar (${name}): in a block, built-ins, quotes and lists`, async () => {
