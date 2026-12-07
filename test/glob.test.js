@@ -144,10 +144,13 @@ test("too long a command line is a ShellError (#78)", () => {
 
 // A pattern from / (an absolute path), and names of which one begins the
 // other (a.txt before a.txt.bak, by code points in shljs).
-test("an absolute pattern, and a name that begins another", { skip: process.platform === "win32" && "a path from / is on a drive on Windows" }, () => {
+// On Windows, the pattern is written as Git Bash writes it, /c/... (REFERENCE
+// 16), which no other test covers (S9's review of #96).
+test("an absolute pattern, and a name that begins another", () => {
   const r = run([
     'import command { shljs as glob } from "shljs/glob";',
-    'const dir = process.cwd();',
+    'const cwd = process.cwd().replaceAll("\\\\", "/");',
+    'const dir = process.platform === "win32" ? "/" + cwd[0].toLowerCase() + cwd.slice(2) : cwd;',
     '$ glob ${dir + "/a.txt*"} >$ [...n]',
     'console.log(JSON.stringify(n.map((x) => x.slice(dir.length))));',
     "",
