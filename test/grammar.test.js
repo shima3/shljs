@@ -109,6 +109,17 @@ function cases(name, js) {
     assert.ok(!scopes(t, " -l ", "ls").includes("entity.name.function.command.shljs"));
   });
 
+  test(`grammar (${name}): the wildcards of glob (PLAN 5.29)`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "$ ls src/*.[ch] ?x [!a]* '*' [ -f x ]");
+    has(t, "*", "keyword.operator.glob.shljs");
+    has(t, "[ch]", "keyword.operator.glob.shljs");
+    has(t, "?", "keyword.operator.glob.shljs");
+    has(t, "[!a]", "keyword.operator.glob.shljs");
+    assert.ok(!scopes(t, "*", "'").includes("keyword.operator.glob.shljs"));
+    assert.ok(!scopes(t, " [ -f x ]").includes("keyword.operator.glob.shljs"));
+  });
+
   test(`grammar (${name}): in a block, built-ins, quotes and lists`, async () => {
     const g = await load(js);
     const t = tokenize(g, "function f() {\n  $ cd /tmp && echo 'a b' \"c\\\"d\" 2>&1 &\n}");

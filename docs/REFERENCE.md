@@ -651,7 +651,8 @@ shima3/shljs#53, #66, #68–#74.
 
 `editors/` colours ShlJS files (`*.shljs`, and scripts whose `#!` line
 names `shljs`): command lines as in a shell, the rest as JavaScript, and
-`function$ name` as a function.
+`function$ name` as a function. In a command line, the wildcards of glob
+(`*`, `?` and a closed `[...]`, section 20) are coloured as operators.
 
 - VS Code (`editors/vscode`): link the folder into the extensions of VS
   Code and reload the window.
