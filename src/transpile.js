@@ -840,6 +840,10 @@ function generate(sc, edit, how, named) {
     if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
     const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
     if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
+    if (kind?.variable) {
+      sc.warnings.push([line, `${w.text} is a variable that holds a command function, which a command line does not call by name; call it as \${${w.text}}, or this runs the external command ${w.text}`]);
+      return word(w);
+    }
     if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
     return word(w);
   };
@@ -1080,8 +1084,9 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     const where = rcHint ? ` (${rcHint.path})` : "";
     throw new TranspileError(`${file}:${line}: an input of the interactive mode cannot have import declarations. Put them in the rc file${where}, which import command needs; await import("module") gives values, not names that command lines call (docs/REFERENCE.md, section 14)`, line);
   }
-  for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null), named.get(k) ?? (() => null)));
+  // After generate, which adds the warnings of the names of commands.
+  for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   // A position in the shape (the source with the calls) as one in src.
   const toSource = (pos) => {
     let delta = 0;

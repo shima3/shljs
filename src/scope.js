@@ -187,7 +187,8 @@ const KNOWN = { type: "Known", async: true };
 // { spaces } (no name is declared, and spaces has the names of the
 // namespaces of `import command * as` to look the name up in when it runs)
 // or null (an external command, also for the name of a command function in
-// its own body). topCommands maps each name declared at the top level to
+// its own body), or { variable: true } (an external command too, but a
+// variable there holds a function$ expression, PLAN 5.23). topCommands maps each name declared at the top level to
 // "command", "namespace" or null.
 export function analyze(src, fnStarts = new Set(), known = null, importStarts = new Set(), knownCommands = null) {
   const ast = parse(src, {
@@ -371,6 +372,12 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
           return fn && fnStarts.has(fn.start) && !inside.has(fn) ? "function" : null;
         }
         if (kind === "import") return importKind(s, name) === "command" ? "import" : null;
+        // A variable that holds a function$ expression (PLAN 5.23): an
+        // external command still, with a warning (S9's review of #86).
+        if (kind === "let" || kind === "const" || kind === "var") {
+          const fn = s.fns.get(name);
+          return fn && fn.type === "FunctionExpression" && fnStarts.has(fn.start) ? { variable: true } : null;
+        }
         return null;
       }
       if (s.captured.has(name)) return null;

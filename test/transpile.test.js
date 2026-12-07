@@ -624,6 +624,11 @@ test("function$ expressions (PLAN 5.23)", () => {
     "});",
     'await __shljs.run(__shljs_file, 4, ["up"], []);',
   ].join("\n"));
+  // `$ up` where a variable up holds one: an external command, with a
+  // warning (S9's review of #86); none for other variables, nor in its body.
+  assert.deepEqual(warnings("const up = function$ up(a) {};\n$ echo | up\nlet n = function () {};\n$ n\nconst f = function$ g(a) {\n  $ g\n};\n"),
+    ["t.shljs:2: up is a variable that holds a command function, which a command line does not call by name; call it as ${up}, or this runs the external command up"]);
+  assert.match(body("const up = function$ up(a) {};\n$ up"), /__shljs\.run\(__shljs_file, 2, \["up"\], \[\]\)/);
   fails("const o = { function$ up(a, i, o) {} };", /^t\.shljs:1: a function\$ cannot be a method of an object; write it as a value: \{ up: function\$ up/);
   fails("class C {\n  static function$ up(a, i, o) {}\n}", /^t\.shljs:2: a function\$ cannot be a method of a class; write it as a field: up = function\$ up/);
   // After an operator word, it is a value (S9's review of #86).
