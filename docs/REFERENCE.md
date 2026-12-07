@@ -44,6 +44,7 @@ names them (`PLAN 3.5`).
 18. [Editors](#18-editors)
 19. [Benchmarks](#19-benchmarks)
 20. [Glob](#20-glob)
+21. [Test coverage](#21-test-coverage)
 
 ## 1. Command lines
 
@@ -813,3 +814,28 @@ a `ShellError` with status 126 that suggests a pipe:
 `$ glob 'build/*.o' | xargs rm`.
 
 **Why:** PLAN 5.29, 5.31; shima3/shljs#77, #78.
+
+## 21. Test coverage
+
+```sh
+npm run coverage
+```
+
+runs the tests of `npm test` and measures which lines of the JavaScript
+of `bin/` and `src/` they run, with the coverage of Node.js
+(`--experimental-test-coverage`; no package is added). It prints, for each
+file, the percentage of lines, branches and functions, and the lines that
+no test ran. The `shljs` processes that the tests start are counted too.
+
+It does not measure `src/browser/runtime.js` (it runs in a browser), the
+helper (Rust), the editor modes, or the ShlJS of `lib/`: the transpiler
+makes no source map, so the numbers for a `.shljs` file would be wrong.
+CI does not run it, and there is no lower limit: it shows where tests
+could be added.
+
+The numbers differ from machine to machine: the tests that need signals,
+job control or the helper are skipped on Windows and where the helper is
+not built, and the lines that only they run count as not run (on Windows,
+`src/runtime.js` and `src/repl.js` are lower than on macOS).
+
+**Why:** PLAN 5.33.
