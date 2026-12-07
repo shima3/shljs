@@ -173,9 +173,9 @@ for await (const x of d) console.log(x);
   becomes the names that match it when the line runs (glob, section 20):
   `$ ls *.txt`, `$ cat "my dir"/*.txt`. The command function named `glob`
   in the scope of the line works it out; without one, the line is an error
-  that shows `import command { shljs as glob } from "shljs/glob"`, says
-  that `bash_like` and `zsh_like` can be chosen too, and points to section
-  20 for how they differ.
+  that lists the imports of the three of `shljs/glob`, one a line
+  (`import command { shljs as glob } from "shljs/glob";` first), and
+  points to section 20 for how they differ.
   A quoted `*` stays as it is (`'*'.txt`), and so does a `[` without its
   `]` (`$ [ -f x ]`).
 - `${expression}`: an external command gets the value as a string, and an
@@ -697,6 +697,15 @@ begins with `.` matches only a part that begins with `.`; `.` and `..`
 never match. None of them has `{a,b}`, `~` or extended patterns. They are
 like bash and zsh, not the same, and may change.
 
+A wildcard matches with case. A part without one (`sub` and `README.md` in
+`sub/*/README.md`) differs:
+
+- `shljs` compares it with the names in the folder, with case, so that it
+  gives the same names on every file system.
+- `bash_like` and `zsh_like` ask the file system, as bash and zsh do: on
+  Windows and on macOS (by default) `*/readme.md` also finds
+  `sub/README.md`, and gives it as written, `sub/readme.md`.
+
 | | No match | Order | `**` |
 |---|---|---|---|
 | `bash_like` | the word as written, status 0 | the locale's (`Intl.Collator`) | as `*` |
@@ -723,5 +732,9 @@ matches a name), `unescape(pattern)` and `isPattern(pattern)`.
 A pattern is text, not expanded, in `${...}`, template literals,
 `NAME=value` before a command, and the values of `export` and `alias`.
 Not made: glob in the browser runtime, where a pattern word is an error.
+
+A command line too long for the system (on Windows, 32767 characters) is
+a `ShellError` with status 126 that suggests a pipe:
+`$ glob 'build/*.o' | xargs rm`.
 
 **Why:** PLAN 5.29; shima3/shljs#77.

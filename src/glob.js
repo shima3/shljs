@@ -6,7 +6,7 @@
 // (shima3/conma, consh/rust, MIT License) on 2026-12-07; the matching is in
 // pattern.js.
 
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { command, cwd, windowsPath } from "./runtime.js";
 import { isPattern, matches, unescape } from "./pattern.js";
@@ -34,20 +34,37 @@ function listdir(dir) {
   }
 }
 
+// Whether a path is there, as the file system finds it (with or without
+// case, as it does), as bash checks a part without a wildcard.
+function exists(path) {
+  try {
+    lstatSync(resolve(cwd(), windowsPath(path)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const join = (prefix, name) => (prefix === "" ? name : prefix.endsWith("/") ? prefix + name : `${prefix}/${name}`);
 
 // Whether a part of a pattern asks for names that begin with a dot.
 const dotted = (part) => part.startsWith(".") || part.startsWith("\\.");
 
 // The paths that match pattern, in the form written. globstar: whether a
-// part `**` crosses folders (zsh).
-export function expand(pattern, { globstar = false } = {}) {
+// part `**` crosses folders (zsh). exact: whether a part without a
+// wildcard is compared with the names of its folder, with case (shljs),
+// rather than found by the file system (bash, zsh) (S9's review, #78).
+export function expand(pattern, { globstar = false, exact = false } = {}) {
   const parts = pattern.split("/");
-  if (pattern.startsWith("/")) return walk(["/"], parts.slice(1), globstar);
-  return walk([""], parts, globstar);
+  if (pattern.startsWith("/")) return walk(["/"], parts.slice(1), globstar, exact);
+  return walk([""], parts, globstar, exact);
 }
 
-function walk(prefixes, parts, globstar) {
+// A drive (C:) or, on Windows, a part just after / (/c): not in a folder
+// that can be listed.
+const root = (p, name, k) => (k === 0 && /^[A-Za-z]:$/.test(name)) || (process.platform === "win32" && p === "/");
+
+function walk(prefixes, parts, globstar, exact) {
   for (let k = 0; k < parts.length && prefixes.length > 0; k++) {
     const part = parts[k];
     const last = k === parts.length - 1;
@@ -78,8 +95,12 @@ function walk(prefixes, parts, globstar) {
     } else {
       const name = unescape(part);
       for (const p of prefixes) {
-        if (!last) out.push(join(p, name));
-        else if (name === "." || name === ".." || (listdir(p) ?? []).some((e) => e.name === name)) out.push(join(p, name));
+        const path = join(p, name);
+        if (exact) {
+          if (root(p, name, k) || name === "." || name === ".." || (listdir(p) ?? []).some((e) => e.name === name)) out.push(path);
+        } else if (!last || exists(path)) {
+          out.push(path);
+        }
       }
     }
     prefixes = out;
@@ -89,11 +110,11 @@ function walk(prefixes, parts, globstar) {
 
 // A command function that expands each of its arguments. noMatch: null to
 // give the word as written, else the message of a failure.
-function make(name, { noMatch, compare, globstar }) {
+function make(name, { noMatch, compare, globstar, exact = false }) {
   const f = async (args, input, output) => {
     for (const a of args) {
       const p = String(a);
-      const names = expand(p, { globstar }).sort(compare);
+      const names = expand(p, { globstar, exact }).sort(compare);
       if (names.length > 0) {
         for (const n of names) await output.put(n);
       } else if (noMatch === null) {
@@ -114,4 +135,4 @@ const locale = new Intl.Collator().compare;
 
 export const bash_like = make("bash_like", { noMatch: null, compare: locale, globstar: false });
 export const zsh_like = make("zsh_like", { noMatch: "no matches found", compare: locale, globstar: true });
-export const shljs = make("shljs", { noMatch: "no match", compare: byCodePoints, globstar: false });
+export const shljs = make("shljs", { noMatch: "no match", compare: byCodePoints, globstar: false, exact: true });

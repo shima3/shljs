@@ -594,8 +594,14 @@ test("pattern words (PLAN 5.29)", () => {
   // A glob of one's own.
   assert.match(body("function$ glob(args, input, output) {}\n$ ls *"), /__shljs\.pattern\(glob, "\*", "\*"\)/);
   // No glob in scope, and the browser runtime.
-  fails("$ ls *.js", /\*\.js is a pattern, and no command function glob is in scope\. Import one, as import command \{ shljs as glob \} from "shljs\/glob"; bash_like and zsh_like can be chosen too \(docs\/REFERENCE\.md, section 20, tells how they differ\)\. Or quote/);
-  fails("const glob = 1;\n$ ls *.js", /no command function glob is in scope/);
+  assert.throws(() => t("$ ls *.js"), (e) => e instanceof TranspileError && e.message === [
+    "t.shljs:1: *.js is a pattern, but no glob is in scope. Add one of these:",
+    '  import command { shljs as glob } from "shljs/glob";',
+    '  import command { bash_like as glob } from "shljs/glob";',
+    '  import command { zsh_like as glob } from "shljs/glob";',
+    "or quote it ('*.js') to pass it as text. How they differ: docs/REFERENCE.md, section 20.",
+  ].join("\n"));
+  fails("const glob = 1;\n$ ls *.js", /no glob is in scope/);
   assert.throws(() => transpile(g + "$ ls *.js", { file: "t.shljs", runtimeUrl: "rt", browser: true }), /\*\.js: glob is not made in the browser runtime yet/);
 });
 

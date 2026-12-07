@@ -797,7 +797,9 @@ function generate(sc, edit, how, named) {
     if (!w.pattern) return wordCode(w);
     if (sc.browser) throw sc.error(`${w.text}: glob is not made in the browser runtime yet; quote the word to pass it as text`, w.at);
     if (typeof named("glob") !== "string") {
-      throw sc.error(`${w.text} is a pattern, and no command function glob is in scope. Import one, as import command { shljs as glob } from "shljs/glob"; bash_like and zsh_like can be chosen too (docs/REFERENCE.md, section 20, tells how they differ). Or quote the word to pass it as text`, w.at);
+      // One import a line, to copy (S9's review, #78).
+      const imports = ["shljs", "bash_like", "zsh_like"].map((n) => `  import command { ${n} as glob } from "shljs/glob";`).join("\n");
+      throw sc.error(`${w.text} is a pattern, but no glob is in scope. Add one of these:\n${imports}\nor quote it ('${w.text}') to pass it as text. How they differ: docs/REFERENCE.md, section 20.`, w.at);
     }
     return `__shljs.pattern(glob, ${JSON.stringify(w.pattern)}, ${JSON.stringify(w.text)})`;
   };

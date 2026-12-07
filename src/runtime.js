@@ -718,6 +718,11 @@ export function windowsPath(dir) {
   return dir;
 }
 
+// Too long a command line for the system (PLAN 5.29): many names of a glob
+// can make one. E2BIG on Unix, ENAMETOOLONG on Windows.
+const TOO_LONG = new Set(["E2BIG", "ENAMETOOLONG"]);
+const tooLong = (name, where) => new ShellError(`${name}: the command line is too long; pass the names through a pipe, as $ glob 'build/*.o' | xargs rm`, { status: 126, ...where });
+
 // Starts an external command. input is "inherit", {fd}, {source}, {os} (the
 // stdout of the command before, joined by an OS pipe) or {bytes, writer} (on
 // Windows, the stdout of the command before, which the parent relays as it
@@ -745,7 +750,14 @@ function startExternal(stage, input, out, err, owned, kept) {
   // A command that can be stopped (PLAN 5.27) is a process group of its own
   // on Unix, so that the commands it starts stop with it.
   const group = !windows && stopStore.getStore() !== undefined;
-  const child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage), ...(group ? { detached: true } : {}) });
+  let child;
+  try {
+    child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage), ...(group ? { detached: true } : {}) });
+  } catch (e) {
+    // On Windows, too long a command line throws here (S9's review, #78).
+    if (TOO_LONG.has(e.code)) throw tooLong(stage.name, stage.where);
+    throw e;
+  }
   // The parent keeps no end of a pipe between two commands, so that the
   // writer gets SIGPIPE when the reader ends.
   if (input.os) input.os.destroy();
@@ -901,60 +913,67 @@ async function execute({ stages, fds, file, line }) {
       // The OS pipes between external commands on Linux.
       const pipes = linux && !plan ? osPipes(stages.filter(joined).length) : [];
       for (const p of pipes) fds.push(p.read, p.write);
-      stages.forEach((stage, k) => {
-        const next = stages[k + 1];
-        let out = stage.io[1];
-        let err = stage.io[2];
-        let link = null;
-        let relay = false;
-        let pipe = null;
-        if (out === NEXT) {
-          // External commands are joined by an OS pipe, unless the standard
-          // error goes into it too; a command function by a data stream.
-          if (!stage.fn && !next.fn && err !== NEXT) {
-            pipe = pipes.shift() ?? null;
-            out = pipe ? { fd: pipe.write } : { pipe: true };
-            relay = windows;
+      try {
+        stages.forEach((stage, k) => {
+          const next = stages[k + 1];
+          let out = stage.io[1];
+          let err = stage.io[2];
+          let link = null;
+          let relay = false;
+          let pipe = null;
+          if (out === NEXT) {
+            // External commands are joined by an OS pipe, unless the standard
+            // error goes into it too; a command function by a data stream.
+            if (!stage.fn && !next.fn && err !== NEXT) {
+              pipe = pipes.shift() ?? null;
+              out = pipe ? { fd: pipe.write } : { pipe: true };
+              relay = windows;
+            } else {
+              link = new DataStream();
+              owned.add(link);
+              out = { sink: link, close: true };
+            }
+            if (err === NEXT) err = { sink: link, close: false };
+          }
+          let s;
+          if (stage.fn) {
+            // A command function of a pipeline of two or more gets a working
+            // directory of its own (PLAN 5.21).
+            s = startFunction(stage, input, out, owned, kept, stage.cwd ?? (stages.length > 1 ? cwd() : null));
+          } else if (plan) {
+            s = planExternal(plan, stage, input, out, err, owned);
           } else {
-            link = new DataStream();
-            owned.add(link);
-            out = { sink: link, close: true };
+            s = startExternal(stage, input, out, err, owned, kept);
           }
-          if (err === NEXT) err = { sink: link, close: false };
-        }
-        let s;
-        if (stage.fn) {
-          // A command function of a pipeline of two or more gets a working
-          // directory of its own (PLAN 5.21).
-          s = startFunction(stage, input, out, owned, kept, stage.cwd ?? (stages.length > 1 ? cwd() : null));
+          started.push({ stage, ...s });
+          if (next) {
+            if (link) input = { source: link };
+            else if (pipe) input = { fd: pipe.read };
+            else if (relay) input = { bytes: s.child.stdout, writer: s };
+            else input = { os: s.child.stdout };
+            // A redirection of the input of a later command wins over the pipe.
+            if (next.io[0] !== "inherit") {
+              if (link) link.cancel();
+              else if (!pipe) s.child.stdout.destroy();
+              input = next.io[0];
+            }
+          }
+        });
+        if (plan?.pipes) {
+          startPlan(plan, null, false);
         } else if (plan) {
-          s = planExternal(plan, stage, input, out, err, owned);
-        } else {
-          s = startExternal(stage, input, out, err, owned, kept);
+          // Ctrl-C goes to the job's process group, not to shljs: a stage
+          // that SIGINT killed stops the command functions.
+          plan.onInterrupt = onInt;
+          // The name of a command function is no word to read back: as it is.
+          job = background ?? new Job(stages.map((s) => (s.fn ? s.where.command : s.where.command.map(shellWord)).join(" ")).join(" | "));
+          startPlan(plan, job, !background);
         }
-        started.push({ stage, ...s });
-        if (next) {
-          if (link) input = { source: link };
-          else if (pipe) input = { fd: pipe.read };
-          else if (relay) input = { bytes: s.child.stdout, writer: s };
-          else input = { os: s.child.stdout };
-          // A redirection of the input of a later command wins over the pipe.
-          if (next.io[0] !== "inherit") {
-            if (link) link.cancel();
-            else if (!pipe) s.child.stdout.destroy();
-            input = next.io[0];
-          }
-        }
-      });
-      if (plan?.pipes) {
-        startPlan(plan, null, false);
-      } else if (plan) {
-        // Ctrl-C goes to the job's process group, not to shljs: a stage
-        // that SIGINT killed stops the command functions.
-        plan.onInterrupt = onInt;
-        // The name of a command function is no word to read back: as it is.
-        job = background ?? new Job(stages.map((s) => (s.fn ? s.where.command : s.where.command.map(shellWord)).join(" ")).join(" | "));
-        startPlan(plan, job, !background);
+      } catch (e) {
+        // A command that could not start (too long a command line): those
+        // that started stop.
+        onStop();
+        throw e;
       }
     } finally {
       for (const fd of fds) if (!kept.has(fd)) closeSync(fd);
@@ -1005,6 +1024,7 @@ async function settle(started, statusOf, file, line, interrupted) {
       if (r.error instanceof TypeError) throw r.error;
       if (r.error.code === "ENOENT") throw new ShellError(`${name}: command not found`, where(127));
       if (r.error.code === "EACCES") throw new ShellError(`${name}: permission denied`, where(126));
+      if (TOO_LONG.has(r.error.code)) throw tooLong(name, where(126));
       throw new ShellError(`${name}: ${r.error.message}`, where(126));
     }
     if (r.inputError) throw r.inputError;
@@ -1565,9 +1585,19 @@ function startPlan(plan, job, front) {
     } else {
       for (const [name, value] of Object.entries(sets)) args.push("-e", `${name}=${value}`);
     }
-    args.push(...e.io, String(words.length), ...words);
+    // (One by one: a spread of many words overflows the stack.)
+    for (const w of [...e.io, String(words.length)]) args.push(w);
+    for (const w of words) args.push(w);
   }
-  const child = spawn(plan.pipes ?? jobControl.helper, args, { stdio: plan.stdio, ...(base === null ? {} : { cwd: base }) });
+  let child;
+  try {
+    child = spawn(plan.pipes ?? jobControl.helper, args, { stdio: plan.stdio, ...(base === null ? {} : { cwd: base }) });
+  } catch (e) {
+    if (!TOO_LONG.has(e.code)) throw e;
+    // The stage with the most words, as the one that made it too long.
+    const st = plan.stages.map((x) => x.stage).reduce((a, b) => (b.args.length > a.args.length ? b : a));
+    throw tooLong(st.name, st.where);
+  }
   const channel = child.stdio[3];
   job?.controls.add(channel);
   let statuses = null;

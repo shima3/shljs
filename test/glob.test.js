@@ -108,3 +108,36 @@ test("a glob of one's own, and the working directory of a stage", () => {
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, "<a\\* b? in true>\n<* in false>\n");
 });
+
+test("a part without a wildcard: with case in shljs, by the file system in bash_like (#78)", () => {
+  const files = ["sub/README.md", "sub/d/x.md"];
+  // Linux and Windows of the CI, and macOS by default: whether the file
+  // system ignores case.
+  const ignoresCase = process.platform !== "linux";
+  const s = run([
+    'import command { shljs as glob } from "shljs/glob";',
+    "$ glob '*/readme.md' 'SUB/*.md' || echo none",
+    "$ glob '*/README.md' 'sub/D/*'",
+    "",
+  ].join("\n"), files);
+  assert.equal(s.stdout, "none\nsub/README.md\n");
+  assert.equal(s.stderr, "shljs: glob: no match: */readme.md\nshljs: glob: no match: sub/D/*\nshljs: t.shljs:3: shljs: exit status 1\n");
+  const b = run([
+    'import command { bash_like as glob } from "shljs/glob";',
+    "$ glob '*/readme.md'",
+    "",
+  ].join("\n"), files);
+  assert.equal(b.stdout, ignoresCase ? "sub/readme.md\n" : "*/readme.md\n");
+});
+
+test("too long a command line is a ShellError (#78)", () => {
+  const r = run([
+    'const big = Array.from({ length: 200000 }, (_, i) => "x".repeat(20) + i);',
+    "$ echo ${big} || echo caught",
+    "$ echo ${big}",
+    "",
+  ].join("\n"), []);
+  assert.equal(r.stdout, "caught\n");
+  assert.equal(r.stderr, "shljs: t.shljs:3: echo: the command line is too long; pass the names through a pipe, as $ glob 'build/*.o' | xargs rm\n");
+  assert.equal(r.status, 126);
+});

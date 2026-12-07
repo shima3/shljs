@@ -499,7 +499,7 @@ M1 は初め、組み込みの広げ方を一つ作り、合うものがない�
 #### 形：広げ方は、スコープの `glob` というコマンド型関数が決める
 
 - 引用の外に `*`、`?`、`[...]` がある語（パターンの語）を、走らせるときに、その行から見えるスコープの `glob` という名前のコマンド型関数で広げる。どの名前かは、名前だけで呼ぶコマンド型関数（5.20 の 3）と同じく、変換するときにスコープで決まる。`function$ glob` の宣言か、`import command` の名前。
-- スコープに `glob` がなければ、変換のエラーにする。そのとき、`shljs` を import する例（`import command { shljs as glob } from "shljs/glob"`）を示し、`bash_like` と `zsh_like` も選べると書く。違いは REFERENCE.md の 20 を見てもらう（ユーザーが決めた、2026-12-07）。今のエラー（「not supported yet」）の代わり。
+- スコープに `glob` がなければ、変換のエラーにする。そのとき、`shljs` を import する例（`import command { shljs as glob } from "shljs/glob"`）を示し、`bash_like` と `zsh_like` も選べると書く。違いは REFERENCE.md の 20 を見てもらう（ユーザーが決めた、2026-12-07）。三つの import を、写せるように一行ずつ、`shljs` を先に並べる（S9 の案、#78）。今のエラー（「not supported yet」）の代わり。
 - 標準ライブラリ `shljs/glob` に、三つのコマンド型関数を用意し、利用者が import で選ぶ（下）。
 
   ```js
@@ -558,7 +558,8 @@ M1 は初め、組み込みの広げ方を一つ作り、合うものがない�
   - 大文字と小文字：Git Bash の bash は区別して合わせる（`nocaseglob` は切ってある）。上の決め方と同じ。Node.js の `fs.globSync` は Windows で区別しないので、G の理由がもう一つ増える。
   - `/c/Users/*` の形：利用者は Git Bash の形でも書く。Node.js は `/c/Users` を読めない（`C:\c\Users` になる）。`/` で始まるパターンは、`cd` と同じ変換（`cygpath -w`、REFERENCE.md の 16）でフォルダを読み、名前は書いた形（`/c/Users/a`）で出す。Git Bash のコマンドはその形を受け取る。その名前を `fs` で開けないのは、今の `cd` と同じ。REFERENCE.md の 16 に書く。
   - `\` の区切り：`C:\Users\*.txt` は、今は `C:Users*.txt` という語になり、パターンにならない。`ドライブ文字:\` を含む語は、`/` を使うよう勧めるエラーか注意を出す（作るときに決める）。
-  - コマンド行の長さ：Windows は 32767 文字まで。名前が多いと `spawn` が `ENAMETOOLONG` で失敗する（`file123.o` が 4000 個で失敗、2000 個は通る）。そのときは、`ENAMETOOLONG` と、名前をパイプで渡す勧め（`$ glob 'build/*.o' | xargs rm`）を出す。
+  - コマンド行の長さ：Windows は 32767 文字まで。名前が多いと `spawn` が `ENAMETOOLONG` で失敗する（`file123.o` が 4000 個で失敗、2000 個は通る）。そのときは、終了状態 126 の `ShellError` にして、名前をパイプで渡す勧め（`$ glob 'build/*.o' | xargs rm`）を出す（#78 で作った。それまでは、捕まえられない例外で落ちていた）。
+  - 文字の部分（ワイルドカードのない部分）の大文字と小文字（ユーザーと S9 が決めた、#78）：`shljs` は、どの部分もフォルダの名前と大文字と小文字まで比べる。ファイルシステムによらず同じ名前になるため（コードポイントの順と同じ理由）。`bash_like` と `zsh_like` は、bash と zsh と同じく、ファイルシステムに聞く（`lstat`）。Windows と macOS では、`*/readme.md` が `sub/README.md` にも合い、書いた形で出る。bash の振る舞いがほしい人は `bash_like` を選ぶ。
   - 隠しファイル：Git Bash の bash は、先頭の `.` だけを見て、Windows の隠し属性は見ない。上の決め方と同じ。テストに、隠し属性があって `.` のないファイルを入れる。
 
 #### 変えるもの（作るとき）
