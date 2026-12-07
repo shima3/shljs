@@ -211,10 +211,14 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 
 → REFERENCE.md の 15。設計の細かいこと、選ばなかった案、テストは、`git show 4c86a93:docs/PLAN-ja.md` のこの節にある（2026-12-07 に移した）。
 
+- 開発の注意：ヘルパーとは記述子 3 の行で話す（ヘルパーが `started PGID`、`stopped`、`exit 状態...` を書き、ShlJS が `fg`、`bg` を書く）。使い方は `helper/src/main.rs` の初めの注釈にある。
+
 ### 5.8 段階 8：Windows（2026-12-03）
 
 → REFERENCE.md の 16。設計の細かいこと、選ばなかった案、テストは、`git show 4c86a93:docs/PLAN-ja.md` のこの節にある（2026-12-07 に移した）。
 
+- 開発の注意：`MSYS` に `noglob` を足すのは、Windows の `spawn` が引数を一本のコマンド行にまとめ、MSYS のコマンドがそれを自分で分け直すときに glob を展開するため。
+- 開発の注意：`>>` を ShlJS が書き足すのは、Node.js が追記で開いたファイルが Windows では追記の権利だけのハンドルになり、MSYS のコマンドが書けない（`Bad file descriptor`）ため。
 - まだのこと：MSYS のコマンドが引用符と `\` を読み直すこと、シグナルと Ctrl-C、ジョブ制御、ほかのパイプの組み合わせ（6）。
 
 ### 5.9 段階 9 の結果（2026-12-03）
@@ -227,6 +231,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 
 → REFERENCE.md の 15。設計の細かいこと、選ばなかった案、テストは、`git show 4c86a93:docs/PLAN-ja.md` のこの節にある（2026-12-07 に移した）。
 
+- 開発の注意：Linux で外部コマンドどうしを FIFO（一時ディレクトリに 32 個まとめて作る）でつなぐのは、Node.js のソケットでは、読む側が閉じると書く側に SIGPIPE でなく ECONNRESET が届き、`yes | head` が失敗するため。macOS では FIFO を使えない（標準入力が FIFO の node が EOF を受け取らない）。
 - まだのこと：CI は、Node.js 22.15 を `ubuntu-24.04` で、26 を `ubuntu-26.04` で流す（一つ前の LTS といちばん新しい LTS）。新しい LTS が出たら書き換える。
 - まだのこと：PATH に探せないディレクトリがあるとき、ないコマンドを 127 にするか（今は 126。6）。
 
@@ -306,6 +311,7 @@ table.replaceChildren(...lines.map(row));
 
 → REFERENCE.md の 15。設計の細かいこと、選ばなかった案、テストは、`git show 4c86a93:docs/PLAN-ja.md` のこの節にある（2026-12-07 に移した）。
 
+- 開発の注意：macOS では、ヘルパーの `--pipes` で OS のパイプを作る（Node.js だけでは作れない）。
 - まだのこと：ShlJS が無視したシグナルを、外部コマンドにも無視させるか（6）。
 
 ### 5.16 ConJS と比べるベンチマーク（2026-12-04）
@@ -422,6 +428,8 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 ### 5.27 ブラウザ用のランタイムのサーバの、量の上限（2026-12-06、決めた。M1 が作った）
 
 → REFERENCE.md の 17。設計の細かいこと、選ばなかった案、テストは、`git show 4c86a93:docs/PLAN-ja.md` のこの節にある（2026-12-07 に移した）。
+
+- 開発の注意：Windows でリクエストのコマンドを止めるとき：MSYS の孫の Windows の親は死んだ stub なので、`taskkill /T` が届かない。そこで、MSYS の `ps` の WINPID から PGID を引いて `kill -TERM -- -PGID` を送り、その後 `taskkill /pid /T /F` する。Windows の `child.kill("SIGTERM")` は、ハンドラを呼ばずにプロセスを終わらせる（S9 のレビュー、shima3/shljs#69、#76）。
 
 ### 5.28 ブラウザ用のランタイムのサーバを、インターネットに公開する設定（2026-12-07、案。`hosts`、`origins`、`listen` と、組織内で直接つなぐ形は、決めて作った）
 

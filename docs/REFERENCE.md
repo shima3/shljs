@@ -252,7 +252,7 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
 | a value → an external command | a string as it is, anything else as a string, with a newline after it |
 | an external command → a value | split into lines, without the newline at their ends |
 | a command function → a command function | nothing: the values go as they are |
-| an external command → an external command | joined directly (an OS pipe with the helper, 12) |
+| an external command → an external command | joined directly: by OS pipes (the helper on macOS, FIFOs on Linux, 15), or by ShlJS passing the bytes on (Windows, 16) |
 
 Binary data goes only through files and between external commands.
 
@@ -310,7 +310,8 @@ Binary data goes only through files and between external commands.
   `env`.
 - `builtin NAME args` runs the built-in command even where a command
   function has its name.
-- `cd [dir]` goes to `$HOME` without an argument; `cd -` is not made.
+- `cd [dir]` goes to `$HOME` without an argument. `cd -` is not made: `-`
+  is taken as the name of a directory.
 - `export NAME=value ...` sets `process.env`; the value is a word,
   `${expression}` (made a string) or a template literal.
 - `exit [n]` writes out what was written to the standard output and error,
@@ -353,8 +354,6 @@ shljs --version                # print "shljs 0.1.0", the version of package.jso
   (prompt `$ `, where it needs none).
 - `let` and the other declarations of an input stay for the later inputs.
   An input that is not a whole statement is read on.
-- On macOS, the helper of job control also joins the external commands of a
-  pipeline by OS pipes, in scripts too.
 - In the interactive mode, an uncaught `ShellError` is written as
   `shljs: message`, and the next input is read. Another exception is shown
   as `Uncaught ...`.
