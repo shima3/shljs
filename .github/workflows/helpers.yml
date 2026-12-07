@@ -88,16 +88,16 @@ jobs:
           mkdir "$RUNNER_TEMP/app"
           cd "$RUNNER_TEMP/app"
           npm init -y > /dev/null
-          npm install --ignore-scripts "$GITHUB_WORKSPACE"/shljs-*.tgz
+          npm install --ignore-scripts "$GITHUB_WORKSPACE"/shima3-shljs-*.tgz
       - name: ShlJS finds the shipped helper
-        working-directory: ${{ runner.temp }}/app/node_modules/shljs
+        working-directory: ${{ runner.temp }}/app/node_modules/@shima3/shljs
         run: |
           test ! -e helper/target
           node -e 'import("./src/helper.js").then((m) => { const p = m.findHelper(); console.log(p); if (p !== m.shippedHelper) process.exit(1); })'
       # The package has no tests (files in package.json): they come from the
       # checkout, and import the package's src.
       - name: the job tests with it
-        working-directory: ${{ runner.temp }}/app/node_modules/shljs
+        working-directory: ${{ runner.temp }}/app/node_modules/@shima3/shljs
         run: |
           set -o pipefail
           cp -R "$GITHUB_WORKSPACE/test" .

@@ -528,8 +528,9 @@ for macOS (arm64, x64) and Linux (x64, arm64), and builds nothing. On
 another system, such as FreeBSD, npm 11.20 and later does not run the
 install script of the package unless it is allowed (`allowScripts`), so the
 helper is not built even with cargo. Build it in the folder that the
-interactive mode names, such as `$(npm root -g)/shljs` for `npm install -g
-shljs`.
+interactive mode names, such as `$(npm root -g)/@shima3/shljs` for
+`npm install -g @shima3/shljs`. The package is @shima3/shljs, as npm refused
+the name shljs; the command and `import ... from "shljs"` are as before.
 
 - Ctrl-Z stops the pipeline that runs: it becomes a job,
   `[1]+  Stopped  command` is shown, and the rest of the input is dropped.
