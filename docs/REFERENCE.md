@@ -469,7 +469,7 @@ $ alias ll='ls -l'
   goes on without the rest of the file, as a script stops: write a command
   that may fail as `$ ssh-add || true`, or in `try { ... } catch {}`.
 - Without an rc file, the interactive mode runs the standard rc file of
-  ShlJS (`rc/default.shljs` in the package, shown as `(default rc)`), so
+  ShlJS (`lib/rc.shljs` in the package, shown as `(default rc)`), so
   that glob (20) works:
 
   ```js

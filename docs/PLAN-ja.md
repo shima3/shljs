@@ -578,13 +578,13 @@ glob（5.29）は、スコープに `glob` がなければ使えない。対話�
 
 ユーザーは、インストールのときに glob を import する標準の rc を入れることを提案した。M1 は、ホームに書く代わりに、パッケージの中の標準の rc を読む形を勧め、ユーザーが選んだ（2026-12-07）。
 
-- 標準の rc ファイル：パッケージの `rc/default.shljs`。中身は `import command { shljs as glob } from "shljs/glob";` だけ（とコメント）。
+- 標準の rc ファイル：パッケージの `lib/rc.shljs`（はじめは `rc/default.shljs`。ユーザーが、ShlJS で書いた標準ライブラリとともに、JavaScript のソースと別の `lib/` に置くことにした、2026-12-07）。中身は `import command { shljs as glob } from "shljs/glob";` だけ（とコメント）。
 - 読む順：利用者の rc ファイル（5.20 の 1）があれば、それだけを読む。なければ、標準の rc を読む。`--norc` では、どちらも読まない。二つを重ねて読まないのは、利用者の rc ファイルが `glob` を自分で定義したり、別のものを import したりできるようにするため（同じ名前を二度宣言できない、5.20）。
 - 利用者が自分の rc ファイルを作るときは、標準の rc の一行を写してもらう。REFERENCE.md の 14 に書く。
 - インストールのときにホームへ書く形（postinstall）は選ばなかった。npm の外の場所に書くことになり、`--ignore-scripts` では書かれず、プロジェクトに入れたときにも書くかという問題が出るため。
 - スクリプトは、今までどおり rc を読まない。スクリプトには `glob` の import が要る（5.29 の、コードに定義を含めるという決まり）。
 - 入力の `import` 文：対話モードの入力に `import` 文（`import command` も）があれば、変換のエラーにする。メッセージは、rc ファイルに書くか、`await import(...)` を使うよう勧める。Node.js の `repl` に渡らないので、落ちない。入力の `import` 文を使えるようにするかは、要るようになったら考える。
-- 変えるもの：`src/repl.js`（rc ファイルがないときに標準の rc を読む。メッセージでは `(default rc)` と出す）、`src/transpile.js`（入力の `import` 文のエラー）、`rc/default.shljs`、`test/run.test.js`、REFERENCE.md の 12 と 14。
+- 変えるもの：`src/repl.js`（rc ファイルがないときに標準の rc を読む。メッセージでは `(default rc)` と出す）、`src/transpile.js`（入力の `import` 文のエラー）、`lib/rc.shljs`、`test/run.test.js`、REFERENCE.md の 12 と 14。
 
 ## 6. 決めていないこと
 

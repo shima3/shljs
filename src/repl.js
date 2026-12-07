@@ -22,7 +22,7 @@ const PROMPTS = { js: "> ", sh: "$ " };
 // XDG_CONFIG_HOME is an absolute path, else ~/.config/shljs/rc.shljs, where
 // ~ is os.homedir() (HOME on Unix, USERPROFILE on Windows).
 // The standard rc file, run when there is no rc file (PLAN 5.30).
-export const DEFAULT_RC = fileURLToPath(new URL("../rc/default.shljs", import.meta.url));
+export const DEFAULT_RC = fileURLToPath(new URL("../lib/rc.shljs", import.meta.url));
 
 export function rcPath() {
   const xdg = process.env.XDG_CONFIG_HOME;
