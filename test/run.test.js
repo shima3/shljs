@@ -382,6 +382,31 @@ test("the rc file: failures and a missing file", () => {
   assert.equal(none.stdout, "> 1\n> ");
 });
 
+test("the standard rc file, and no import declarations in an input (PLAN 5.30)", () => {
+  // Without an rc file, the standard one imports glob.
+  const none = withRc({}, "typeof glob\n$ echo a*.shljs\n");
+  assert.equal(none.stderr, "");
+  assert.equal(none.stdout, "> 'function'\n> alias.shljs aliasbad.shljs args.shljs async.shljs\n> ");
+  // With an rc file, only that file runs.
+  const own = withRc({ "rc.shljs": "const ok = 1;\n" }, "typeof glob\n");
+  assert.equal(own.stdout, "> 'undefined'\n> ");
+  // An import declaration in an input is an error, and the mode goes on.
+  // Both errors name the rc file, where an input cannot go (S9's review, #79).
+  const r = withRc({ "rc.shljs": "const ok = 1;\n" }, 'import command { shljs as glob } from "shljs/glob";\n$ echo *.txt\n1\n');
+  assert.equal(r.stderr, [
+    `shljs: repl:1: an input of the interactive mode cannot have import declarations. Put them in the rc file (${r.rc}), which import command needs; await import("module") gives values, not names that command lines call (docs/REFERENCE.md, section 14)`,
+    `shljs: repl:1: *.txt is a pattern, but no glob is in scope. Add one of these to the rc file (${r.rc}), and start shljs again:`,
+    '  import command { shljs as glob } from "shljs/glob";',
+    '  import command { bash_like as glob } from "shljs/glob";',
+    '  import command { zsh_like as glob } from "shljs/glob";',
+    "or quote it ('*.txt') to pass it as text. How they differ: docs/REFERENCE.md, section 20.",
+    "",
+  ].join("\n"));
+  assert.equal(r.stdout, "> > > 1\n> ");
+  const norc = withRc({}, "$ echo *.txt\n", "--norc");
+  assert.match(norc.stderr, /Add one of these to the rc file \(.*rc\.shljs\), and start shljs without --norc:/);
+});
+
 test("shljs.prompt, shljs.mode, shljs.preexec and shljs.postexec (PLAN 5.20)", () => {
   const r = repl([
     "shljs.prompt = () => `[${shljs.mode}] `",
