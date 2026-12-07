@@ -137,7 +137,8 @@ expression, as `function` is: it gives a command function and declares no
 name outside it (the name is seen only in its body, where it is an external
 command). Call it by the variable it is in, with `${...}`, or with an alias.
 `$ up` where `up` is a variable that holds one runs an external command
-`up`, with a warning that says to write `${up}`:
+`up`, with a warning that says to write `${up}`; in the interactive mode
+too, for a variable of an earlier input:
 
 ```js
 const up = function$ up(args, input, output) {
