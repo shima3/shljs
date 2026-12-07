@@ -43,9 +43,13 @@ async function runScript(argv) {
 
   try {
     if (emit) {
-      process.stdout.write(transpileFile(path));
+      process.stdout.write(transpileFile(path, { sourceMap: false }));
       process.exit(0);
     }
+    // Exceptions point into the .shljs files, and the coverage of the tests
+    // maps back to them; before the script is imported, so that its source
+    // map is read (PLAN 5.34, S9's review of shima3/shljs#94).
+    process.setSourceMapsEnabled(true);
     installHooks({ entryUrl });
     process.argv = [process.argv[0], path, ...argv.slice(1)];
     await import(entryUrl);

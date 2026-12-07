@@ -1,0 +1,4 @@
+// For "an exception points into the .shljs files" in run.test.js.
+export function y(x) {
+  return x.y;
+}

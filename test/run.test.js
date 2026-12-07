@@ -78,7 +78,22 @@ test("a transpile error", () => {
 test("--emit", () => {
   const r = run("--emit", "badfirst.shljs");
   assert.match(r.stdout, /await __shljs\.run\(__shljs_file, 1, \[__shljs\.v\(\(42\)\), "x"\], \[\]\);/);
+  // Without the source map (PLAN 5.34).
+  assert.doesNotMatch(r.stdout, /sourceMappingURL/);
   assert.equal(r.status, 0);
+});
+
+// The source maps (PLAN 5.34): the places of an exception are those of the
+// .shljs files, the script and one that it imports, also inside a ${...}
+// (S9's review of #94); on Windows too, where the source is file:///C:/...
+test("an exception points into the .shljs files (PLAN 5.34)", () => {
+  const r = run("sourcemap.shljs");
+  assert.equal(r.stdout, "start\n");
+  // The line of the throw, its column, and the line shown under the place.
+  assert.match(r.stderr, /sourcemap-lib\.shljs:3\n {2}return x\.y;\n {11}\^/);
+  assert.match(r.stderr, /at y \(.*sourcemap-lib\.shljs:3:12\)/);
+  assert.match(r.stderr, /sourcemap\.shljs:4:13\)/);
+  assert.notEqual(r.status, 0);
 });
 
 test("--version (PLAN 5.17)", () => {

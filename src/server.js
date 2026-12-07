@@ -186,7 +186,8 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
     }
     if (p.endsWith(".shljs")) {
       try {
-        const js = transpile(text.toString("utf8"), { file: rel.slice(1), runtimeUrl: RUNTIME_PATH, browser: true });
+        // With a source map, for the developer tools (PLAN 5.34).
+        const js = transpile(text.toString("utf8"), { file: rel.slice(1), runtimeUrl: RUNTIME_PATH, browser: true, sourceUrl: rel });
         return send(res, 200, TYPES[".js"], js);
       } catch (e) {
         // The page shows it in the console, as an error of the module.

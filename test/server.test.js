@@ -160,6 +160,9 @@ test("a .shljs page is transpiled for the browser runtime", async () => {
   const js = await (await fetch(`${base}/page.shljs`)).text();
   assert.match(js, /from "\/shljs\/runtime\.js"/);
   assert.match(js, /__shljs\.capture\(/);
+  // With a source map whose source is the path of the page (PLAN 5.34).
+  const map = JSON.parse(Buffer.from(/sourceMappingURL=data:application\/json;charset=utf-8;base64,(.*)\n$/.exec(js)[1], "base64").toString("utf8"));
+  assert.deepEqual(map.sources, ["/page.shljs"]);
   const runtime = await fetch(`${base}/shljs/runtime.js`);
   assert.equal(runtime.status, 200);
   assert.equal((await fetch(`${base}/../data/a.txt`)).status, 404);
