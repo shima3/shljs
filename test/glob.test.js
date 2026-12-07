@@ -13,7 +13,7 @@ import { isPattern, matches, unescape } from "../src/glob.js";
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 
 // Runs a script in a new folder that has files.
-function run(script, files = ["a.txt", "b.txt", "C.txt", ".h.txt", "src/x.js", "src/y.js", "src/d/z.js", "my f.txt"]) {
+function run(script, files = ["a.txt", "b.txt", "C.txt", ".h.txt", "src/x.js", "src/y.js", "src/d/z.js", "my f.txt", "out.log"]) {
   const dir = mkdtempSync(join(tmpdir(), "shljs-glob-"));
   try {
     for (const f of files) {
@@ -47,7 +47,8 @@ test("bash_like", () => {
     "$ printf '<%s>' *.txt; echo",
     "$ printf '<%s>' src/*.js src/*/ .*; echo",
     "$ printf '<%s>' \"my\"* *.none [ab].txt; echo",
-    "$ printf hi > out*",
+    // (A name with * cannot be made on Windows: out.log is there.)
+    "$ printf hi > *.log",
     "$ cat < o*",
     "$ echo",
     "$ glob 'src/*' >$ [...n]",
