@@ -33,6 +33,13 @@ test("exit status, signals, a missing command, imports and functions", () => {
   assert.equal(r.status, 1);
 });
 
+test("function$ expressions (PLAN 5.23)", () => {
+  const r = run("fnexpr.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, ["A", "B", "> c", "xy", "two p,q", "status 3", "ALIAS", "up", ""].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("export function$ (PLAN 5.31)", () => {
   const r = run("exportuse.shljs");
   assert.equal(r.stderr, "");

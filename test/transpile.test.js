@@ -246,7 +246,7 @@ test("command functions", () => {
   fails("command function f(a, i, o) {}", /^t\.shljs:1: command function is now written function\$/);
   fails("function $ f(a, i, o) {}", /^t\.shljs:1: write function\$ without a blank/);
   assert.deepEqual(warnings("function $(sel) {}\n"), ["t.shljs:1: function $(...) defines a plain function named $; a command function is written function$ name(args, input, output) { ... }"]);
-  fails("x = function$ f() {}", /statement of its own/);
+  fails("if (x) function$ f(a, i, o) {}", /^t\.shljs:1: a function\$ after if .* needs a block/);
   fails("switch (a) {\ncase 1:\n  function$ f(a, i, o) {}\n}", /^t\.shljs:3: .*switch/);
 });
 
@@ -602,6 +602,40 @@ test("pattern words (PLAN 5.29)", () => {
   ].join("\n"));
   fails("const glob = 1;\n$ ls *.js", /no glob is in scope/);
   assert.throws(() => transpile(g + "$ ls *.js", { file: "t.shljs", runtimeUrl: "rt", browser: true }), /\*\.js: glob is not made in the browser runtime yet/);
+});
+
+test("function$ expressions (PLAN 5.23)", () => {
+  // Marked where they are, with for await and await in their bodies.
+  assert.equal(body("const up = function$ up(a, i, o) {\n  for (const x of i) o.put(x);\n  $ echo\n};"), [
+    "const up = __shljs.commandValue(async function up(a, i, o) {",
+    "  for await (const x of i) o.put(x);",
+    '  await __shljs.run(__shljs_file, 3, ["echo"], []);',
+    "});",
+  ].join("\n"));
+  assert.equal(body("const tag = (t) => function$ tagged(a, i, o) {};"), "const tag = (t) => __shljs.commandValue(async function tagged(a, i, o) {});");
+  assert.equal(body("f(function$ g(a) {}, 1);"), "f(__shljs.commandValue(async function g(a) {}), 1);");
+  assert.equal(body("function h() {\n  return function$ g(a) {};\n}"), "function h() {\n  return __shljs.commandValue(async function g(a) {});\n}");
+  assert.equal(body("const o = { up: function$ up(a) {} };"), "const o = { up: __shljs.commandValue(async function up(a) {}) };");
+  assert.equal(body("class C { up = function$ up(a) {}; }"), "class C { up = __shljs.commandValue(async function up(a) {}); }");
+  // No name outside: up is an external command there, as in its own body.
+  assert.equal(body("const f = function$ up(a) {\n  $ up\n};\n$ up"), [
+    "const f = __shljs.commandValue(async function up(a) {",
+    '  await __shljs.run(__shljs_file, 2, ["up"], []);',
+    "});",
+    'await __shljs.run(__shljs_file, 4, ["up"], []);',
+  ].join("\n"));
+  // `$ up` where a variable up holds one: an external command, with a
+  // warning (S9's review of #86); none for other variables, nor in its body.
+  assert.deepEqual(warnings("const up = function$ up(a) {};\n$ echo | up\nlet n = function () {};\n$ n\nconst f = function$ g(a) {\n  $ g\n};\n"),
+    ["t.shljs:2: up is a variable that holds a command function, which a command line does not call by name; call it as ${up}, or this runs the external command up"]);
+  assert.match(body("const up = function$ up(a) {};\n$ up"), /__shljs\.run\(__shljs_file, 2, \["up"\], \[\]\)/);
+  fails("const o = { function$ up(a, i, o) {} };", /^t\.shljs:1: a function\$ cannot be a method of an object; write it as a value: \{ up: function\$ up/);
+  fails("class C {\n  static function$ up(a, i, o) {}\n}", /^t\.shljs:2: a function\$ cannot be a method of a class; write it as a field: up = function\$ up/);
+  // After an operator word, it is a value (S9's review of #86).
+  assert.equal(body("const o = { k: typeof function$ f(a) {}, v: void function$ g(a) {} };"),
+    "const o = { k: typeof __shljs.commandValue(async function f(a) {}), v: void __shljs.commandValue(async function g(a) {}) };");
+  fails("$ ls | ${function$ up(a, i, o) {}}", /^t\.shljs:1: a function\$ cannot stand in a command line; put it in a variable first/);
+  fails("const f = async function$ up(a) {};", /a function\$ is async already/);
 });
 
 test("export function$ (PLAN 5.31)", () => {

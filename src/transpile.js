@@ -61,6 +61,7 @@ class Scanner {
     this.casePending = -1; // depth of a `case`/`default` waiting for its `:`
     this.doPending = []; // by depth, the `do`s whose `while` has not come
     this.edits = [];
+    this.inCommand = 0; // depth of the `${...}` of command lines
   }
 
   lineAt(pos) {
@@ -146,7 +147,9 @@ class Scanner {
   // At `function$` (from pos to this.i): a `function$ name(...)`? Then
   // records it to become `async function` and returns true (PLAN 3.3,
   // 5.20). The name is on the same line; else function$ is a name, as in
-  // JavaScript (`function$ = 1`, `function$ in o`).
+  // JavaScript (`function$ = 1`, `function$ in o`). It is a declaration or
+  // an expression (PLAN 5.23), as acorn reads it later (src/scope.js); here
+  // go the errors of where it cannot stand.
   commandFunction(pos) {
     const rest = this.src.slice(this.i, this.i + 200);
     const m = /^[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(rest);
@@ -167,9 +170,24 @@ class Scanner {
     const exported = this.last.type === "word" && (this.last.value === "export" || this.last.value === "default") &&
       /(?:^|[;{}\n])[ \t]*export[ \t]+(?:default[ \t]+)?$/.test(this.src.slice(Math.max(0, pos - 200), pos));
     if (exported && this.stack.length > 0) throw this.error("export function$ can stand only at the top level", pos);
+    if (this.inCommand > 0) {
+      throw this.error("a function$ cannot stand in a command line; put it in a variable first: const up = function$ up(args, input, output) { ... }; $ ls | ${up}", pos);
+    }
     const kind = exported ? "command" : this.lineKind();
-    if (kind !== "command" || this.stack.some((b) => b.kind !== "block")) {
-      throw this.error("a command function is defined by a statement of its own: function$ name(args, input, output) { ... }", pos);
+    if (kind === "body") {
+      throw this.error("a function$ after if (...), else, while (...), do or for (...) needs a block: { function$ name(args, input, output) { ... } }", pos);
+    }
+    // Where a property or a method begins: after `{`, `,` or `;` (or `}`,
+    // or a word that begins a method) in an object or a class body; not
+    // after an operator word (`{ k: typeof function$ f() {} }`, S9's review).
+    const top = this.stack[this.stack.length - 1];
+    const t = this.last;
+    if (top && (top.kind === "object" || top.kind === "class") &&
+      ((t.type === "word" && ["static", "async", "get", "set", "accessor"].includes(t.value)) ||
+        (t.type === "punct" && ["{", ",", ";", "}"].includes(t.value)))) {
+      throw this.error(top.kind === "class"
+        ? `a function$ cannot be a method of a class; write it as a field: ${m[1]} = function$ ${m[1]}(args, input, output) { ... };`
+        : `a function$ cannot be a method of an object; write it as a value: { ${m[1]}: function$ ${m[1]}(args, input, output) { ... } }`, pos);
     }
     const end = this.i + m[0].length - m[1].length;
     this.edits.push({ start: pos, end, fn: m[1], line: this.lineAt(pos) });
@@ -550,7 +568,8 @@ function parseCommandLine(sc, pos) {
     }
     if (c === "$" && src[i + 1] === "{") {
       sc.i = i + 2;
-      sc.scanExpr();
+      sc.inCommand++;
+      try { sc.scanExpr(); } finally { sc.inCommand--; }
       const text = src.slice(i + 2, sc.i);
       if (text.trim() === "") throw sc.error("empty ${}", i);
       addSpecial({ type: "expr", text }, i);
@@ -821,6 +840,10 @@ function generate(sc, edit, how, named) {
     if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
     const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
     if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
+    if (kind?.variable) {
+      sc.warnings.push([line, `${w.text} is a variable that holds a command function, which a command line does not call by name; call it as \${${w.text}}, or this runs the external command ${w.text}`]);
+      return word(w);
+    }
     if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
     return word(w);
   };
@@ -1035,10 +1058,10 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
     return pos + delta;
   };
-  let found, named, hoisted, commands, top, topCommands, imports, dynImports, asyncInserts, warnings, errors;
+  let found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, asyncInserts, warnings, errors;
   const shape = join(shapes);
   try {
-    ({ found, named, hoisted, commands, top, topCommands, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(
+    ({ found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(
       shape, new Set(fnEdits.map((e) => toShape(e.start))), known,
       new Set(edits.filter((e) => e.imp).map((e) => toShape(e.start))), knownCommands,
     ));
@@ -1061,8 +1084,9 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     const where = rcHint ? ` (${rcHint.path})` : "";
     throw new TranspileError(`${file}:${line}: an input of the interactive mode cannot have import declarations. Put them in the rc file${where}, which import command needs; await import("module") gives values, not names that command lines call (docs/REFERENCE.md, section 14)`, line);
   }
-  for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null), named.get(k) ?? (() => null)));
+  // After generate, which adds the warnings of the names of commands.
+  for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   // A position in the shape (the source with the calls) as one in src.
   const toSource = (pos) => {
     let delta = 0;
@@ -1085,6 +1109,13 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     if (at === null) throw new TranspileError(`${file}:${line}: a command function cannot be declared directly in a case of a switch; put it in a block`, line);
     if (at === "prelude") marks += `__shljs.command(${name}); `;
     else inserts.push([toSource(at), ` __shljs.command(${name});`]);
+  }
+  // A command function that is an expression (PLAN 5.23): marked by
+  // commandValue, which gives it back.
+  for (const { start, end } of exprCommands) {
+    const k = edits.findIndex((e) => e.fn && toShape(e.start) === start);
+    texts[k] = "__shljs.commandValue(async function ";
+    inserts.push([toSource(end), ")"]);
   }
   let head = "";
   if (repl && rcDir !== null) {
