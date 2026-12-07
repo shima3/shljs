@@ -352,6 +352,8 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - 手で起動したとき（workflow_dispatch）は `npm publish --dry-run` で、載せるものを確かめるだけにする。
   - npm の token は使わず、trusted publishing（OIDC）で載せる。ジョブに `id-token: write` だけを足し、ほかのジョブは `contents: read` のまま。npmjs.com で、パッケージ shljs の trusted publisher に shima3/shljs と `publish.yml` を登録するのは、ユーザーがする（まだ）。初めて載せるとき、パッケージがまだ npm になければ登録できないかもしれない。そのときの載せ方は、ユーザーが決める。
   - どのバージョンにするか、いつタグを押すかは、ユーザーが決める（まだ）。
+  - `publish.yml` と、載せるものを作る `helpers.yml` の actions は、タグではなくコミットのハッシュで固定する。タグは動かせるので、`id-token: write` を持つワークフローでは、ハッシュがいちばん効く（S9 のレビュー、shima3/shljs#83）。新しいリリースにするときは、そのハッシュとバージョンを書く。`test.yml` は何も載せないので、タグのままにする。
+  - npm 11.20 からは、パッケージの `postinstall` を、許さない限り走らせない（`allowScripts`）。四つのプラットフォームでは配ったヘルパーがあるので変わらないが、ほかのシステム（FreeBSD など）では cargo があっても作られない。そこで、対話モードの初めの知らせに、`npm run build-helper` を走らせるフォルダ（クローンか、npm が入れたパッケージ）を書く（S9 のレビュー、shima3/shljs#83）。
 - パッケージに入れるもの（作った）：`package.json` の `files` で、`bin/`、`src/`、`lib/`、`helper/`、`editors/`、`docs/`、`README.md`、`LICENSE` に限る（`package.json` は npm が必ず入れる）。テスト、ベンチマーク、例、`.github`、`CLAUDE.md` は入れない。`helper/` の中では、`helper/.npmignore` が今のとおり `target/` を除く。cargo で作るときのために、Rust のソースは入れる。
 - `package.json` の `repository`、`homepage`、`bugs`（作った）：shima3/shljs を指す。provenance は、`repository` がワークフローのリポジトリと合うことを求める。
 - 入れ方：a に決めた（2026-12-05、ユーザー）。
