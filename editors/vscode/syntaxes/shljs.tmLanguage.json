@@ -15,6 +15,9 @@
           "include": "#command-function"
         },
         {
+          "include": "#command-arrow"
+        },
+        {
           "include": "#command-line"
         }
       ]
@@ -33,10 +36,19 @@
         }
       }
     },
+    "command-arrow": {
+      "comment": "`$ (args, input, output) =>` is a command arrow function (PLAN 5.32): its `$` is coloured as `function$` is. Only a one-line parameter list without parentheses in it is seen; `$(x)` and `$ (x)` without `=>` call a function named $.",
+      "match": "(?<![\\w$.])(\\$)(?=[ \\t]+\\([^()\\n]*\\)[ \\t]*=>)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.shljs"
+        }
+      }
+    },
     "command-line": {
-      "comment": "From `$ ` to the end of the line; a `\\` at the end goes on to the next line. vscode-textmate adds a newline to each line, and `$` matches after it too: the end is before the newline. It also begins at a `$ ` after `)`, `else` or `do` on the same line, the body of a control statement without braces (PLAN 5.13), when a word, a quote, `-` or `${` follows, as the transpiler reads it.",
+      "comment": "From `$ ` to the end of the line; a `\\` at the end goes on to the next line. vscode-textmate adds a newline to each line, and `$` matches after it too: the end is before the newline. It also begins at a `$ ` after `)`, `else` or `do` on the same line, the body of a control statement without braces (PLAN 5.13), when a word, a quote, `-` or `${` follows, as the transpiler reads it. A `$ (...) =>` at the start of a line is a command arrow function (PLAN 5.32), not a command line.",
       "name": "meta.command-line.shljs",
-      "begin": "^\\s*(\\$)(?=[ \\t])|(?<=\\)|\\belse|\\bdo)[ \\t]+(\\$)(?=[ \\t]+(?!(?:in|of|instanceof)\\b)(?:[A-Za-z_'\"\\-]|\\$\\{))",
+      "begin": "^\\s*(\\$)(?=[ \\t])(?![ \\t]+\\([^()\\n]*\\)[ \\t]*=>)|(?<=\\)|\\belse|\\bdo)[ \\t]+(\\$)(?=[ \\t]+(?!(?:in|of|instanceof)\\b)(?:[A-Za-z_'\"\\-]|\\$\\{))",
       "beginCaptures": {
         "1": {
           "name": "keyword.other.command-line.shljs"

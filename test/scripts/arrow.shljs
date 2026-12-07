@@ -1,0 +1,19 @@
+// Command arrow functions (PLAN 5.32), called by ${...}, with the names
+// JavaScript gives them; $ is still a name of one's own.
+const up =
+  $ (args, input, output) => {
+  for (const x of input) output.put(x.toUpperCase());
+};
+$ printf 'a\nb\n' | ${up}
+console.log(up.name);
+const o = { low: $ (a, i, o) => { for (const x of i) o.put(x.toLowerCase()); } };
+$ echo XY | ${o.low}
+console.log(o.low.name);
+const tag = (t) => $ (a, i, o) => { for (const x of i) o.put(`${t}${x}`); };
+const f = tag("> ");
+$ echo c | ${f}
+console.log(JSON.stringify(f.name));
+const z = $ () => { console.log("zero"); };
+$ ${z}
+const $ = (x) => x + 1;
+console.log($(1));
