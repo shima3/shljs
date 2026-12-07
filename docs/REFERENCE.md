@@ -516,12 +516,20 @@ shljs.postexec = ({ ms, failed }) => (failed ? `(failed after ${ms} ms)\n` : "")
 Job control works in the interactive mode from a terminal, on macOS and
 Linux, with the helper `shljs-job` (Rust, in `helper/`). `npm install`
 builds it when Rust's cargo is there, and goes on without it when not; the
-interactive mode then says at its start that there is no job control, and
-how to get cargo. To build it later:
+interactive mode then says at its start that there is no job control, how
+to get cargo, and the folder of ShlJS where to build it later:
 
 ```sh
 npm run build-helper
 ```
+
+The package on npm (publish.yml; not published yet) has the helper built
+for macOS (arm64, x64) and Linux (x64, arm64), and builds nothing. On
+another system, such as FreeBSD, npm 11.20 and later does not run the
+install script of the package unless it is allowed (`allowScripts`), so the
+helper is not built even with cargo. Build it in the folder that the
+interactive mode names, such as `$(npm root -g)/shljs` for `npm install -g
+shljs`.
 
 - Ctrl-Z stops the pipeline that runs: it becomes a job,
   `[1]+  Stopped  command` is shown, and the rest of the input is dropped.
@@ -545,7 +553,7 @@ npm run build-helper
   in a temporary directory.
 
 **Why:** PLAN 5.6, 5.7, 5.10, 5.11, 5.15, 5.19, 5.25 (as of 4c86a93);
-shima3/shljs#36, #37, #58.
+shima3/shljs#36, #37, #58, #83.
 
 ## 16. Windows
 

@@ -36,7 +36,7 @@ jobs:
           - { name: linux-x64, os: ubuntu-24.04, target: x86_64-unknown-linux-musl, file: "x86-64.*static" }
           - { name: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, file: "aarch64.*static" }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: rustup target add ${{ matrix.target }}
       - run: cargo build --release --manifest-path helper/Cargo.toml --target ${{ matrix.target }}
       # The architecture, and on Linux that it needs no libc of the system.
@@ -45,7 +45,7 @@ jobs:
           cp helper/target/${{ matrix.target }}/release/shljs-job out/
           file out/shljs-job
           file out/shljs-job | grep -Eq "${{ matrix.file }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: helper-${{ matrix.name }}
           path: out/shljs-job
@@ -64,11 +64,11 @@ jobs:
           - { name: linux-x64, os: ubuntu-24.04, skipped: 1 }
           - { name: linux-arm64, os: ubuntu-24.04-arm, skipped: 1 }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "24"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: helper-*
           path: artifacts

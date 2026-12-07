@@ -84,7 +84,7 @@ $ echo ${n + 1}
 43
 ```
 
-Job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux needs the helper. If `npm install` could not build it (no cargo), the interactive mode says so at the start: install cargo and run `npm run build-helper` (docs/REFERENCE.md, 15). On macOS it also joins external commands in a pipeline by OS pipes; without it, `yes` in `yes | head` fails now and then. On Windows, run ShlJS with the commands of Git Bash in the `PATH` (docs/REFERENCE.md, 16).
+Job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux needs the helper. If `npm install` could not build it (no cargo), the interactive mode says so at the start: install cargo and run `npm run build-helper` in the folder it names (docs/REFERENCE.md, 15). On macOS it also joins external commands in a pipeline by OS pipes; without it, `yes` in `yes | head` fails now and then. On Windows, run ShlJS with the commands of Git Bash in the `PATH` (docs/REFERENCE.md, 16).
 
 ## Documentation
 
