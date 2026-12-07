@@ -2,7 +2,7 @@
 
 ShlJS（Shell-like JavaScript）は、JavaScript にシェルのコマンド行を足した言語と、その処理系である。この文書は仕様と設計の計画で、2026-12-02 に書き始めた。
 
-名前は、2026-12-03 に shljs から ShlJS に改めた（ユーザーの求め）。文の中では ShlJS と書く。フォルダー、ファイル、コマンド（`shljs`）、npm のパッケージ（`import ... from "shljs"`）、リポジトリ（shima3/shljs）、エラーの前に付く `shljs:` など、名前として打つものは小文字の shljs のままにする。
+名前は、2026-12-03 に shljs から ShlJS に改めた（ユーザーの求め）。文の中では ShlJS と書く。フォルダー、ファイル、コマンド（`shljs`）、モジュールの名前（`import ... from "shljs"`）、リポジトリ（shima3/shljs）、エラーの前に付く `shljs:` など、名前として打つものは小文字の shljs のままにする。npm のパッケージは、npm が shljs を断ったので `@shima3/shljs` にした（2026-12-07、5.19）。
 
 ## 1. 目的
 
@@ -338,7 +338,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 - `npm install` の中で、rustup のインストーラーをネットから落として、利用者に断らずに走らせることになる。
 - Rust のツールチェーンは数百 MB で、入れるのに数分かかり、`~/.cargo` を作り、シェルの設定の PATH を書き換える。ShlJS を入れるだけで、そこまで変えるのは驚かれる。
 - パッケージとして入れるとき（`-g` や、ほかのパッケージの依存）は、npm 7 からインストールのスクリプトの出力が見えないので、長く止まって見え、失敗しても何が起きたか分からない（クローンの `npm install` では見える。5.7）。
-- npm 11.20 は、グローバルのインストール（`npm install -g`）のスクリプトを既定で走らせず、`--allow-scripts` を求める警告を出す（2026-12-05、M1 の macOS で確かめた。#36 のレビュー）。そのため、npm に載せた後の `npm install -g shljs` では、`postinstall` でヘルパーを作ることも、cargo を入れることも、既定では起きない。
+- npm 11.20 は、グローバルのインストール（`npm install -g`）のスクリプトを既定で走らせず、`--allow-scripts` を求める警告を出す（2026-12-05、M1 の macOS で確かめた。#36 のレビュー）。そのため、npm に載せた後の `npm install -g @shima3/shljs` では、`postinstall` でヘルパーを作ることも、cargo を入れることも、既定では起きない。
 
 #### 作るもの
 
@@ -350,7 +350,8 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - `v0.1.0` のようなタグを push したとき走る。`helpers.yml` を `workflow_call` で呼んで、四つを作り、テストする（作り方を二か所に書かないため）。それが通ったら、一つのジョブに集めて `npm publish --provenance --access public` する。provenance で、どのコミットとワークフローから作ったかを npm に残す。
   - タグと `package.json` の `version` が違えば、載せずに止まる。載せる前に `npm test` も走らせる。
   - 手で起動したとき（workflow_dispatch）は `npm publish --dry-run` で、載せるものを確かめるだけにする。
-  - npm の token は使わず、trusted publishing（OIDC）で載せる。ジョブに `id-token: write` だけを足し、ほかのジョブは `contents: read` のまま。npmjs.com で、パッケージ shljs の trusted publisher に shima3/shljs と `publish.yml` を登録するのは、ユーザーがする（まだ）。初めて載せるとき、パッケージがまだ npm になければ登録できないかもしれない。そのときの載せ方は、ユーザーが決める。
+  - npm の token は使わず、trusted publishing（OIDC）で載せる。ジョブに `id-token: write` だけを足し、ほかのジョブは `contents: read` のまま。npmjs.com で、パッケージ `@shima3/shljs` の trusted publisher に shima3/shljs と `publish.yml` を登録するのは、ユーザーがする（まだ）。パッケージがまだ npm になければ登録できないので、最初の 0.1.0 はユーザーが手で載せる（2026-12-07、ユーザーが b を選んだ）。ヘルパーは、`main` の `helpers.yml` が作ったものを M1 が `gh run download` で落として `helper/bin/` に入れる。0.1.0 には provenance が付かない。`v0.1.0` のタグは押さない（押すと、0.1.0 をもう一度載せようとして失敗する）。
+- パッケージの名前（2026-12-07、ユーザーが a を選んだ）：`@shima3/shljs`。npm は shljs を、shelljs、sha.js、sql.js に似すぎているとして断った（E403、似た名前で利用者を誤らせるパッケージを防ぐため）。スコープの付いた名前は、この検査を受けない。コマンドは `bin` で決まるので `shljs` のまま、`import ... from "shljs"` などは `src/hooks.js` が解決するので変わらない。スコープの付いたパッケージは既定で非公開として載せようとするので、`package.json` の `publishConfig` で `access` を `public` にする。変わるのは入れ方（`npm install -g @shima3/shljs`）と、`npm pack` のファイル名（`shima3-shljs-0.1.0.tgz`）と、入れた先（`node_modules/@shima3/shljs`）。
   - どのバージョンにするか、いつタグを押すかは、ユーザーが決める（まだ）。
   - `publish.yml` と、載せるものを作る `helpers.yml` の actions は、タグではなくコミットのハッシュで固定する。タグは動かせるので、`id-token: write` を持つワークフローでは、ハッシュがいちばん効く（S9 のレビュー、shima3/shljs#83）。新しいリリースにするときは、そのハッシュとバージョンを書く。`test.yml` は何も載せないので、タグのままにする。
   - npm 11.20 からは、パッケージの `postinstall` を、許さない限り走らせない（`allowScripts`）。四つのプラットフォームでは配ったヘルパーがあるので変わらないが、ほかのシステム（FreeBSD など）では cargo があっても作られない。そこで、対話モードの初めの知らせに、`npm run build-helper` を走らせるフォルダ（クローンか、npm が入れたパッケージ）を書く（S9 のレビュー、shima3/shljs#83）。

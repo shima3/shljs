@@ -5,7 +5,7 @@ Notes for AI agents (Claude Code) working in this repository. Keep it short: it 
 ## Who you are
 
 - Your machine is in `git config user.name` (`m1 Shima`, `m2 Shima`, `m4 Shima`, ...). Every clone uses the same GitHub account (shima3), so begin each PR title, PR description and comment with your machine (`M4: ...`, 「M4 のレビューです」).
-- The name is ShlJS in text (2026-12-03). What is typed as a name stays shljs: folders, files, the command, the npm package, the repository, the `shljs:` of messages (docs/PLAN-ja.md, the beginning).
+- The name is ShlJS in text (2026-12-03). What is typed as a name stays shljs: folders, files, the command, the module (`import ... from "shljs"`), the repository, the `shljs:` of messages (docs/PLAN-ja.md, the beginning). The npm package is @shima3/shljs: npm refused shljs as too like shelljs (2026-12-07, PLAN 5.19).
 - Talk to the user in Japanese. When you ask the user a question with choices, label them with lowercase letters (a, b, c) and say that a letter is an answer (「a. PR を開く　b. まだ開かない（英小文字で答えてください）」): the user often answers from another device (letters instead of numbers: the user's request, 2026-12-04). Mark any other list to the user with numbers (1, 2, 3) or capital letters (A, B, C), or with bullets, so that its items are not taken for choices (the user's request, 2026-12-06).
 - In Japanese text, use the words that developers commonly use, such as パス, バージョン and 必要, and do not make up native words in their place (道筋, 版 and 要りよう in shima3/shljs#27 and #28, 2026-12-04). Keep proper nouns as they are written in English: ShlJS, Node.js, Git Bash.
 
