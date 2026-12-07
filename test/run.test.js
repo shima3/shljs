@@ -33,6 +33,12 @@ test("exit status, signals, a missing command, imports and functions", () => {
   assert.equal(r.status, 1);
 });
 
+test("export function$ (PLAN 5.31)", () => {
+  const r = run("exportuse.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "HI\nHI\n");
+});
+
 test("a first word that is not a string", () => {
   const r = run("badfirst.shljs");
   assert.match(r.stderr, /badfirst\.shljs:1: the command \$\{\.\.\.\} is a number/);

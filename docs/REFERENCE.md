@@ -113,8 +113,9 @@ $ ls | upper
   each value it puts, as a string with a newline, to the standard output. In
   a pipeline, it is joined to the stages next to it (7).
 - It has no standard error: `console.error` writes to that of ShlJS.
-- A command function exported from a `.shljs` file is one where it is
-  imported too. A function of a plain JavaScript module becomes one with
+- A `.shljs` file exports one with `export function$ name(...)`,
+  `export default function$ name(...)` (with a name) or `export { name }`,
+  and it is one where it is imported too (`import command`). A function of a plain JavaScript module becomes one with
   `command` from `"shljs"`; write it as an `async function` that reads its
   input with `for await`, since ShlJS does not transpile it:
 
@@ -134,7 +135,7 @@ $ echo ABC | lower
 `command function name(...)`, the way of writing it before 2026-12-05, is an
 error that suggests `function$`.
 
-**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93); shima3/shljs#29, #30.
+**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93), 5.31; shima3/shljs#29, #30.
 
 ## 4. Data streams
 
@@ -728,6 +729,9 @@ A wildcard matches with case. A part without one (`sub` and `README.md` in
 | `zsh_like` | `no matches found`, status 1 | the locale's | `**/` crosses folders |
 | `shljs` | `no match`, status 1 | code points | as `*` |
 
+The three are written in ShlJS, in `lib/glob.shljs` of the package: read
+it as a model for one of your own.
+
 How `glob` is called, for one of your own:
 
 - `args` is `[pattern]`. A quoted character of the word comes with `\`
@@ -753,4 +757,4 @@ A command line too long for the system (on Windows, 32767 characters) is
 a `ShellError` with status 126 that suggests a pipe:
 `$ glob 'build/*.o' | xargs rm`.
 
-**Why:** PLAN 5.29; shima3/shljs#77.
+**Why:** PLAN 5.29, 5.31; shima3/shljs#77, #78.
