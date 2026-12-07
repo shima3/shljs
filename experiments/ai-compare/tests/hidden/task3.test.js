@@ -47,6 +47,12 @@ test("TEXT is not a pattern", async () => {
   assert.deepEqual(await search("\\s"), { status: 200, body: "re.txt:5:back\\slash\n" });
 });
 
+test("TEXT with a line break finds nothing, as no line has one", async () => {
+  await upload(s, "fruit.txt", "apple\ncherry\n");
+  assert.deepEqual(await search("apple\ncherry"), { status: 200, body: "" });
+  assert.deepEqual(await search("\n"), { status: 200, body: "" });
+});
+
 test("TEXT is not run", async () => {
   const marks = [token(), token(), token()];
   for (const q of [`'; touch ${marks[0]}; '`, `$(touch ${marks[1]})`, `\`touch ${marks[2]}\``]) {

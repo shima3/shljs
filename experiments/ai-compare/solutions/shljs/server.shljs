@@ -163,7 +163,8 @@ async function handle(req, res) {
   if (req.method === "GET" && path === "/search") {
     const q = url.searchParams.get("q");
     if (!q) return text(res, 400, "no q\n");
-    const names = (await list()).filter((n) => n.endsWith(".txt"));
+    // grep -F would take each line of q as a word; no line has a line break.
+    const names = q.includes("\n") ? [] : (await list()).filter((n) => n.endsWith(".txt"));
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
     if (names.length === 0) return res.end();
     let gone = false;
