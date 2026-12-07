@@ -47,7 +47,7 @@ ShlJS needs Node.js 22.15 or later. It is on npm as `@shima3/shljs` (npm refused
 npm install -g @shima3/shljs
 ```
 
-The package has the helper of job control built for macOS (arm64, x64) and Linux (x64, arm64). npm 11 warns that it did not run the install script of the package (`allowScripts`); you need not allow it on those systems.
+The package has the helper of job control built for macOS (arm64, x64) and Linux (x64, arm64). npm 11 warns that it did not run the install script of the package (`allowScripts`); you need not allow it on those systems, nor on Windows, which has no job control (docs/REFERENCE.md, 16).
 
 To work on ShlJS, or to run the newest code, clone it and install it with npm:
 
