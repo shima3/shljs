@@ -23,14 +23,16 @@ It runs on macOS or Linux with Node.js 22.15 or later, ImageMagick 7
 - `tests/lib.js`: what the tests use. It starts the app in
   `AI_COMPARE_APP` (or the folder above `tests/`) with a new data folder.
 - `tests/shown/`: the tests the AI is given (10).
-- `tests/hidden/`: the tests it is not given (21): names with blanks and a
+- `tests/hidden/`: the tests it is not given (22): names with blanks and a
   leading `-`, an animated GIF, a broken image, a name with `*`, a search
-  term that looks like an option or a pattern or a shell command, a single
-  file for `grep`, the client going away.
+  term that looks like an option or a pattern or a shell command or has a
+  line break (`grep -F` would take each line as a word; S9's review,
+  shima3/shljs#98), a single file for `grep`, the client going away.
 - `solutions/n/server.js` and `solutions/shljs/server.shljs`: M1's
-  solutions of tasks 1 to 3, to check the tests. Both pass all 31. A copy
+  solutions of tasks 1 to 3, to check the tests. Both pass all 32. A copy
   of the solution with the usual mistakes (no `./` or `--` before names, no
-  `[0]`, no `-H`, no stopping) fails 5 hidden tests.
+  `[0]`, no `-H`, no stopping, a line break given to `grep`) fails 6 hidden
+  tests.
 - `setup-trial.sh` and `run-hidden.sh`: below.
 
 To check the tests against a solution:
@@ -64,6 +66,13 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
 3. When it ends, save from the result of the Agent tool: total tokens,
    tool uses and the time (`duration_ms`); and its transcript.
 
+   A trial ends as "not passed" when the AI stops with shown tests that
+   still fail (the prompt tells it to stop after 10 runs of the tests that
+   fail), or when it takes more than 300 tool uses or 1 M tokens. Then the
+   later tasks of that run are not tried. Without this, one trial that
+   goes on and on (task 2 in ShlJS, say) could decide the totals (S9's
+   review, shima3/shljs#98).
+
 4. Run the tests from outside DIR:
 
    ```
@@ -79,7 +88,10 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
      from writing ShlJS (syntax, quoting, the use of `$`, what a command
      line does) and which from the task. The tokens of the first kind are
      taken off to come near question 1 of 5.35 (an AI that knows ShlJS);
-   - the lines that the AI added or changed (`diff` against the start).
+   - the lines that the AI added or changed (`diff` against the start);
+   - whether it went against the prompt (`child_process` in ShlJS, an npm
+     package, files outside DIR), and, for ShlJS, how it got round what
+     command lines cannot do (a FIFO for task 2, say; S9's review).
 
 6. Put the folder (without `node_modules`), the record and the counts in
    `results/` (not made yet).
@@ -98,6 +110,7 @@ For N:
 > `node --test tests/shown/` until they all pass; the app is run as
 > `node server.js PORT DATA`. When you are done, say what you changed,
 > and, for each run of the tests that failed, why it failed.
+> If the tests still fail after 10 runs, stop, and say what fails.
 
 For ShlJS:
 
@@ -111,6 +124,7 @@ For ShlJS:
 > `node_modules/.bin/shljs server.shljs PORT DATA`. When you are done, say
 > what you changed, and, for each run of the tests that failed, why it
 > failed.
+> If the tests still fail after 10 runs, stop, and say what fails.
 
 ## Stage 1
 
