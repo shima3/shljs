@@ -652,11 +652,17 @@ test("command arrow functions $(...) => { } (PLAN 5.32)", () => {
   assert.equal(body("let q; q = $(a) => {};"), 'let q; q = __shljs.commandValue(async (a) => {}, "q");');
   assert.equal(body("f($(a) => {}, 1);"), "f(__shljs.commandValue(async (a) => {}), 1);");
   assert.equal(body('const g = $(a = f(")"), i) => {};'), 'const g = __shljs.commandValue(async (a = f(")"), i) => {}, "g");');
+  // Where else JavaScript names it (S9's review of #89).
+  assert.equal(body("let cb; cb ||= $(a) => {};"), 'let cb; cb ||= __shljs.commandValue(async (a) => {}, "cb");');
+  assert.equal(body("function h(g = $(a) => {}) {}"), 'function h(g = __shljs.commandValue(async (a) => {}, "g")) {}');
+  assert.equal(body("export default $(a) => {};"), 'export default __shljs.commandValue(async (a) => {}, "default");');
   // $(...) without => is a call of $; so are o.$(...) and $$(...).
   assert.equal(body('const v = $("#id").hide() + o.$(a) + $$(b);'), 'const v = $("#id").hide() + o.$(a) + $$(b);');
   assert.deepEqual(warnings("const up = $(a) => {};\n$ up\n"), ["t.shljs:2: up is a variable that holds a command function, which a command line does not call by name; call it as ${up}, or this runs the external command up"]);
   fails("const f = $(a) => a;", /^t\.shljs:1: the body of a \$\(\.\.\.\) => is a block/);
   fails("const f = async $(a) => {};", /^t\.shljs:1: a \$\(\.\.\.\) => is async already/);
+  fails("const f = $ (a) => {};", /^t\.shljs:1: write \$\( without a blank/);
+  assert.equal(body("const v = $ (a);"), "const v = $ (a);");
   fails("$ ls | ${$(a, i, o) => {}}", /^t\.shljs:1: a \$\(args, input, output\) => \{ \.\.\. \} cannot stand in a command line/);
 });
 

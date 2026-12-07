@@ -31,7 +31,9 @@ function declaredFunction(d, scope) {
 }
 
 // The name JavaScript gives an arrow function where it stands: that of the
-// variable, the property, the field or the assigned name (PLAN 5.32).
+// variable, the property, the field, the assigned name (also by ||=, &&=
+// and ??=), the default value of a name, or "default" of export default
+// (PLAN 5.32, S9's review of #89).
 function arrowName(node) {
   const p = node.parent;
   const key = (k, computed) => (!computed && k.type === "Identifier" ? k.name : !computed && k.type === "Literal" ? String(k.value) : null);
@@ -39,7 +41,9 @@ function arrowName(node) {
   if (p.type === "VariableDeclarator" && p.init === node && p.id.type === "Identifier") return p.id.name;
   if (p.type === "Property" && p.value === node && p.kind === "init") return key(p.key, p.computed);
   if (p.type === "PropertyDefinition" && p.value === node) return key(p.key, p.computed);
-  if (p.type === "AssignmentExpression" && p.right === node && p.operator === "=" && p.left.type === "Identifier") return p.left.name;
+  if (p.type === "AssignmentExpression" && p.right === node && ["=", "||=", "&&=", "??="].includes(p.operator) && p.left.type === "Identifier") return p.left.name;
+  if (p.type === "AssignmentPattern" && p.right === node && p.left.type === "Identifier") return p.left.name;
+  if (p.type === "ExportDefaultDeclaration" && p.declaration === node) return "default";
   return null;
 }
 

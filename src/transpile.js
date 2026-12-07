@@ -44,7 +44,10 @@ const isIdChar = (c) => /[A-Za-z0-9_$\u0080-￿]/.test(c);
 const isBlank = (c) => c === " " || c === "\t";
 
 // The `)` that closes the `(` at i in src, or -1: it skips strings,
-// template literals, comments and nested brackets (PLAN 5.32).
+// template literals, comments and nested brackets (PLAN 5.32). It does not
+// know regular expressions, which need the token before them to be told
+// from a division: a `)` in one (`$(a = /\)/, i) =>`) ends the list too
+// soon, and the arrow stays a call (S9's review of #89).
 function closeParen(src, i) {
   const open = [];
   for (let j = i; j < src.length; j++) {
@@ -359,6 +362,17 @@ class Scanner {
         if (word === "do") this.doPending[this.stack.length] = (this.doPending[this.stack.length] ?? 0) + 1;
         if (word === "function$" && this.commandFunction(s)) continue;
         if (word === "$" && src[this.i] === "(" && this.commandArrow(s)) continue;
+        // `$ (...) =>` with a blank, as `function (` is written (S9's
+        // review of #89).
+        if (word === "$" && this.lineKind() === "js") {
+          const m = /^[ \t]+\(/.exec(src.slice(this.i, this.i + 40));
+          if (m) {
+            const close = closeParen(src, this.i + m[0].length - 1);
+            if (close >= 0 && /^[ \t]*=>/.test(src.slice(close + 1, close + 40))) {
+              throw this.error("write $( without a blank: $(args, input, output) => { ... }", s);
+            }
+          }
+        }
         this.notCommandFunction(word, s);
         if (word === "import" && this.importCommand(s)) continue;
         if (word === "class") this.classPending = true;

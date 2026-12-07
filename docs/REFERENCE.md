@@ -170,8 +170,8 @@ $ ls | ${up}
 
 `$(a) => { ... }` is a syntax error in JavaScript, so no JavaScript changes
 meaning; `$(x)` without `=>` calls a function named `$`, as before. A body
-without braces, `async $(...) =>` and one in a `${...}` of a command line are
-errors.
+without braces, `async $(...) =>`, `$ (...) =>` with a blank and one in a
+`${...}` of a command line are errors.
 
 `command function name(...)`, the way of writing it before 2026-12-05, is an
 error that suggests `function$`.
