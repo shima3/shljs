@@ -90,7 +90,7 @@ test("an exception points into the .shljs files (PLAN 5.34)", () => {
   const r = run("sourcemap.shljs");
   assert.equal(r.stdout, "start\n");
   // The line of the throw, its column, and the line shown under the place.
-  assert.match(r.stderr, /sourcemap-lib\.shljs:3\n {2}return x\.y;\n {11}\^/);
+  assert.match(r.stderr, /sourcemap-lib\.shljs:3\r?\n {2}return x\.y;\r?\n {11}\^/);
   assert.match(r.stderr, /at y \(.*sourcemap-lib\.shljs:3:12\)/);
   assert.match(r.stderr, /sourcemap\.shljs:4:13\)/);
   assert.notEqual(r.status, 0);
