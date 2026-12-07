@@ -173,7 +173,9 @@ for await (const x of d) console.log(x);
   becomes the names that match it when the line runs (glob, section 20):
   `$ ls *.txt`, `$ cat "my dir"/*.txt`. The command function named `glob`
   in the scope of the line works it out; without one, the line is an error
-  that suggests `import command { bash_like as glob } from "shljs/glob"`.
+  that names the three of `shljs/glob` (`bash_like`, `zsh_like`, `shljs`)
+  and how to import one: `import command { bash_like as glob } from
+  "shljs/glob"`.
   A quoted `*` stays as it is (`'*'.txt`), and so does a `[` without its
   `]` (`$ [ -f x ]`).
 - `${expression}`: an external command gets the value as a string, and an
