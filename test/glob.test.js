@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isPattern, matches, unescape } from "../src/glob.js";
+import { isPattern, matches, unescape } from "../src/pattern.js";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 

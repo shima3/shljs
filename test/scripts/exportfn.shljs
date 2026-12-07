@@ -1,0 +1,8 @@
+// export function$ (PLAN 5.31): imported by exportuse.shljs.
+export function$ up(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
+}
+export default function$ twice(args, input, output) {
+  output.put(args[0]);
+  output.put(args[0]);
+}

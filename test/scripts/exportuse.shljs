@@ -1,0 +1,2 @@
+import command twice, { up } from "./exportfn.shljs";
+$ twice hi | up

@@ -238,7 +238,6 @@ test("command functions", () => {
     "async function g() { __shljs.command(f);\n  async function f(a, i, o) {}\n}");
   // `command` is still a name elsewhere.
   assert.equal(body("const command = 1;\nf(command)"), "const command = 1;\nf(command)");
-  fails("export function$ f(a, i, o) {}", /export function\$ is not supported yet/);
   // function$ is a name, unless a name follows on the same line (PLAN 5.20).
   assert.equal(body("let function$ = 1;\nfunction$ = function$ * 2;\nif (function$ in o) f(function$);\n"), "let function$ = 1;\nfunction$ = function$ * 2;\nif (function$ in o) f(function$);\n");
   assert.equal(body('import function$ from "./m.js";\n'), 'import function$ from "./m.js";\n');
@@ -603,5 +602,17 @@ test("pattern words (PLAN 5.29)", () => {
   ].join("\n"));
   fails("const glob = 1;\n$ ls *.js", /no glob is in scope/);
   assert.throws(() => transpile(g + "$ ls *.js", { file: "t.shljs", runtimeUrl: "rt", browser: true }), /\*\.js: glob is not made in the browser runtime yet/);
+});
+
+test("export function$ (PLAN 5.31)", () => {
+  assert.equal(t("export function$ f(a, i, o) {\n  $ echo\n}"), [
+    'import * as __shljs from "rt"; const __shljs_file = "t.shljs"; __shljs.command(f); export async function f(a, i, o) {',
+    '  await __shljs.run(__shljs_file, 2, ["echo"], []);',
+    "}",
+  ].join("\n"));
+  assert.equal(body("const x = 1; export default function$ g(a) {}"), "__shljs.command(g); const x = 1; export default async function g(a) {}");
+  assert.match(t("export default function$ g(a) {}"), /__shljs\.command\(g\); export default async function g/);
+  fails("export default function$(a) {}", /an exported function\$ needs a name/);
+  fails("{\n  export function$ f() {}\n}", /export function\$ can stand only at the top level/);
 });
 
