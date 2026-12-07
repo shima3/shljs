@@ -2,10 +2,28 @@
   "name": "shljs",
   "version": "0.1.0",
   "description": "Shell-like JavaScript: JavaScript with shell command lines",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shima3/shljs.git"
+  },
+  "homepage": "https://github.com/shima3/shljs#readme",
+  "bugs": {
+    "url": "https://github.com/shima3/shljs/issues"
+  },
   "type": "module",
   "bin": {
     "shljs": "bin/shljs.js"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "lib/",
+    "helper/",
+    "editors/",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=22.15"
   },
