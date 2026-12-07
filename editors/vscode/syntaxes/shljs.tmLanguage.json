@@ -207,8 +207,8 @@
           "name": "constant.character.escape.shljs"
         },
         {
-          "comment": "A closed class of glob (PLAN 5.29); a [ without its ] is a word ($ [ -f x ]).",
-          "match": "\\[[!^]?\\]?[^\\]\\s'\"`$|&;<>]*\\]",
+          "comment": "A closed class of glob (PLAN 5.29); a [ without its ] is a word ($ [ -f x ]). A class with \\ in it is left plain: \\] does not close it.",
+          "match": "\\[[!^]?\\]?[^\\]\\\\\\s'\"`$|&;<>]*\\]",
           "name": "keyword.operator.glob.shljs"
         },
         {

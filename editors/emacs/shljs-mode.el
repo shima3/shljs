@@ -218,8 +218,9 @@ For `syntax-propertize-extend-region-functions'."
                     (shljs--face q (match-end 0) 'shljs-escape-face)
                     (goto-char (match-end 0)))
                    ;; The wildcards of glob (PLAN 5.29): `*', `?' and a
-                   ;; closed `[...]' (a `[' without its `]' is a word).
-                   ((looking-at "[*?]\\|\\[[!^]?]?[^] \t\n'\"`$|&;<>]*]")
+                   ;; closed `[...]' (a `[' without its `]' is a word; one with
+                   ;; `\\' in it is left plain, since `\\]' does not close it).
+                   ((looking-at "[*?]\\|\\[[!^]?]?[^] \t\n'\"`$|&;<>\\\\]*]")
                     (shljs--face q (match-end 0) 'shljs-operator-face)
                     (goto-char (match-end 0)))
                    ((looking-at "[^ \t\n|&;<>'\"`$\\\\*?[]+\\|.")

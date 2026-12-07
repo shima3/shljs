@@ -177,7 +177,8 @@ for await (const x of d) console.log(x);
   that lists the imports of the three of `shljs/glob`, one a line
   (`import command { shljs as glob } from "shljs/glob";` first), and
   points to section 20 for how they differ. In the interactive mode, it
-  says to add the import to the rc file, and names it (14).
+  says to add the import to the rc file, and names it (14); with `--norc`
+  and no rc file of one's own, it says to start without `--norc`.
   A quoted `*` stays as it is (`'*'.txt`), and so does a `[` without its
   `]` (`$ [ -f x ]`).
 - `${expression}`: an external command gets the value as a string, and an

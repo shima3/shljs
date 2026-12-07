@@ -806,6 +806,11 @@ function generate(sc, edit, how, named) {
       const imports = ["shljs", "bash_like", "zsh_like"].map((n) => `  import command { ${n} as glob } from "shljs/glob";`).join("\n");
       // In the interactive mode an input cannot import: the rc file can
       // (PLAN 5.30, S9's review of #79).
+      // --norc without an rc file of one's own: the standard rc file has a
+      // glob (S9's review of #79).
+      if (sc.rcHint?.norc && !sc.rcHint.exists) {
+        throw sc.error(`${w.text} is a pattern, but no glob is in scope: --norc leaves out the standard rc file, which imports one. Start shljs without --norc, or quote it ('${w.text}') to pass it as text.`, w.at);
+      }
       throw sc.error(`${w.text} is a pattern, but no glob is in scope. Add one of these${sc.rcHint ? ` to the rc file (${sc.rcHint.path})${sc.rcHint.norc ? ", and start shljs without --norc" : ", and start shljs again"}` : ""}:\n${imports}\nor quote it ('${w.text}') to pass it as text. How they differ: docs/REFERENCE.md, section 20.`, w.at);
     }
     return `__shljs.pattern(glob, ${JSON.stringify(w.pattern)}, ${JSON.stringify(w.text)})`;
@@ -987,7 +992,7 @@ function keepLines(original, text) {
 // items having, for each pipeline of the line, the template of each stage
 // (see stageTemplate).
 //
-// With rcHint ({path, norc}), an input of the interactive mode: its errors
+// With rcHint ({path, norc, exists}), an input of the interactive mode: its errors
 // name the rc file, where imports go (PLAN 5.30).
 //
 // With browser, it is for the browser runtime, where a pattern word is an

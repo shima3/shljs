@@ -403,8 +403,11 @@ test("the standard rc file, and no import declarations in an input (PLAN 5.30)",
     "",
   ].join("\n"));
   assert.equal(r.stdout, "> > > 1\n> ");
-  const norc = withRc({}, "$ echo *.txt\n", "--norc");
+  const norc = withRc({ "rc.shljs": "const ok = 1;\n" }, "$ echo *.txt\n", "--norc");
   assert.match(norc.stderr, /Add one of these to the rc file \(.*rc\.shljs\), and start shljs without --norc:/);
+  // Without an rc file of one's own, the standard one has glob.
+  const bare = withRc({}, "$ echo *.txt\n", "--norc");
+  assert.equal(bare.stderr, "shljs: repl:1: *.txt is a pattern, but no glob is in scope: --norc leaves out the standard rc file, which imports one. Start shljs without --norc, or quote it ('*.txt') to pass it as text.\n");
 });
 
 test("shljs.prompt, shljs.mode, shljs.preexec and shljs.postexec (PLAN 5.20)", () => {
