@@ -17,6 +17,23 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const helper = findHelper();
 const skip = process.platform === "win32" ? "not on Windows" : !helper ? "no helper" : false;
 
+// SHLJS_JOB_HELPER comes first: the file it names, or none if there is no
+// such file (not one built or shipped). In a process of its own, as the
+// environment is read when findHelper runs; on every system, since it only
+// looks for files. (The built and the shipped one: the tests below, and
+// .github/workflows/helpers.yml.)
+test("findHelper and SHLJS_JOB_HELPER", () => {
+  const found = (value) => {
+    const code = `import { findHelper } from ${JSON.stringify(new URL("../src/helper.js", import.meta.url).href)}; console.log(JSON.stringify(findHelper()));`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, SHLJS_JOB_HELPER: value }, encoding: "utf8" });
+    assert.equal(r.stderr, "");
+    return JSON.parse(r.stdout);
+  };
+  const file = fileURLToPath(import.meta.url);
+  assert.equal(found(file), file);
+  assert.equal(found(join(root, "no-such-helper")), null);
+});
+
 // Runs the helper with args; returns the lines of its channel (fd 3).
 function runHelper(args) {
   return new Promise((resolve) => {
