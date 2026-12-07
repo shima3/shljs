@@ -168,6 +168,13 @@
       (should-not (assoc "in" index))
       (should-not (assoc "from" index)))))
 
+(ert-deftest shljs-function-dollar-expression ()
+  "An expression (PLAN 5.23): coloured, and in imenu."
+  (shljs-test-with "const f = function$ down(args, input, output) {\n  $ ls\n};\n"
+    (should (shljs-test-has 'font-lock-keyword-face "function$"))
+    (should (shljs-test-has 'font-lock-function-name-face "down"))
+    (should (assoc "down" (funcall imenu-create-index-function)))))
+
 (ert-deftest shljs-auto-mode ()
   (should (eq (cdr (assoc "\\.shljs\\'" auto-mode-alist)) 'shljs-mode)))
 

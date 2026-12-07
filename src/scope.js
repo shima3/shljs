@@ -168,6 +168,8 @@ function declare(scope, name) {
 // there); commands tells, for each, where its mark goes: {name, line, at},
 // where at is "prelude" (the top level), the position just after the `{` of
 // the block or function body that declares it, or null (a case of a switch).
+// exprCommands has the command functions that are expressions (PLAN 5.23),
+// as {start, end}.
 //
 // known has the names of the async functions that earlier inputs of the
 // interactive mode declared at the top level (PLAN 5.6): a call of such a
@@ -199,6 +201,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
   const around = [];
   const switches = [];
   const commands = [];
+  const exprCommands = [];
   // For await (PLAN 3.11, 5.5): the function that the visit is in (null at
   // the top level), whether it is in parameters, and what it found.
   let cur = null;
@@ -225,10 +228,12 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
       case "FunctionDeclaration":
       case "FunctionExpression":
       case "ArrowFunctionExpression": {
-        const command = node.type === "FunctionDeclaration" && fnStarts.has(node.start);
-        if (command) {
+        const command = node.type !== "ArrowFunctionExpression" && fnStarts.has(node.start);
+        if (command && node.type === "FunctionDeclaration") {
           commands.push({ name: node.id.name, line: node.loc.start.line, at: scope.insertAt ?? null });
         }
+        // An expression (PLAN 5.23): marked where it is.
+        if (command && node.type === "FunctionExpression") exprCommands.push({ start: node.start, end: node.end });
         const info = { node, kind: kindOf(node), command, cmdLine: null, forOfs: [] };
         infos.set(node, info);
         const s = newScope(scope);
@@ -428,7 +433,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
         : typeof commandName(program, name, new Set()) === "string" ? "command" : null;
     topCommands.set(name, command);
   }
-  return { found, named, hoisted, commands, top, topCommands, imports, dynImports, ...result };
+  return { found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, ...result };
 }
 
 // Whether node is where an expression statement begins.

@@ -1,0 +1,26 @@
+// function$ as an expression (PLAN 5.23), called by ${...} and an alias.
+const up = function$ up(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
+};
+$ printf 'a\nb\n' | ${up}
+const tag = (t) => function$ tagged(args, input, output) {
+  for (const x of input) output.put(`${t}${x}`);
+};
+$ printf 'c\n' | ${tag("> ")}
+const o = { low: function$ low(args, input, output) { for (const x of input) output.put(x.toLowerCase()); } };
+$ echo XY | ${o.low}
+function make() {
+  return function$ two(args) {
+    console.log("two", args.join(","));
+    return 3;
+  };
+}
+const two = make();
+try {
+  $ ${two} p q
+} catch (e) {
+  console.log("status", e.status);
+}
+$ alias UP=${up}
+$ echo alias | UP
+console.log(up.name);
