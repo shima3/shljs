@@ -1,0 +1,117 @@
+// shljs/glob (PLAN 5.29): command functions that expand a pattern word, to
+// import as glob: `import command { bash_like as glob } from "shljs/glob"`.
+// They are also models for a glob of one's own (REFERENCE.md, section 20).
+//
+// The walk through the folders is ported from consh-rs src/glob.rs
+// (shima3/conma, consh/rust, MIT License) on 2026-12-07; the matching is in
+// pattern.js.
+
+import { readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { command, cwd, windowsPath } from "./runtime.js";
+import { isPattern, matches, unescape } from "./pattern.js";
+
+export { escape, isPattern, matches, unescape } from "./pattern.js";
+
+const byCodePoints = (a, b) => {
+  const x = [...a];
+  const y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i].codePointAt(0) - y[i].codePointAt(0);
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+};
+
+// The entries of a folder, as written (dir is "" for the working
+// directory), or null if it cannot be read. A path of Git Bash (/c/Users)
+// is read as cd reads it (PLAN 5.8).
+function listdir(dir) {
+  try {
+    return readdirSync(resolve(cwd(), windowsPath(dir === "" ? "." : dir)), { withFileTypes: true });
+  } catch {
+    return null;
+  }
+}
+
+const join = (prefix, name) => (prefix === "" ? name : prefix.endsWith("/") ? prefix + name : `${prefix}/${name}`);
+
+// Whether a part of a pattern asks for names that begin with a dot.
+const dotted = (part) => part.startsWith(".") || part.startsWith("\\.");
+
+// The paths that match pattern, in the form written. globstar: whether a
+// part `**` crosses folders (zsh).
+export function expand(pattern, { globstar = false } = {}) {
+  const parts = pattern.split("/");
+  if (pattern.startsWith("/")) return walk(["/"], parts.slice(1), globstar);
+  return walk([""], parts, globstar);
+}
+
+function walk(prefixes, parts, globstar) {
+  for (let k = 0; k < parts.length && prefixes.length > 0; k++) {
+    const part = parts[k];
+    const last = k === parts.length - 1;
+    if (part === "") {
+      // A / at the end: folders only.
+      if (last) prefixes = prefixes.filter((p) => listdir(p) !== null).map((p) => join(p, ""));
+      continue;
+    }
+    if (globstar && part === "**" && !last) {
+      // `**/`: no folder or more, but those that begin with a dot.
+      const all = [];
+      const down = (p) => {
+        all.push(p);
+        for (const e of listdir(p) ?? []) if (e.isDirectory() && !e.name.startsWith(".")) down(join(p, e.name));
+      };
+      prefixes.forEach(down);
+      prefixes = all;
+      continue;
+    }
+    const out = [];
+    if (isPattern(part)) {
+      for (const p of prefixes) {
+        for (const e of listdir(p) ?? []) {
+          if (e.name.startsWith(".") && !dotted(part)) continue;
+          if (matches(part, e.name)) out.push(join(p, e.name));
+        }
+      }
+    } else {
+      const name = unescape(part);
+      for (const p of prefixes) {
+        if (!last) out.push(join(p, name));
+        else if (name === "." || name === ".." || (listdir(p) ?? []).some((e) => e.name === name)) out.push(join(p, name));
+      }
+    }
+    prefixes = out;
+  }
+  return prefixes;
+}
+
+// A command function that expands each of its arguments. noMatch: null to
+// give the word as written, else the message of a failure.
+function make(name, { noMatch, compare, globstar }) {
+  const f = async (args, input, output) => {
+    for (const a of args) {
+      const p = String(a);
+      const names = expand(p, { globstar }).sort(compare);
+      if (names.length > 0) {
+        for (const n of names) await output.put(n);
+      } else if (noMatch === null) {
+        await output.put(unescape(p));
+      } else {
+        process.stderr.write(`shljs: glob: ${noMatch}: ${unescape(p)}\n`);
+        return 1;
+      }
+    }
+    return 0;
+  };
+  Object.defineProperty(f, "name", { value: name });
+  command(f);
+  return f;
+}
+
+const locale = new Intl.Collator().compare;
+
+export const bash_like = make("bash_like", { noMatch: null, compare: locale, globstar: false });
+export const zsh_like = make("zsh_like", { noMatch: "no matches found", compare: locale, globstar: true });
+export const shljs = make("shljs", { noMatch: "no match", compare: byCodePoints, globstar: false });

@@ -705,7 +705,7 @@ function codePageDecoder() {
 // A directory for cd. On Windows, a path of Git Bash (`/c/Users`) becomes one
 // of Windows (`C:\Users`); others (`/tmp`) go through cygpath when there is one
 // (PLAN 5.8).
-function windowsPath(dir) {
+export function windowsPath(dir) {
   if (!windows || !dir.startsWith("/")) return dir;
   const m = /^\/([A-Za-z])(\/.*)?$/.exec(dir);
   if (m) return `${m[1].toUpperCase()}:\\${(m[2] ?? "").slice(1).replaceAll("/", "\\")}`;
@@ -1018,6 +1018,7 @@ async function settle(started, statusOf, file, line, interrupted) {
 // template literals) and Values (`${...}`); redirs are {fd, op, target}; rest
 // has the later commands of a pipeline, as [words, redirs] each.
 export async function run(file, line, words, redirs = [], rest = []) {
+  [words, redirs, rest] = await expandPatterns(file, line, [words, redirs, rest]);
   if (words[0] instanceof Builtin && words[0].name !== "env" && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
   await execute(prepare(file, line, [[words, redirs], ...rest], null));
 }
@@ -1238,9 +1239,61 @@ async function runAlias(name, words, fail, print) {
 
 // Runs one pipeline of a list: [words, redirs, rest] as run takes them.
 // With sink, the `>$` of the pipeline (if it has one) goes into it.
-function runPipeline(file, line, [words, redirs = [], rest = []], sink = null) {
+async function runPipeline(file, line, args, sink = null) {
+  const [words, redirs, rest] = await expandPatterns(file, line, args);
   if (words[0] instanceof Builtin && words[0].name !== "env" && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
   return execute(prepare(file, line, [[words, redirs], ...rest], sink));
+}
+
+// A pattern word (PLAN 5.29): fn is the command function glob in the scope
+// of the line, pattern the word with \ before its quoted characters, and
+// text the word as written.
+class Pattern {
+  constructor(fn, pattern, text) { this.fn = fn; this.pattern = pattern; this.text = text; }
+}
+export const pattern = (fn, p, text) => new Pattern(fn, p, text);
+
+// The names of a pattern word: what glob puts, when it returns 0.
+async function globWord(file, line, p) {
+  if (!isCommand(p.fn)) {
+    throw new TypeError(`${file}:${line}: glob is ${typeof p.fn === "function" ? "a function that is not a command function" : describe(p.fn)}; it expands ${p.text}, and must be a command function (as those of "shljs/glob")`);
+  }
+  const names = [];
+  const items = [[null, () => [[new Value(p.fn), p.pattern], [{ fd: 1, op: ">$" }]]]];
+  try {
+    await capture(file, line, items, { count: Infinity, assign: (v) => names.push(...v.map(String)) });
+  } catch (e) {
+    if (!(e instanceof ShellError)) throw e;
+    throw new ShellError(`glob ${p.text}: exit status ${e.status}`, { status: e.status, command: ["glob", p.pattern], file, line });
+  }
+  return names;
+}
+
+// The words and redirections of a pipeline with its pattern words expanded
+// (PLAN 5.29): a word becomes its names, and the file of a redirection must
+// be one name.
+async function expandPatterns(file, line, [words, redirs = [], rest = []]) {
+  const has = (st) => st[0].some((w) => w instanceof Pattern) || (st[1] ?? []).some((r) => r.target instanceof Pattern);
+  const stages = [[words, redirs], ...rest];
+  if (!stages.some(has)) return [words, redirs, rest];
+  const out = [];
+  for (const [ws, rs = []] of stages) {
+    const ws2 = [];
+    for (const w of ws) {
+      if (w instanceof Pattern) ws2.push(...await globWord(file, line, w));
+      else ws2.push(w);
+    }
+    const rs2 = [];
+    for (const r of rs) {
+      if (!(r.target instanceof Pattern)) { rs2.push(r); continue; }
+      const names = await globWord(file, line, r.target);
+      if (names.length !== 1) throw new ShellError(`${r.target.text}: ambiguous redirect`, { status: 1, command: ["glob", r.target.pattern], file, line });
+      rs2.push({ ...r, target: names[0] });
+    }
+    if (ws2.length === 0) throw new ShellError(`${ws.find((w) => w instanceof Pattern).text}: no command is left after glob`, { status: 1, command: [], file, line });
+    out.push([ws2, rs2]);
+  }
+  return [out[0][0], out[0][1], out.slice(1)];
 }
 
 // Whether a pipeline ([words, redirs, rest] as run takes them) has `>$`.

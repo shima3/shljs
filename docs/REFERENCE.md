@@ -43,6 +43,7 @@ names them (`PLAN 3.5`).
 17. [The browser runtime and its server](#17-the-browser-runtime-and-its-server)
 18. [Editors](#18-editors)
 19. [Benchmarks](#19-benchmarks)
+20. [Glob](#20-glob)
 
 ## 1. Command lines
 
@@ -167,11 +168,18 @@ for await (const x of d) console.log(x);
 
 ## 5. Words and expansion
 
-- A bare word is a string. Glob is not made yet: a bare `*` or `?` is an
-  error that asks to quote it.
+- A bare word is a string.
+- A word with `*`, `?` or a closed `[...]` outside quotes is a pattern, and
+  becomes the names that match it when the line runs (glob, section 20):
+  `$ ls *.txt`, `$ cat "my dir"/*.txt`. The command function named `glob`
+  in the scope of the line works it out; without one, the line is an error
+  that suggests `import command { bash_like as glob } from "shljs/glob"`.
+  A quoted `*` stays as it is (`'*'.txt`), and so does a `[` without its
+  `]` (`$ [ -f x ]`).
 - `${expression}`: an external command gets the value as a string, and an
   array as one argument for each element. A command function gets the value
-  as it is. There is no glob and no splitting of the value.
+  as it is. There is no glob and no splitting of the value; to expand a
+  pattern in a value, call `glob` as a command: `$ glob ${pat} >$ [...names]`.
 - A template literal `` `a${x}b` `` is one word, the joined string. A bare
   word joined with `${...}` (`a${x}b`) is an error that asks for one.
 - `'...'` and `"..."` are quotes; `${...}` in `"..."` is not expanded. In
@@ -189,7 +197,7 @@ for await (const x of d) console.log(x);
   `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
   the syntax of sh, which ShlJS does not take.
 
-**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93); the value `undefined` is open (PLAN 6).
+**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93), 5.29; the value `undefined` is open (PLAN 6).
 
 ## 6. Redirections
 
@@ -218,6 +226,8 @@ The same for external commands and command functions:
 - Lines are read as UTF-8 (on Windows, 16), without `\n` or `\r\n` at
   their ends; a last line without a newline is a line.
 - A line has one `>$` at most.
+- A pattern as the file (`> out*.txt`, `< *.log`) must give one name; none
+  or two or more are an error (`ambiguous redirect`, status 1).
 - `>$ name` assigns to the variable if a scope that the line sees declares
   it, and else declares it with `let` in the block of the line. A `const` is
   an error.
@@ -243,7 +253,7 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
   (`$ grep -c x f >$ [n] && echo ${n}`); a pipeline that does not run
   (after `&&` or `||`) sets nothing.
 
-**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93).
+**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93), 5.29.
 
 ## 7. Between the stages of a pipeline
 
@@ -538,6 +548,13 @@ and PowerShell.
   the console ends as that command does (Node.js does not end on Ctrl-Z).
 - There are no signals and no job control. External commands in a pipeline
   are joined by ShlJS, which passes the bytes on.
+- Glob (section 20) separates names with `/` only: write `C:/Users/*`, not
+  `C:\Users\*` (there `\` keeps the next character as it is). A pattern of
+  Git Bash (`/c/Users/*`) is read through the conversion of `cd`, and the
+  names keep the form written. Matching keeps case, as bash in Git Bash
+  does, and looks at a leading `.`, not at the hidden attribute. A command
+  line is at most 32767 characters on Windows: for many names, pass them
+  through a pipe (`$ glob 'build/*.o' | xargs rm`).
 
 **Why:** PLAN 5.3, 5.8 (as of 4c86a93), 6; shima3/shljs#1–#4, #59, #60.
 
@@ -654,3 +671,55 @@ same form, and against Node.js for plain JavaScript (bench/README.md). CI
 does not run it.
 
 **Why:** PLAN 5.16 (as of 4c86a93); shima3/shljs#26.
+
+## 20. Glob
+
+A pattern word (section 5) is expanded by the command function named
+`glob` where the line stands, as a bare first word finds a command function
+(section 13): a `function$ glob` or a name of `import command`. The module
+`shljs/glob` has three to choose from:
+
+```js
+import command { bash_like as glob } from "shljs/glob";
+$ ls *.txt
+```
+
+In the interactive mode, the import can be in the rc file. A script that
+uses a `glob` of its own should carry its definition (or the import of it),
+so that it runs on other machines as it does on yours.
+
+All three take `*` (any characters but `/`), `?` (one character but `/`),
+`[abc]`, `[a-z]`, `[!abc]` and `[^abc]`, part by part between `/`, and give
+the names in the form written (`src/*.js` gives `src/a.js`). A name that
+begins with `.` matches only a part that begins with `.`; `.` and `..`
+never match. None of them has `{a,b}`, `~` or extended patterns. They are
+like bash and zsh, not the same, and may change.
+
+| | No match | Order | `**` |
+|---|---|---|---|
+| `bash_like` | the word as written, status 0 | the locale's (`Intl.Collator`) | as `*` |
+| `zsh_like` | `no matches found`, status 1 | the locale's | `**/` crosses folders |
+| `shljs` | `no match`, status 1 | code points | as `*` |
+
+How `glob` is called, for one of your own:
+
+- `args` is `[pattern]`. A quoted character of the word comes with `\`
+  before it when it is one of `*?[]!^-\`: `"a*"/*.txt` gives
+  `a\*/*.txt`. Called as a command (`$ glob ${pat}`), it gets the value as
+  it is, so `\` escapes there too.
+- `cwd()` (from `"shljs"`) is the working directory of the line.
+- The values it puts replace the word, in order, as strings; none removes
+  the word.
+- Status 0 uses them. Another status fails the line before it runs, with a
+  `ShellError` of that status (`||` catches it); the function writes its
+  own message to the standard error.
+- It is called once for each pattern word, when its pipeline runs.
+
+`shljs/glob` also exports `matches(pattern, name)` (whether a part
+matches a name), `unescape(pattern)` and `isPattern(pattern)`.
+
+A pattern is text, not expanded, in `${...}`, template literals,
+`NAME=value` before a command, and the values of `export` and `alias`.
+Not made: glob in the browser runtime, where a pattern word is an error.
+
+**Why:** PLAN 5.29; shima3/shljs#77.

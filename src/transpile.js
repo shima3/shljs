@@ -7,6 +7,7 @@
 import { isBuiltin as isBuiltinModule } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { escape as escapePattern, isPattern } from "./pattern.js";
 import { analyze } from "./scope.js";
 
 export class TranspileError extends Error {
@@ -457,7 +458,11 @@ function parseCommandLine(sc, pos) {
   let stages = [];
   let words = [];
   let redirs = [];
-  let word = null; // {value, quoted, plain}: plain is the length of the text before the first quoted part
+  // word: {value, quoted, plain, pat, wild, at}: plain is the length of
+  // the text before the first quoted part; pat is the text with \ before
+  // the quoted characters that glob would take as wildcards, wild whether
+  // a bare *, ? or [ is in it (PLAN 5.29), at where it begins.
+  let word = null;
   let pending = null; // a redirection waiting for its word
   // Whether a word here can be a `NAME=value` before the command (PLAN 5.12).
   const beforeCommand = () => !pending && words.every((w) => w.type === "assign");
@@ -465,6 +470,8 @@ function parseCommandLine(sc, pos) {
   const finish = () => {
     if (!word) return;
     const m = word.value.type === "literal" && beforeCommand() && NAME_IS.exec(word.value.text);
+    // A pattern word (PLAN 5.29): {type: "literal", text, pattern, at}.
+    if (word.wild && word.value.type === "literal" && isPattern(word.pat)) word.value = { ...word.value, pattern: word.pat, at: word.at };
     if (pending) { pending.target = word.value; redirs.push(pending); pending = null; }
     else if (m && m[0].length <= word.plain) words.push({ type: "assign", name: m[1], value: { type: "literal", text: word.value.text.slice(m[0].length) } });
     else words.push(word.quoted && word.value.type === "literal" ? { ...word.value, quoted: true } : word.value);
@@ -472,8 +479,10 @@ function parseCommandLine(sc, pos) {
   };
   const addLiteral = (text, at, quoted = false) => {
     if (word && word.value.type !== "literal") throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
-    if (!word) word = { value: { type: "literal", text: "" }, quoted: false, plain: 0 };
+    if (!word) word = { value: { type: "literal", text: "" }, quoted: false, plain: 0, pat: "", wild: false, at };
     word.value.text += text;
+    word.pat += quoted ? escapePattern(text) : text;
+    if (!quoted && /[*?[]/.test(text)) word.wild = true;
     if (quoted) word.quoted = true;
     else if (!word.quoted) word.plain = word.value.text.length;
   };
@@ -646,9 +655,6 @@ function parseCommandLine(sc, pos) {
     if (c === "(" || c === ")") {
       throw sc.error(`'${c}' in a command line is not supported; quote it to pass it as text`, i);
     }
-    if (c === "*" || c === "?") {
-      throw sc.error(`'${c}' (glob) in a command line is not supported yet; quote it to pass it as text`, i);
-    }
     addLiteral(c, i);
     i++;
   }
@@ -784,6 +790,17 @@ function generate(sc, edit, how, named) {
   const { cmd, line } = edit;
   let capture = null;
   const templates = [];
+  // The code of a word of a command or of the file of a redirection: a
+  // pattern word is expanded by the command function glob in scope (PLAN
+  // 5.29).
+  const word = (w) => {
+    if (!w.pattern) return wordCode(w);
+    if (sc.browser) throw sc.error(`${w.text}: glob is not made in the browser runtime yet; quote the word to pass it as text`, w.at);
+    if (typeof named("glob") !== "string") {
+      throw sc.error(`${w.text} is a pattern, and no command function glob is in scope; import one, as import command { bash_like as glob } from "shljs/glob", or quote the word to pass it as text`, w.at);
+    }
+    return `__shljs.pattern(glob, ${JSON.stringify(w.pattern)}, ${JSON.stringify(w.text)})`;
+  };
   // The code of the word that names the command of a stage, not a built-in
   // (PLAN 5.18, 5.20).
   const command = (w) => {
@@ -791,7 +808,7 @@ function generate(sc, edit, how, named) {
     const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
     if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
     if (kind) return `__shljs.lookup(${JSON.stringify(w.text)}, [${kind.spaces.join(", ")}])`;
-    return wordCode(w);
+    return word(w);
   };
   // The words of `env ...` (PLAN 5.21): its options and NAME=value, then
   // the command, which is named as the first word of a stage is: a command
@@ -808,12 +825,12 @@ function generate(sc, edit, how, named) {
       const w = ws[k];
       if (w.type === "literal" && !w.quoted && (w.text === "-u" || w.text === "-C")) {
         if (k + 1 >= at && !(k + 1 < ws.length)) throw sc.error(`env: ${w.text} needs ${w.text === "-u" ? "a NAME" : "a DIR"} after it`, edit.start);
-        out.push(JSON.stringify(w.text), wordCode(ws[++k]));
+        out.push(JSON.stringify(w.text), word(ws[++k]));
       } else if (w.type === "literal" && !w.quoted && NAME_VALUE.test(w.text)) {
         const n = w.text.slice(0, w.text.indexOf("="));
         out.push(`__shljs.assign(${JSON.stringify(n)}, ${JSON.stringify(w.text.slice(n.length + 1))})`);
       } else {
-        out.push(wordCode(w));
+        out.push(word(w));
       }
     }
     if (at >= ws.length) return out;
@@ -825,7 +842,7 @@ function generate(sc, edit, how, named) {
     } else {
       out.push(command(c));
     }
-    for (const w of ws.slice(at + 1)) out.push(wordCode(w));
+    for (const w of ws.slice(at + 1)) out.push(word(w));
     return out;
   };
   const pipeline = (item) => item.stages.map((st) => {
@@ -858,19 +875,21 @@ function generate(sc, edit, how, named) {
     // when it runs (PLAN 5.20).
     const first = (w) => (words0 ? `__shljs.builtin(${JSON.stringify(w.text)})` : command(w));
     const ws = words0 ?? st.words;
+    // The values of export and alias are text (PLAN 5.29).
+    const textOnly = words0 !== null && (ws[0].text === "export" || ws[0].text === "alias");
     let words;
     if (words0 && ws[0].text === "env") {
       words = envWords(ws, st);
     } else {
       words = words0 && aliasF(ws)
         ? [first(ws[0]), ...ws.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
-        : ws.map((w, k) => (k === 0 ? first(w) : wordCode(w)));
+        : ws.map((w, k) => (k === 0 ? first(w) : textOnly ? wordCode(w) : word(w)));
     }
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
       if (r.op === "<$") return `{ fd: 0, op: "<$", target: __shljs.v(${r.target}) }`;
       if (r.op === ">&") return `{ fd: 2, op: ">&", target: 1 }`;
-      return `{ fd: ${r.fd}, op: ${JSON.stringify(r.op)}, target: ${wordCode(r.target)} }`;
+      return `{ fd: ${r.fd}, op: ${JSON.stringify(r.op)}, target: ${word(r.target)} }`;
     });
     // `NAME=value` before the command (PLAN 5.12), with the redirections.
     redirs.unshift(...st.env.map((e) => `{ op: "env", name: ${JSON.stringify(e.name)}, target: ${wordCode(e.value)} }`));
@@ -958,9 +977,13 @@ function keepLines(original, text) {
 // lines, for the server of the browser runtime (PLAN 5.26): {line, items},
 // items having, for each pipeline of the line, the template of each stage
 // (see stageTemplate).
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, templates = null }) {
+//
+// With browser, it is for the browser runtime, where a pattern word is an
+// error (PLAN 5.29).
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, templates = null, browser = false }) {
   const sc = new Scanner(src, file);
   sc.templates = templates;
+  sc.browser = browser;
   let edits;
   try {
     edits = sc.run();
@@ -1075,11 +1098,11 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
 // (PLAN 5.20): a relative path becomes a file URL; a package (or `#name`)
 // gets the prefix shljs-rc:, which the hooks (src/hooks.js) resolve as if the
 // rc file imported it. Other specifiers stay: URLs, absolute paths, builtin
-// modules and "shljs".
+// modules and the modules of ShlJS ("shljs", "shljs/glob", "shljs/server").
 export const RC_PREFIX = "shljs-rc:";
 function rcSpecifier(s, rcDir) {
   if (/^\.\.?\//.test(s)) return pathToFileURL(resolve(rcDir, s)).href;
-  if (s === "shljs" || s.startsWith("/") || s.includes(":") || isBuiltinModule(s)) return s;
+  if (s === "shljs" || s === "shljs/glob" || s === "shljs/server" || s.startsWith("/") || s.includes(":") || isBuiltinModule(s)) return s;
   return RC_PREFIX + s;
 }
 
