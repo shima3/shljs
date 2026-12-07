@@ -254,38 +254,72 @@ test("the server listens where listen says, and answers its addresses (PLAN 5.28
 
 // The limits of the requests (PLAN 5.27), on servers of their own. The
 // clients are told apart by X-Forwarded-For, which these servers trust.
-test("the limits of the requests that run commands (PLAN 5.27)", async () => {
+// Nothing here depends on the time that a command takes (#91, where a page's
+// tail -f took longer than 300 ms to end on Windows once): a command that
+// is not stopped makes the test run until its timeout.
+test("the limits of the requests that run commands (PLAN 5.27)", { timeout: 60000 }, async () => {
   mkdirSync(join(dir, "web-limits"));
-  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}", "$ tail -n 0 -f ${file}", "$ sh -c 'sleep 5; echo late'"].join("\n") + "\n");
+  writeFileSync(join(dir, "web-limits", "page.shljs"), ["$ sleep 1", "$ printf x >> ${file}", "$ printf x > ${file}", "$ tail -n 1 -f ${file}", "$ sh -c 'tail -n 0 -f tail.txt; echo late'"].join("\n") + "\n");
   const start = async (limits) => {
     const s = serve({ web: join(dir, "web-limits"), root: join(dir, "data"), allow: ["sleep", "printf", "tail", "sh"], limits, port: 0 });
     await new Promise((resolve) => s.once("listening", resolve));
     return s;
   };
-  const ask = async (s, line, words, { client = "10.0.0.1", redirs = [], signal } = {}) => {
+  // open() returns when the head of the answer has come. The server counts a
+  // request before it runs it, and sends the head with the first line, so
+  // the request counts from then on, and no test waits a time for it. end is
+  // a promise of the last line.
+  const open = async (s, line, words, { client = "10.0.0.1", redirs = [], signal } = {}) => {
     const res = await fetch(`http://127.0.0.1:${s.address().port}/shljs/run`, {
       method: "POST",
       signal,
       headers: { ...JSON_TYPE, "x-forwarded-for": `1.2.3.4, ${client}` },
       body: JSON.stringify({ file: "page.shljs", line, cwd: "/", stages: [{ item: 0, stage: 0, words, redirs }] }),
     });
-    const xs = (await res.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
-    return { status: res.status, retry: res.headers.get("retry-after"), end: xs.at(-1).end };
+    const end = res.text().then((t) => t.split("\n").filter(Boolean).map((l) => JSON.parse(l)).at(-1).end);
+    return { status: res.status, retry: res.headers.get("retry-after"), end };
   };
+  const ask = async (...xs) => {
+    const r = await open(...xs);
+    return { ...r, end: await r.end };
+  };
+  // A request whose page has gone counts until its commands have ended,
+  // which takes longer on Windows (taskkill): ask until the server runs it,
+  // instead of waiting a time (#91, where 300 ms was too short once). A
+  // refused request runs nothing. printf x > small.txt, again and again,
+  // leaves small.txt as it was.
+  const small = (client) => ({ client, redirs: [{ k: 0, target: "small.txt" }] });
+  const whenFree = async (s, client = "10.0.0.1") => {
+    const t0 = Date.now();
+    for (;;) {
+      const r = await ask(s, 3, ["printf", "x"], small(client));
+      if (!r.end.denied || Date.now() - t0 > 20000) return r;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+  };
+  // tail -n 1 -f prints the line of tail.txt at once, so that open() returns,
+  // and then runs until its page goes.
+  writeFileSync(join(dir, "data", "tail.txt"), "x\n");
+  const tailOf = (s, client, signal) => open(s, 4, ["tail", "-n", "1", "-f", "tail.txt"], { client, signal });
 
   const a = await start({ running: 2, runningPerClient: 1, fileSize: 20, trustProxy: true });
   try {
     // The requests running: one for a client, two in all. The client is the
     // last address of X-Forwarded-For, not the first (which it can write).
-    const first = ask(a, 1, ["sleep", "1"], { client: "10.0.0.1" });
-    await new Promise((ok) => setTimeout(ok, 200));
+    // tail -f runs until its page goes, so they are still running when the
+    // next requests come, however slow the machine is.
+    const pages = new AbortController();
+    const first = await tailOf(a, "10.0.0.1", pages.signal);
     assert.match((await ask(a, 1, ["sleep", "1"], { client: "10.0.0.1" })).end.denied, /as many commands for you/);
-    const second = ask(a, 1, ["sleep", "1"], { client: "10.0.0.2" });
-    await new Promise((ok) => setTimeout(ok, 200));
+    const second = await tailOf(a, "10.0.0.2", pages.signal);
     assert.match((await ask(a, 1, ["sleep", "1"], { client: "10.0.0.3" })).end.denied, /as many commands as it can/);
-    assert.deepEqual([(await first).end, (await second).end], [{ status: 0 }, { status: 0 }]);
+    pages.abort();
+    assert.deepEqual(await Promise.all([first, second].map((r) => r.end.catch((e) => e.name))), ["AbortError", "AbortError"]);
     // A request that has ended counts no more.
-    assert.deepEqual((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end, { status: 0 });
+    assert.deepEqual((await whenFree(a, "10.0.0.1")).end, { status: 0 });
+    assert.deepEqual((await whenFree(a, "10.0.0.2")).end, { status: 0 });
+    // A request runs until its commands end: sleep 1 ends with a status of 0.
+    assert.deepEqual((await ask(a, 1, ["sleep", "1"], { client: "10.0.0.3" })).end, { status: 0 });
     // >> to a file as large as fileSize is refused; > empties it first.
     writeFileSync(join(dir, "data", "large.txt"), "x".repeat(20));
     assert.match((await ask(a, 2, ["printf", "x"], { redirs: [{ k: 0, target: "large.txt" }] })).end.denied, /as large as the server lets it be \(20 bytes\)/);
@@ -295,45 +329,42 @@ test("the limits of the requests that run commands (PLAN 5.27)", async () => {
     // A page that goes stops its commands (PLAN 5.27): tail -f on a file
     // that does not grow ends, and counts no more (S9's review, #68).
     const page = new AbortController();
-    const watching = ask(a, 4, ["tail", "-n", "0", "-f", "small.txt"], { signal: page.signal }).catch((e) => e.name);
-    await new Promise((ok) => setTimeout(ok, 300));
-    assert.match((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end.denied, /as many commands for you/);
+    const watching = await tailOf(a, "10.0.0.1", page.signal);
+    assert.match((await ask(a, 3, ["printf", "x"], small("10.0.0.1"))).end.denied, /as many commands for you/);
     page.abort();
-    assert.equal(await watching, "AbortError");
-    await new Promise((ok) => setTimeout(ok, 300));
-    assert.deepEqual((await ask(a, 3, ["printf", "x"], { redirs: [{ k: 0, target: "small.txt" }] })).end, { status: 0 });
+    assert.equal(await watching.end.catch((e) => e.name), "AbortError");
+    assert.deepEqual((await whenFree(a)).end, { status: 0 });
   } finally {
     a.close();
   }
 
-  // maxTime: the commands of a request get SIGTERM after it.
+  // maxTime: the commands of a request get SIGTERM after it. tail -f does
+  // not end by itself, so that it has ended shows that it was stopped,
+  // however slow the machine is.
   const c = await start({ maxTime: 300 });
   try {
-    const t0 = Date.now();
-    const end = (await ask(c, 1, ["sleep", "1"])).end;
+    const end = (await ask(c, 4, ["tail", "-n", "1", "-f", "tail.txt"])).end;
     // On Windows, taskkill ends it with a status of its own.
     if (windows) assert.notEqual(end.status, 0);
     else assert.equal(end.signal, "SIGTERM");
-    assert.ok(Date.now() - t0 < 900, `stopped after ${Date.now() - t0} ms`);
     // The commands that a command started stop with it (S9's review, #69):
-    // sleep 5 does not keep the output open.
-    const t1 = Date.now();
-    const late = await ask(c, 5, ["sh", "-c", "sleep 5; echo late"]);
+    // the tail -f that sh started does not keep the output open.
+    const late = await ask(c, 5, ["sh", "-c", "tail -n 0 -f tail.txt; echo late"]);
     assert.notEqual(late.end.status, 0);
-    assert.ok(Date.now() - t1 < 2000, `stopped after ${Date.now() - t1} ms`);
   } finally {
     c.close();
   }
 
-  // Requests a second: 2 at once, then 1 a second; too many get 429.
-  const b = await start({ ratePerClient: 1, burstPerClient: 2 });
+  // Requests a second: 2 at once, then one in 100 seconds, so that the
+  // bucket does not fill again while the test runs; too many get 429.
+  const b = await start({ ratePerClient: 0.01, burstPerClient: 2 });
   try {
     const small = { redirs: [{ k: 0, target: "small.txt" }] };
     assert.equal((await ask(b, 3, ["printf", "x"], small)).status, 200);
     assert.equal((await ask(b, 3, ["printf", "x"], small)).status, 200);
     const third = await ask(b, 3, ["printf", "x"], small);
     assert.equal(third.status, 429);
-    assert.equal(third.retry, "1");
+    assert.ok(Number(third.retry) >= 1 && Number(third.retry) <= 100, `Retry-After: ${third.retry}`);
     assert.equal((await ask(b, 3, ["printf", "x"], { ...small, client: "10.0.0.9" })).status, 429, "X-Forwarded-For is not trusted unless trustProxy");
   } finally {
     b.close();
