@@ -40,6 +40,13 @@ test("function$ expressions (PLAN 5.23)", () => {
   assert.equal(r.status, 0);
 });
 
+test("command arrow functions (PLAN 5.32)", () => {
+  const r = run("arrow.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, ["A", "B", "up", "xy", "low", "> c", '""', "zero", "2", ""].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("export function$ (PLAN 5.31)", () => {
   const r = run("exportuse.shljs");
   assert.equal(r.stderr, "");
@@ -393,7 +400,7 @@ test("the standard rc file, and no import declarations in an input (PLAN 5.30)",
   // Without an rc file, the standard one imports glob.
   const none = withRc({}, "typeof glob\n$ echo a*.shljs\n");
   assert.equal(none.stderr, "");
-  assert.equal(none.stdout, "> 'function'\n> alias.shljs aliasbad.shljs args.shljs async.shljs\n> ");
+  assert.equal(none.stdout, "> 'function'\n> alias.shljs aliasbad.shljs args.shljs arrow.shljs async.shljs\n> ");
   // With an rc file, only that file runs.
   const own = withRc({ "rc.shljs": "const ok = 1;\n" }, "typeof glob\n");
   assert.equal(own.stdout, "> 'undefined'\n> ");

@@ -281,6 +281,22 @@ keyword `function' and a function name are."
       (setq found (shljs--function-p)))
     found))
 
+(defun shljs--match-arrow (limit)
+  "Find the next `$' of `$(args, input, output) =>' before LIMIT (PLAN 5.32).
+Only a one-line parameter list without parentheses in it; not a property
+\(`o.$('), a part of a name, a string, a comment or a command line."
+  (let (found)
+    (while (and (not found) (re-search-forward "\\(\\$\\)([^()\n]*)[ \t]*=>" limit t))
+      (let ((b (match-beginning 1)))
+        (setq found (and (not (memq (char-before b) '(?. ?$ ?_)))
+                         (not (and (char-before b) (eq (char-syntax (char-before b)) ?w)))
+                         (save-match-data
+                           (save-excursion
+                             (and (not (nth 8 (syntax-ppss b)))
+                                  (not (get-text-property b 'shljs-command))))))))
+      (unless found (goto-char (1+ (match-beginning 1)))))
+    found))
+
 (defun shljs--imenu-create-index ()
   "The index of js-mode, with the functions of `function$' first."
   (let ((index (js--imenu-create-index))
@@ -342,6 +358,7 @@ The end of a command line (`-l', `&') is not a JavaScript operator."
   (font-lock-add-keywords nil '((shljs--match-function
                                  (1 font-lock-keyword-face t)
                                  (2 font-lock-function-name-face t))
+                                (shljs--match-arrow (1 font-lock-keyword-face t))
                                 (shljs--fontify-commands))
                           'append))
 

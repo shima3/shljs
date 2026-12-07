@@ -98,6 +98,11 @@ function cases(name, js) {
     const e = tokenize(g, "const f = function$ down(a, i, o) {};");
     has(e, "function$", "storage.type.function.shljs");
     has(e, "down", "entity.name.function.shljs");
+    // A command arrow function (PLAN 5.32); not $(x), o.$(x) or $$(x).
+    has(tokenize(g, "const up = $(args, input, output) => {};"), "$", "storage.type.function.shljs");
+    for (const s of ['const v = $("#id");', "const v = o.$(a) => 1;", "const v = $$(a) => 1;"]) {
+      assert.ok(!tokenize(g, s).some(([, sc]) => sc.includes("storage.type.function.shljs")), s);
+    }
   });
 
   test(`grammar (${name}): a command line`, async () => {

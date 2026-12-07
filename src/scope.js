@@ -30,6 +30,19 @@ function declaredFunction(d, scope) {
   }
 }
 
+// The name JavaScript gives an arrow function where it stands: that of the
+// variable, the property, the field or the assigned name (PLAN 5.32).
+function arrowName(node) {
+  const p = node.parent;
+  const key = (k, computed) => (!computed && k.type === "Identifier" ? k.name : !computed && k.type === "Literal" ? String(k.value) : null);
+  if (!p) return null;
+  if (p.type === "VariableDeclarator" && p.init === node && p.id.type === "Identifier") return p.id.name;
+  if (p.type === "Property" && p.value === node && p.kind === "init") return key(p.key, p.computed);
+  if (p.type === "PropertyDefinition" && p.value === node) return key(p.key, p.computed);
+  if (p.type === "AssignmentExpression" && p.right === node && p.operator === "=" && p.left.type === "Identifier") return p.left.name;
+  return null;
+}
+
 // The `var` declarations of a function or the program, through its blocks
 // but not into nested functions.
 function hoistedVars(node, scope) {
@@ -231,12 +244,15 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
       case "FunctionDeclaration":
       case "FunctionExpression":
       case "ArrowFunctionExpression": {
-        const command = node.type !== "ArrowFunctionExpression" && fnStarts.has(node.start);
+        const command = fnStarts.has(node.start);
         if (command && node.type === "FunctionDeclaration") {
           commands.push({ name: node.id.name, line: node.loc.start.line, at: scope.insertAt ?? null });
         }
-        // An expression (PLAN 5.23): marked where it is.
-        if (command && node.type === "FunctionExpression") exprCommands.push({ start: node.start, end: node.end });
+        // An expression (PLAN 5.23, 5.32): marked where it is; an arrow
+        // gets the name JavaScript gives it (const up = $(...) => ...).
+        if (command && node.type !== "FunctionDeclaration") {
+          exprCommands.push({ start: node.start, end: node.end, name: node.type === "ArrowFunctionExpression" ? arrowName(node) : null });
+        }
         const info = { node, kind: kindOf(node), command, cmdLine: null, forOfs: [] };
         infos.set(node, info);
         const s = newScope(scope);
@@ -378,7 +394,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
         // external command still, with a warning (S9's review of #86).
         if (kind === "let" || kind === "const" || kind === "var") {
           const fn = s.fns.get(name);
-          return fn && fn.type === "FunctionExpression" && fnStarts.has(fn.start) ? { variable: true } : null;
+          return fn && fn.type !== "FunctionDeclaration" && fnStarts.has(fn.start) ? { variable: true } : null;
         }
         return null;
       }

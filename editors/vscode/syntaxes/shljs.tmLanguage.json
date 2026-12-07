@@ -15,6 +15,9 @@
           "include": "#command-function"
         },
         {
+          "include": "#command-arrow"
+        },
+        {
           "include": "#command-line"
         }
       ]
@@ -30,6 +33,15 @@
         },
         "2": {
           "name": "entity.name.function.shljs"
+        }
+      }
+    },
+    "command-arrow": {
+      "comment": "`$(args, input, output) =>` is a command arrow function (PLAN 5.32): its `$` is coloured as `function$` is. Only a one-line parameter list without parentheses in it is seen; `$(x)` without `=>` calls a function named $.",
+      "match": "(?<![\\w$.])(\\$)(?=\\([^()\\n]*\\)[ \\t]*=>)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.shljs"
         }
       }
     },

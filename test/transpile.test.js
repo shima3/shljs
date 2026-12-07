@@ -638,6 +638,28 @@ test("function$ expressions (PLAN 5.23)", () => {
   fails("const f = async function$ up(a) {};", /a function\$ is async already/);
 });
 
+test("command arrow functions $(...) => { } (PLAN 5.32)", () => {
+  assert.equal(body("const up = $(a, i, o) => {\n  for (const x of i) o.put(x);\n  $ echo\n};"), [
+    "const up = __shljs.commandValue(async (a, i, o) => {",
+    "  for await (const x of i) o.put(x);",
+    '  await __shljs.run(__shljs_file, 3, ["echo"], []);',
+    '}, "up");',
+  ].join("\n"));
+  // The names JavaScript gives: a property, a field, an assignment; none
+  // where it is passed.
+  assert.equal(body("const o = { low: $(a) => {} };"), 'const o = { low: __shljs.commandValue(async (a) => {}, "low") };');
+  assert.equal(body("class C { up = $() => {}; }"), 'class C { up = __shljs.commandValue(async () => {}, "up"); }');
+  assert.equal(body("let q; q = $(a) => {};"), 'let q; q = __shljs.commandValue(async (a) => {}, "q");');
+  assert.equal(body("f($(a) => {}, 1);"), "f(__shljs.commandValue(async (a) => {}), 1);");
+  assert.equal(body('const g = $(a = f(")"), i) => {};'), 'const g = __shljs.commandValue(async (a = f(")"), i) => {}, "g");');
+  // $(...) without => is a call of $; so are o.$(...) and $$(...).
+  assert.equal(body('const v = $("#id").hide() + o.$(a) + $$(b);'), 'const v = $("#id").hide() + o.$(a) + $$(b);');
+  assert.deepEqual(warnings("const up = $(a) => {};\n$ up\n"), ["t.shljs:2: up is a variable that holds a command function, which a command line does not call by name; call it as ${up}, or this runs the external command up"]);
+  fails("const f = $(a) => a;", /^t\.shljs:1: the body of a \$\(\.\.\.\) => is a block/);
+  fails("const f = async $(a) => {};", /^t\.shljs:1: a \$\(\.\.\.\) => is async already/);
+  fails("$ ls | ${$(a, i, o) => {}}", /^t\.shljs:1: a \$\(args, input, output\) => \{ \.\.\. \} cannot stand in a command line/);
+});
+
 test("export function$ (PLAN 5.31)", () => {
   assert.equal(t("export function$ f(a, i, o) {\n  $ echo\n}"), [
     'import * as __shljs from "rt"; const __shljs_file = "t.shljs"; __shljs.command(f); export async function f(a, i, o) {',

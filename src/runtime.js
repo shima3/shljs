@@ -146,9 +146,11 @@ export function command(f) {
   f[COMMAND] = true;
 }
 // command(f) that gives f back, for a function$ that is an expression (PLAN
-// 5.23). The transpiler calls it; "shljs" users have command().
-export function commandValue(f) {
+// 5.23) or a $(...) => (5.32), which gets the name of where it stands. The
+// transpiler calls it; "shljs" users have command().
+export function commandValue(f, name) {
   f[COMMAND] = true;
+  if (name !== undefined) Object.defineProperty(f, "name", { value: name, configurable: true });
   return f;
 }
 const isCommand = (f) => typeof f === "function" && f[COMMAND] === true;
