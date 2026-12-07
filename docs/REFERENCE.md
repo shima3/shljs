@@ -813,3 +813,22 @@ a `ShellError` with status 126 that suggests a pipe:
 `$ glob 'build/*.o' | xargs rm`.
 
 **Why:** PLAN 5.29, 5.31; shima3/shljs#77, #78.
+
+## 21. Test coverage
+
+```sh
+npm run coverage
+```
+
+runs the tests of `npm test` and measures which lines of the JavaScript
+of `bin/` and `src/` they run, with the coverage of Node.js
+(`--experimental-test-coverage`; no package is added). It prints, for each
+file, the percentage of lines, branches and functions, and the lines that
+no test ran. The `shljs` processes that the tests start are counted too.
+
+It does not measure `src/browser/runtime.js` (it runs in a browser), the
+helper (Rust), the editor modes, or the ShlJS of `lib/`: the transpiler
+makes no source map, so the numbers for a `.shljs` file would be wrong. CI does not run it, and there is no
+lower limit: it shows where tests could be added.
+
+**Why:** PLAN 5.33.
