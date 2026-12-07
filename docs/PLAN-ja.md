@@ -168,7 +168,7 @@ consh-rs（shima3/conma の `consh/rust`、MIT License）には、bash に近い
 14. macOS の外部コマンドどうしのパイプ：ヘルパーがあれば、OS のパイプでつなぐ。2026-12-04 にユーザーが決め、M1 が作った（5.15）。
 15. ConJS と比べるベンチマーク（`bench/`）。2026-12-04 にユーザーが頼み、M2 が作った（5.16）。
 16. エイリアス（`alias`、`unalias`）。2026-12-04 にユーザーが決め、M1 が作った（5.18）。
-17. 作ったヘルパーを配る：npm に載せるとき、macOS と Linux のヘルパーを CI で作ってパッケージに入れ、利用者に cargo を要らなくする。2026-12-05 にユーザーが選び、M1 が案を書いた（5.19）。npm に載せる前の部分（四つのヘルパーを作り、`npm pack` したパッケージに入れてテストするところまで）は、同じ日にユーザーが頼み、S5 が作った。npm に載せることは、まだ。
+17. 作ったヘルパーを配る：npm に載せるとき、macOS と Linux のヘルパーを CI で作ってパッケージに入れ、利用者に cargo を要らなくする。2026-12-05 にユーザーが選び、M1 が案を書いた（5.19）。npm に載せる前の部分（四つのヘルパーを作り、`npm pack` したパッケージに入れてテストするところまで）は、同じ日にユーザーが頼み、S5 が作った。npm に載せるワークフロー（`publish.yml`）と `package.json` の `files`、`repository` は、2026-12-07 にユーザーが頼み、M1 が作った。実際に載せることは、まだ（npm の設定とバージョンをユーザーが決める）。
 18. 対話モードの設定ファイル（`~/.config/shljs/rc.shljs`）。2026-12-05 にユーザーが決め、M1 が作った（5.20 の 1）。
 19. プロンプトと、走らせる前と後に出すもの（`shljs.prompt`、`shljs.mode`、`shljs.preexec`、`shljs.postexec`）。2026-12-05 にユーザーが決め、M1 が作った（5.20 の 2）。
 20. コマンド型関数を名前だけで呼ぶことと、`import command`。2026-12-05 にユーザーが決め、M1 が作った（5.20 の 3）。
@@ -346,7 +346,14 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 - 作るもの：macOS の arm64 と x64、Linux の x64 と arm64 の `shljs-job`。Linux は musl で静的にリンクする（`x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl`）。glibc のバージョンに左右されないため。Windows はジョブ制御がないので作らない（5.8）。ヘルパーは crate を使わないので、どれも `cargo build --release --target ...` で作る（作った）。
 - 作る所（作った）：`.github/workflows/helpers.yml`。手で起動したときと、ヘルパー（`helper/`）、`src/helper.js`、`test/jobs.test.js`、このワークフローを変えたプルリクエストと `main` への push で走る。四つを作り、`file` でアーキテクチャと（Linux では）静的にリンクしたことを確かめ、artifact に残す。
-- 載せる所（まだ）：npm に載せる GitHub Actions のワークフロー。タグを押したとき、macOS のランナーで二つ、Linux のランナー（x64 と arm64）で二つ作り、一つのジョブに集めて `npm publish --provenance` する。provenance で、どのコミットとワークフローから作ったかを npm に残す。
+- 載せる所（作った。2026-12-07、ユーザーが 1〜3 を作ることを選んだ）：npm に載せる GitHub Actions のワークフロー `.github/workflows/publish.yml`。
+  - `v0.1.0` のようなタグを push したとき走る。`helpers.yml` を `workflow_call` で呼んで、四つを作り、テストする（作り方を二か所に書かないため）。それが通ったら、一つのジョブに集めて `npm publish --provenance --access public` する。provenance で、どのコミットとワークフローから作ったかを npm に残す。
+  - タグと `package.json` の `version` が違えば、載せずに止まる。載せる前に `npm test` も走らせる。
+  - 手で起動したとき（workflow_dispatch）は `npm publish --dry-run` で、載せるものを確かめるだけにする。
+  - npm の token は使わず、trusted publishing（OIDC）で載せる。ジョブに `id-token: write` だけを足し、ほかのジョブは `contents: read` のまま。npmjs.com で、パッケージ shljs の trusted publisher に shima3/shljs と `publish.yml` を登録するのは、ユーザーがする（まだ）。初めて載せるとき、パッケージがまだ npm になければ登録できないかもしれない。そのときの載せ方は、ユーザーが決める。
+  - どのバージョンにするか、いつタグを押すかは、ユーザーが決める（まだ）。
+- パッケージに入れるもの（作った）：`package.json` の `files` で、`bin/`、`src/`、`lib/`、`helper/`、`editors/`、`docs/`、`README.md`、`LICENSE` に限る（`package.json` は npm が必ず入れる）。テスト、ベンチマーク、例、`.github`、`CLAUDE.md` は入れない。`helper/` の中では、`helper/.npmignore` が今のとおり `target/` を除く。cargo で作るときのために、Rust のソースは入れる。
+- `package.json` の `repository`、`homepage`、`bugs`（作った）：shima3/shljs を指す。provenance は、`repository` がワークフローのリポジトリと合うことを求める。
 - 入れ方：a に決めた（2026-12-05、ユーザー）。
   - a（作った）. 一つのパッケージに四つとも入れる（`helper/bin/darwin-arm64/shljs-job` など）。`helper/bin/` は `helper/.gitignore` で git に入れず、`helper/.npmignore`（`npm pack` は、これがあれば `.gitignore` の代わりに読む）でパッケージに入れる。一つ 0.5 MB ほど（M1 の macOS arm64 で 552 KB）で、合わせて約 2 MB。仕組みがいちばん小さい。
   - b（選ばなかった）. esbuild と同じく、プラットフォームごとのパッケージ（`os`、`cpu` を書いたもの）を `optionalDependencies` にする。npm は合うものだけを入れるので、落とす量が小さい。ただし、パッケージが五つになり、名前（scope）を取る必要がある。
