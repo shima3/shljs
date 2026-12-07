@@ -135,7 +135,9 @@ $ echo ABC | lower
 `function$ name(...) { ... }` is an expression too where JavaScript reads an
 expression, as `function` is: it gives a command function and declares no
 name outside it (the name is seen only in its body, where it is an external
-command). Call it by the variable it is in, with `${...}`, or with an alias:
+command). Call it by the variable it is in, with `${...}`, or with an alias.
+`$ up` where `up` is a variable that holds one runs an external command
+`up`, with a warning that says to write `${up}`:
 
 ```js
 const up = function$ up(args, input, output) {
