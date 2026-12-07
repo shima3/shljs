@@ -39,6 +39,17 @@
     (should (shljs-test-has 'default "-l"))
     (should (shljs-test-has 'default "out.txt"))))
 
+;; The wildcards of glob (PLAN 5.29).
+(ert-deftest shljs-glob ()
+  (shljs-test-with "$ ls src/*.[ch] ?x [!a]* '*' [ -f x ]\n"
+    (should (shljs-test-has 'shljs-operator-face "*"))
+    (should (shljs-test-has 'shljs-operator-face "[ch]"))
+    (should (shljs-test-has 'shljs-operator-face "?"))
+    (should (shljs-test-has 'shljs-operator-face "[!a]"))
+    (should (shljs-test-has 'font-lock-string-face "'*'"))
+    (should (shljs-test-has 'default "[ -f"))
+    (should (shljs-test-has 'default "src/"))))
+
 (ert-deftest shljs-block-builtins-quotes ()
   (shljs-test-with "function f() {\n  $ cd /tmp && echo 'it''s' \"c\\\"d\" 2>&1 &\n  return 1;\n}\n"
     (should (shljs-test-has 'shljs-builtin-face "cd"))

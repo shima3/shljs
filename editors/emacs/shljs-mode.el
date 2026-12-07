@@ -217,7 +217,12 @@ For `syntax-propertize-extend-region-functions'."
                    ((looking-at "\\\\.")
                     (shljs--face q (match-end 0) 'shljs-escape-face)
                     (goto-char (match-end 0)))
-                   ((looking-at "[^ \t\n|&;<>'\"`$\\\\]+\\|.")
+                   ;; The wildcards of glob (PLAN 5.29): `*', `?' and a
+                   ;; closed `[...]' (a `[' without its `]' is a word).
+                   ((looking-at "[*?]\\|\\[[!^]?]?[^] \t\n'\"`$|&;<>]*]")
+                    (shljs--face q (match-end 0) 'shljs-operator-face)
+                    (goto-char (match-end 0)))
+                   ((looking-at "[^ \t\n|&;<>'\"`$\\\\*?[]+\\|.")
                     ;; Plain characters: not JavaScript (js-mode coloured
                     ;; `for' in `$ echo for').
                     (shljs--face q (match-end 0) 'default)
