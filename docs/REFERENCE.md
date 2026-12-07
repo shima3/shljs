@@ -366,6 +366,8 @@ shljs --version                # print "shljs 0.1.0", the version of package.jso
   (prompt `$ `, where it needs none).
 - `let` and the other declarations of an input stay for the later inputs.
   An input that is not a whole statement is read on.
+- An input cannot have `import` declarations (`import command` too): it is
+  an error that suggests the rc file (14), or `await import(...)`.
 - In the interactive mode, an uncaught `ShellError` is written as
   `shljs: message`, and the next input is read. Another exception is shown
   as `Uncaught ...`.
@@ -375,7 +377,7 @@ shljs --version                # print "shljs 0.1.0", the version of package.jso
   each after the input before it ended; commands cannot read that input.
 - The rc file and the settings: 14. Job control: 15.
 
-**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93).
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30.
 
 ## 13. The names of commands, and aliases
 
@@ -466,7 +468,17 @@ $ alias ll='ls -l'
 - A failure is shown with the file and the line, and the interactive mode
   goes on without the rest of the file, as a script stops: write a command
   that may fail as `$ ssh-add || true`, or in `try { ... } catch {}`.
-- A missing rc file says nothing.
+- Without an rc file, the interactive mode runs the standard rc file of
+  ShlJS (`rc/default.shljs` in the package, shown as `(default rc)`), so
+  that glob (20) works:
+
+  ```js
+  import command { shljs as glob } from "shljs/glob";
+  ```
+
+  With an rc file, only that file runs: copy this line into it to keep
+  glob, or choose another (`bash_like`, `zsh_like`, your own). `--norc`
+  runs neither. A missing rc file says nothing.
 - The interactive mode can import `.shljs` files
   (`await import("./x.shljs")`) and `"shljs"`, as a script can.
 
@@ -492,7 +504,7 @@ shljs.prompt = () => `[${new Date().toTimeString().slice(0, 8)}] ${userInfo().us
 shljs.postexec = ({ ms, failed }) => (failed ? `(failed after ${ms} ms)\n` : "");
 ```
 
-**Why:** PLAN 5.20 (as of 4c86a93); shima3/shljs#39–#42.
+**Why:** PLAN 5.20 (as of 4c86a93), 5.30; shima3/shljs#39–#42.
 
 ## 15. Job control and the helper
 
@@ -686,7 +698,8 @@ import command { bash_like as glob } from "shljs/glob";
 $ ls *.txt
 ```
 
-In the interactive mode, the import can be in the rc file. A script that
+In the interactive mode, the import is in the rc file; without an rc file,
+the standard one imports `shljs` (14). A script that
 uses a `glob` of its own should carry its definition (or the import of it),
 so that it runs on other machines as it does on yours.
 

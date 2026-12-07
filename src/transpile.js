@@ -1037,6 +1037,13 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     const [line, message] = errors.sort((a, b) => a[0] - b[0])[0];
     throw new TranspileError(`${file}:${line}: ${message}`, line);
   }
+  // An input of the interactive mode: Node.js's repl cannot run an import
+  // declaration, and read `import command` again to say so, which threw
+  // (PLAN 5.30).
+  if (repl && rcDir === null && imports.length > 0) {
+    const line = imports[0].loc.start.line;
+    throw new TranspileError(`${file}:${line}: an input of the interactive mode cannot have import declarations; put them in the rc file (docs/REFERENCE.md, section 14), or write const { name } = await import("module")`, line);
+  }
   for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null), named.get(k) ?? (() => null)));
   // A position in the shape (the source with the calls) as one in src.

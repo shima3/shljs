@@ -376,6 +376,20 @@ test("the rc file: failures and a missing file", () => {
   assert.equal(none.stdout, "> 1\n> ");
 });
 
+test("the standard rc file, and no import declarations in an input (PLAN 5.30)", () => {
+  // Without an rc file, the standard one imports glob.
+  const none = withRc({}, "typeof glob\n$ echo a*.shljs\n");
+  assert.equal(none.stderr, "");
+  assert.equal(none.stdout, "> 'function'\n> alias.shljs aliasbad.shljs args.shljs async.shljs\n> ");
+  // With an rc file, only that file runs.
+  const own = withRc({ "rc.shljs": "const ok = 1;\n" }, "typeof glob\n");
+  assert.equal(own.stdout, "> 'undefined'\n> ");
+  // An import declaration in an input is an error, and the mode goes on.
+  const r = repl('import command { shljs as glob } from "shljs/glob";\n1\n');
+  assert.equal(r.stderr, 'shljs: repl:1: an input of the interactive mode cannot have import declarations; put them in the rc file (docs/REFERENCE.md, section 14), or write const { name } = await import("module")\n');
+  assert.equal(r.stdout, "> > 1\n> ");
+});
+
 test("shljs.prompt, shljs.mode, shljs.preexec and shljs.postexec (PLAN 5.20)", () => {
   const r = repl([
     "shljs.prompt = () => `[${shljs.mode}] `",
