@@ -387,7 +387,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
 
 - 名前だけで呼ぶこと：しない（M4 の案）。`const up = function$ up(...)` の `up` は、`${up}` かエイリアスで呼ぶ。
 - アウトライン：Emacs の imenu は、今の規則のまま式の関数の名前も載せる。関数を定義した場所を探すのに役立つため。
-- 作り方：宣言か式かは、変換器ではなく、acorn の構文木で決める（`return function$ up(...)` も式になる）。式は `__shljs.commandValue(async function up(...) { ... })` にする。`commandValue` は、印を付けて関数を返す、変換器のための関数で、`"shljs"` からは出さない（`command()` が値を返さないことは変えない）。
+- 作り方：宣言か式かは、変換器ではなく、acorn の構文木で決める（`return function$ up(...)` も式になる）。式は `__shljs.commandValue(async function up(...) { ... })` にする。`commandValue` は、印を付けて関数を返す、変換器のための関数である。ランタイムのほかの内部の関数（`run`、`v` など）と同じく、REFERENCE には書かない。`command()` が値を返さないことは変えない。
 
 - 今：`function$` は、名前のある宣言の文としてだけ書ける（3.3）。式の位置の `const f = function$ up(...) { ... };` は「a command function is defined by a statement of its own」のエラーになる。無名の関数をコマンドにするには、次のように書く（M4 が main で試した）。`async` と `for await` は自分で書く（変換器が手を入れないため、3.3）。`command()` は値を返さないので、一つの式には書けない。
 

@@ -150,7 +150,7 @@ $ ls | ${tag("> ")}
 
 It cannot stand in a `${...}` of a command line (put it in a variable
 first), nor as a method of an object or a class: write `{ up: function$
-up(...) { ... } }` there.
+up(...) { ... } }` or the field `up = function$ up(...) { ... };` there.
 
 `command function name(...)`, the way of writing it before 2026-12-05, is an
 error that suggests `function$`.
