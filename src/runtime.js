@@ -145,6 +145,12 @@ const COMMAND = Symbol("shljs.command");
 export function command(f) {
   f[COMMAND] = true;
 }
+// command(f) that gives f back, for a function$ that is an expression (PLAN
+// 5.23). The transpiler calls it; "shljs" users have command().
+export function commandValue(f) {
+  f[COMMAND] = true;
+  return f;
+}
 const isCommand = (f) => typeof f === "function" && f[COMMAND] === true;
 
 // The value of a `${...}` word, to tell it from a literal word.

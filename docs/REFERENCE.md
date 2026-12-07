@@ -132,10 +132,33 @@ command(lower);
 $ echo ABC | lower
 ```
 
+`function$ name(...) { ... }` is an expression too where JavaScript reads an
+expression, as `function` is: it gives a command function and declares no
+name outside it (the name is seen only in its body, where it is an external
+command). Call it by the variable it is in, with `${...}`, or with an alias.
+`$ up` where `up` is a variable that holds one runs an external command
+`up`, with a warning that says to write `${up}`:
+
+```js
+const up = function$ up(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
+};
+$ ls | ${up}
+const tag = (t) => function$ tagged(args, input, output) {
+  for (const x of input) output.put(`${t}${x}`);
+};
+$ ls | ${tag("> ")}
+```
+
+It cannot stand in a `${...}` of a command line (put it in a variable
+first), nor as a method of an object or a class: write `{ up: function$
+up(...) { ... } }` or the field `up = function$ up(...) { ... };` there.
+
 `command function name(...)`, the way of writing it before 2026-12-05, is an
 error that suggests `function$`.
 
-**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93), 5.31; shima3/shljs#29, #30.
+**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93), 5.23, 5.31; shima3/shljs#29,
+#30.
 
 ## 4. Data streams
 

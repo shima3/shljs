@@ -94,6 +94,10 @@ function cases(name, js) {
     assert.ok(!tokenize(g, "function$ = function$ in o;").some(([, s]) => s.includes("storage.type.function.shljs")));
     assert.ok(!tokenize(g, "// function$ x").some(([, s]) => s.includes("storage.type.function.shljs")));
     assert.ok(!tokenize(g, "const s = 'function$ y';").some(([, s]) => s.includes("storage.type.function.shljs")));
+    // An expression (PLAN 5.23).
+    const e = tokenize(g, "const f = function$ down(a, i, o) {};");
+    has(e, "function$", "storage.type.function.shljs");
+    has(e, "down", "entity.name.function.shljs");
   });
 
   test(`grammar (${name}): a command line`, async () => {
