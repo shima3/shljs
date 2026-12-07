@@ -41,7 +41,15 @@ ShlJS is a transpiler to Node.js JavaScript, with a helper written in Rust for j
 
 ## Quick start
 
-ShlJS is not on npm yet: clone it and install it with npm. It needs Node.js 22.15 or later.
+ShlJS needs Node.js 22.15 or later. It is on npm as `@shima3/shljs` (npm refused the name shljs); the command is `shljs`:
+
+```sh
+npm install -g @shima3/shljs
+```
+
+The package has the helper of job control built for macOS (arm64, x64) and Linux (x64, arm64). npm 11 warns that it did not run the install script of the package (`allowScripts`); you need not allow it on those systems.
+
+To work on ShlJS, or to run the newest code, clone it and install it with npm:
 
 ```sh
 git clone https://github.com/shima3/shljs.git
