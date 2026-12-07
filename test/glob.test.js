@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,4 +140,18 @@ test("too long a command line is a ShellError (#78)", () => {
   assert.equal(r.stdout, "caught\n");
   assert.equal(r.stderr, "shljs: t.shljs:3: echo: the command line is too long; pass the names through a pipe, as $ glob 'build/*.o' | xargs rm\n");
   assert.equal(r.status, 126);
+});
+
+test("Windows: a drive is its root (#78)", { skip: process.platform !== "win32" && "only on Windows" }, () => {
+  // The long form of the folder of the test (not RUNNER~1), and its drive.
+  const dir = realpathSync.native(tmpdir()).replaceAll("\\", "/");
+  const drive = dir.slice(0, 2);
+  const top = dir.split("/")[1];
+  const r = run([
+    'import command { shljs as glob } from "shljs/glob";',
+    `$ glob ${JSON.stringify(`${drive}/*`)}`,
+    "",
+  ].join("\n"), []);
+  assert.equal(r.stderr, "");
+  assert.ok(r.stdout.split("\n").includes(`${drive}/${top}`), r.stdout);
 });

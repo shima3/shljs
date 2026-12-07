@@ -23,12 +23,16 @@ const byCodePoints = (a, b) => {
   return x.length - y.length;
 };
 
-// The entries of a folder, as written (dir is "" for the working
-// directory), or null if it cannot be read. A path of Git Bash (/c/Users)
-// is read as cd reads it (PLAN 5.8).
+// The path to read for dir, a folder as written ("" for the working
+// directory). A path of Git Bash (/c/Users) is read as cd reads it (PLAN
+// 5.8). A drive alone (C:) is its root, not the working directory of the
+// drive, which Windows takes C: for (S9's review, #78).
+const where = (dir) => resolve(cwd(), /^[A-Za-z]:$/.test(dir) ? `${dir}/` : windowsPath(dir === "" ? "." : dir));
+
+// The entries of a folder, or null if it cannot be read.
 function listdir(dir) {
   try {
-    return readdirSync(resolve(cwd(), windowsPath(dir === "" ? "." : dir)), { withFileTypes: true });
+    return readdirSync(where(dir), { withFileTypes: true });
   } catch {
     return null;
   }
@@ -38,7 +42,7 @@ function listdir(dir) {
 // case, as it does), as bash checks a part without a wildcard.
 function exists(path) {
   try {
-    lstatSync(resolve(cwd(), windowsPath(path)));
+    lstatSync(where(path));
     return true;
   } catch {
     return false;
