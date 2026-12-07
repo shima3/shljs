@@ -527,15 +527,16 @@ test("the interactive mode: $ up for a function$ variable of an earlier input wa
     'const up = function$ up(a, i, o) { for (const x of i) o.put(x + "!"); };',
     "$ echo x | up",
     "$ echo y | ${up}",
-    "const n = 1;",
-    "$ n",
+    // Not n: the Ubuntu runners have the command n (a manager of Node.js).
+    "const shljs_no_cmd = 1;",
+    "$ shljs_no_cmd",
     "",
   ].join("\n"));
   assert.equal(r.stdout, "> > > y!\n> > > ");
   assert.equal(r.stderr, [
     "shljs: warning: repl:1: up is a variable that holds a command function, which a command line does not call by name; call it as ${up}, or this runs the external command up",
     "shljs: up: command not found",
-    "shljs: n: command not found",
+    "shljs: shljs_no_cmd: command not found",
     "",
   ].join("\n"));
 });
