@@ -8,7 +8,9 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const helperDir = join(dirname(fileURLToPath(import.meta.url)), "..", "helper");
+// The folder of ShlJS: the clone, or the package that npm installed.
+export const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const helperDir = join(packageDir, "helper");
 
 // The helper built by cargo.
 export const builtHelper = join(helperDir, "target", "release", "shljs-job");

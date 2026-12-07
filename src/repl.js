@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { findHelper } from "./helper.js";
+import { findHelper, packageDir } from "./helper.js";
 import { installHooks, shown as shownFile } from "./hooks.js";
 import * as runtime from "./runtime.js";
 import { transpile, TranspileError } from "./transpile.js";
@@ -80,7 +80,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
     // cargo, since npm install does not show what its script said.
     const helper = findHelper();
     if (helper) runtime.enableJobControl(helper);
-    else process.stderr.write("shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with `npm run build-helper`, which needs Rust's cargo (rustup, `brew install rust` or `apt install cargo`)\n");
+    else process.stderr.write(`shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with \`npm run build-helper\` in ${packageDir}, which needs Rust's cargo (rustup, \`brew install rust\` or \`apt install cargo\`)\n`);
   }
   // `import ... from "shljs"` and the import of .shljs files, from the rc
   // file and from inputs (`await import("./x.shljs")`).

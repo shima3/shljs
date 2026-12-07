@@ -5,6 +5,11 @@
 # publishing (OIDC), not a token: shima3/shljs and this file must be set as a
 # trusted publisher of the package on npmjs.com. A manual run (workflow
 # dispatch) is a dry run: it shows what would be published.
+#
+# The actions here and in helpers.yml, which builds what is published, are
+# pinned by commit hashes, not by tags that can be moved (S9's review of
+# shima3/shljs#83). To update one, write the hash of its new release, with
+# the version after it.
 name: publish
 
 on:
@@ -27,9 +32,9 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # Trusted publishing needs npm 11.5.1 or later; Node.js 24 has it.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
@@ -44,7 +49,7 @@ jobs:
       - run: npm ci
       - run: npm run build-helper
       - run: npm test
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: helper-*
           path: artifacts
