@@ -1,0 +1,65 @@
+# Publishes shljs to npm (docs/PLAN-ja.md 5.19) when a version tag, such as
+# v0.1.0, is pushed. It calls helpers.yml to build the four helpers and test
+# the package with them, checks that the tag is the version in package.json,
+# runs npm test, and publishes with provenance. It uses npm's trusted
+# publishing (OIDC), not a token: shima3/shljs and this file must be set as a
+# trusted publisher of the package on npmjs.com. A manual run (workflow
+# dispatch) is a dry run: it shows what would be published.
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  helpers:
+    uses: ./.github/workflows/helpers.yml
+
+  publish:
+    needs: helpers
+    runs-on: ubuntu-24.04
+    # The OIDC token for npm; only this job has it.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      # Trusted publishing needs npm 11.5.1 or later; Node.js 24 has it.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: the tag is the version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "tag $GITHUB_REF_NAME, version $version"
+          test "$GITHUB_REF_NAME" = "v$version"
+      # As in test.yml: npm ci builds the helper with cargo for the job tests,
+      # in helper/target, which the package leaves out (helper/.npmignore).
+      - run: npm ci
+      - run: npm run build-helper
+      - run: npm test
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: helper-*
+          path: artifacts
+      # An artifact loses the mode of its files.
+      - name: helper/bin/PLATFORM-ARCH/shljs-job
+        run: |
+          for d in artifacts/helper-*; do
+            name=${d#artifacts/helper-}
+            mkdir -p helper/bin/$name
+            cp $d/shljs-job helper/bin/$name/
+            chmod 755 helper/bin/$name/shljs-job
+          done
+          ls -lR helper/bin
+          test $(ls helper/bin | wc -l) -eq 4
+      - name: npm publish
+        run: |
+          npm --version
+          npm publish --provenance --access public ${{ github.ref_type == 'tag' && ' ' || '--dry-run' }}

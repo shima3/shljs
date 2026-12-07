@@ -3,16 +3,18 @@
 # musl), puts them into a package made by npm pack, installs it without its
 # scripts (so with no cargo build) and runs the job tests with them. The
 # helper for macOS x64 is only built and checked by file(1): macos-latest is
-# arm64. It does not publish to npm: that comes with stage 17.
+# arm64. It does not publish to npm: publish.yml calls it, and publishes
+# when it passes.
 name: helpers
 
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
-    paths: ["helper/**", "src/helper.js", "test/jobs.test.js", ".github/workflows/helpers.yml"]
+    paths: ["helper/**", "src/helper.js", "test/jobs.test.js", "package.json", ".github/workflows/helpers.yml"]
   push:
     branches: [main]
-    paths: ["helper/**", "src/helper.js", "test/jobs.test.js", ".github/workflows/helpers.yml"]
+    paths: ["helper/**", "src/helper.js", "test/jobs.test.js", "package.json", ".github/workflows/helpers.yml"]
 
 permissions:
   contents: read
@@ -92,9 +94,12 @@ jobs:
         run: |
           test ! -e helper/target
           node -e 'import("./src/helper.js").then((m) => { const p = m.findHelper(); console.log(p); if (p !== m.shippedHelper) process.exit(1); })'
+      # The package has no tests (files in package.json): they come from the
+      # checkout, and import the package's src.
       - name: the job tests with it
         working-directory: ${{ runner.temp }}/app/node_modules/shljs
         run: |
           set -o pipefail
+          cp -R "$GITHUB_WORKSPACE/test" .
           node --test --test-reporter=tap test/jobs.test.js | tee "$RUNNER_TEMP/jobs.tap"
           grep -qx "# skipped ${{ matrix.skipped }}" "$RUNNER_TEMP/jobs.tap"
