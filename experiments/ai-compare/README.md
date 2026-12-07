@@ -94,7 +94,7 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
      command lines cannot do (a FIFO for task 2, say; S9's review).
 
 6. Put the folder (without `node_modules`), the record and the counts in
-   `results/` (not made yet).
+   `results/`, as the next section says.
 
 Read `REFERENCE.md` once in a trial of its own, or count its tokens, so
 that its cost is known apart from the trials (5.35, S9's review).
@@ -126,11 +126,58 @@ For ShlJS:
 > failed.
 > If the tests still fail after 10 runs, stop, and say what fails.
 
+## Results
+
+Each run (a chain of tasks 1, 2 and 3 in N and in ShlJS, on one machine)
+has a folder `results/MACHINE-runK/`, such as `results/m1-run1/`. Name
+the trial folders `n-t1`, `shljs-t2` and so on, so that `setup-trial.sh`
+names their records `n-t1.record.json`. The folder of a run has:
+
+- `n-t1/`, ...: the trial folders, as the AI left them, without
+  `node_modules`;
+- `n-t1.record.json`, ...: what `setup-trial.sh` wrote;
+- `n-t1.agent.json`, ...: from the result of the Agent tool and the end of
+  the trial:
+
+  ```json
+  {
+    "total_tokens": 123456,
+    "tool_uses": 42,
+    "duration_ms": 456789,
+    "ended": "passed",
+    "why": ""
+  }
+  ```
+
+  `ended` is `passed` (the shown tests pass) or `not passed`, and `why`
+  says which end rule stopped it (10 failing test runs, 300 tool uses,
+  1 M tokens);
+- `n-t1.transcript.jsonl`, ...: the transcript of the subagent;
+- `n-t1.hidden.txt`, ...: the output of `run-hidden.sh`;
+- `counts.md`: a table with a row for each trial and these columns:
+  failing runs of the shown tests; of them, ShlJS-writing failures; hidden
+  tests failed, and of them, ShlJS-writing failures; the tokens of the
+  ShlJS-writing failures (a rough count from the transcript); lines added
+  or changed; whether it went against the prompt; how a ShlJS trial got
+  round what command lines cannot do; and notes;
+- `usage.md`: the weekly usage (%) that the app shows, before and after
+  the first trial of the run, and at the end, with the plan and the
+  machine, so that the cost of the rest can be judged.
+
+The machine that ran it opens a pull request with the folder of the run.
+
 ## Stage 1
 
 ShlJS and N, tasks 1 to 3, two runs each: 12 trials. A run is the chain of
 tasks 1, 2 and 3, each trial starting from the code of the one before it
 (PREV). Spread them over days, for the usage limits.
+
+N and ShlJS of one run are on the same machine, with the same model. Runs
+may be on different machines: macOS, Linux, or Ubuntu in WSL2 (run Claude
+Code inside WSL, keep the folders under `~/`, not `/mnt/c`, and check that
+`magick -version` is 7). A run on Windows itself (Git Bash) cannot do
+task 2 as it is (no `zip`), and the tests look for processes with `ps`;
+results there would be counted apart.
 
 ## What M1 found while writing the solutions
 
