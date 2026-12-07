@@ -359,13 +359,12 @@ test("the limits of the requests that run commands (PLAN 5.27)", { timeout: 6000
   // bucket does not fill again while the test runs; too many get 429.
   const b = await start({ ratePerClient: 0.01, burstPerClient: 2 });
   try {
-    const small = { redirs: [{ k: 0, target: "small.txt" }] };
-    assert.equal((await ask(b, 3, ["printf", "x"], small)).status, 200);
-    assert.equal((await ask(b, 3, ["printf", "x"], small)).status, 200);
-    const third = await ask(b, 3, ["printf", "x"], small);
+    assert.equal((await ask(b, 3, ["printf", "x"], small("10.0.0.1"))).status, 200);
+    assert.equal((await ask(b, 3, ["printf", "x"], small("10.0.0.1"))).status, 200);
+    const third = await ask(b, 3, ["printf", "x"], small("10.0.0.1"));
     assert.equal(third.status, 429);
     assert.ok(Number(third.retry) >= 1 && Number(third.retry) <= 100, `Retry-After: ${third.retry}`);
-    assert.equal((await ask(b, 3, ["printf", "x"], { ...small, client: "10.0.0.9" })).status, 429, "X-Forwarded-For is not trusted unless trustProxy");
+    assert.equal((await ask(b, 3, ["printf", "x"], small("10.0.0.9"))).status, 429, "X-Forwarded-For is not trusted unless trustProxy");
   } finally {
     b.close();
   }
