@@ -180,7 +180,8 @@ const KNOWN = { type: "Known", async: true };
 // importStarts has the positions of the `import command` declarations, and
 // knownCommands maps the names that earlier inputs of the interactive mode
 // declared at the top level to "command" (a command function) or
-// "namespace" (of `import command * as`) (PLAN 5.20). named has, for each
+// "namespace" (of `import command * as`) (PLAN 5.20), or "variable" (a
+// variable that holds a function$ expression, PLAN 5.23). named has, for each
 // command line N, a function that tells whether a bare first word name
 // calls a command function by its name: "function" (a command function),
 // "import" (a name of `import command`), "known" (of an earlier input),
@@ -188,8 +189,9 @@ const KNOWN = { type: "Known", async: true };
 // namespaces of `import command * as` to look the name up in when it runs)
 // or null (an external command, also for the name of a command function in
 // its own body), or { variable: true } (an external command too, but a
-// variable there holds a function$ expression, PLAN 5.23). topCommands maps each name declared at the top level to
-// "command", "namespace" or null.
+// variable there holds a function$ expression, PLAN 5.23). topCommands maps
+// each name declared at the top level to "command", "namespace", "variable"
+// or null.
 export function analyze(src, fnStarts = new Set(), known = null, importStarts = new Set(), knownCommands = null) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
@@ -383,6 +385,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
       if (s.captured.has(name)) return null;
     }
     if (knownCommands?.get(name) === "command") return "known";
+    if (knownCommands?.get(name) === "variable") return { variable: true };
     // default is the key of the default export, not a name there (M4's
     // review, shima3/shljs#44).
     const spaces = name === "default" ? [] : namespaces(scope);
@@ -435,9 +438,10 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
   const topCommands = new Map();
   for (const name of top.keys()) {
     const kind = program.names.get(name);
+    const c = kind === undefined || kind === "import" ? null : commandName(program, name, new Set());
     const command = kind === undefined ? null
       : kind === "import" ? importKind(program, name)
-        : typeof commandName(program, name, new Set()) === "string" ? "command" : null;
+        : typeof c === "string" ? "command" : c?.variable ? "variable" : null;
     topCommands.set(name, command);
   }
   return { found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, ...result };

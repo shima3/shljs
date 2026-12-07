@@ -522,6 +522,24 @@ test("a command function overrides a built-in; builtin (PLAN 5.21)", () => {
   assert.equal(r.status, 0);
 });
 
+test("the interactive mode: $ up for a function$ variable of an earlier input warns (PLAN 5.23)", () => {
+  const r = repl([
+    'const up = function$ up(a, i, o) { for (const x of i) o.put(x + "!"); };',
+    "$ echo x | up",
+    "$ echo y | ${up}",
+    "const n = 1;",
+    "$ n",
+    "",
+  ].join("\n"));
+  assert.equal(r.stdout, "> > > y!\n> > > ");
+  assert.equal(r.stderr, [
+    "shljs: warning: repl:1: up is a variable that holds a command function, which a command line does not call by name; call it as ${up}, or this runs the external command up",
+    "shljs: up: command not found",
+    "shljs: n: command not found",
+    "",
+  ].join("\n"));
+});
+
 test("the interactive mode: a function$ of an earlier input overrides a built-in (PLAN 5.21)", () => {
   const r = repl([
     "function$ jobs(args, input, output) { output.put(\"my jobs\") }",
