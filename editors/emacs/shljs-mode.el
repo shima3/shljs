@@ -76,6 +76,11 @@
       (forward-line -1))
     (point)))
 
+(defconst shljs--arrow-after-re
+  "[ \t]+([^()\n]*)[ \t]*=>"
+  "What follows the `$' of a command arrow function `$ (args, input, output) =>'
+\(PLAN 5.32): a one-line parameter list without parentheses in it.")
+
 (defconst shljs--body-command-re
   "\\(?:)\\|\\_<else\\|\\_<do\\)[ \t]+\\(\\$\\)[ \t]+\\(?:[A-Za-z_'\"-]\\|\\${\\)"
   "A `$ ' after `)', `else' or `do' on the same line, before a word, a quote,
@@ -102,7 +107,9 @@ and `/' get punctuation syntax."
     ;; syntax-ppss changes the match data: take what is needed first.
     (while (re-search-forward "^[ \t]*\\(\\$\\)[ \t]" end t)
       (let ((b (match-beginning 1)) (after (match-end 0)))
-        (if (nth 8 (save-excursion (syntax-ppss b)))
+        ;; `$ (...) =>' is a command arrow function (PLAN 5.32).
+        (if (or (nth 8 (save-excursion (syntax-ppss b)))
+                (save-excursion (goto-char (1+ b)) (looking-at shljs--arrow-after-re)))
             (goto-char after)
           (shljs--propertize-command b))))
     ;; The body of a control statement on the same line (PLAN 5.13).
@@ -282,11 +289,11 @@ keyword `function' and a function name are."
     found))
 
 (defun shljs--match-arrow (limit)
-  "Find the next `$' of `$(args, input, output) =>' before LIMIT (PLAN 5.32).
+  "Find the next `$' of `$ (args, input, output) =>' before LIMIT (PLAN 5.32).
 Only a one-line parameter list without parentheses in it; not a property
-\(`o.$('), a part of a name, a string, a comment or a command line."
+\(`o.$ ('), a part of a name, a string, a comment or a command line."
   (let (found)
-    (while (and (not found) (re-search-forward "\\(\\$\\)([^()\n]*)[ \t]*=>" limit t))
+    (while (and (not found) (re-search-forward (concat "\\(\\$\\)" shljs--arrow-after-re) limit t))
       (let ((b (match-beginning 1)))
         (setq found (and (not (memq (char-before b) '(?. ?$ ?_)))
                          (not (and (char-before b) (eq (char-syntax (char-before b)) ?w)))

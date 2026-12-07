@@ -75,6 +75,19 @@ function closeParen(src, i) {
   return -1;
 }
 
+// At the `$` at pos: `$ (...) =>` or `$(...) =>`, with the `)` and the `=>`
+// on one line? Then {close, after, blank}: the position of the `)`, the
+// text from its end to the body, and whether a blank follows the `$`
+// (PLAN 5.32). Else null.
+function arrowAt(src, pos) {
+  const m = /^\$([ \t]*)\(/.exec(src.slice(pos, pos + 40));
+  if (!m) return null;
+  const close = closeParen(src, pos + m[0].length - 1);
+  if (close < 0) return null;
+  const after = /^[ \t]*=>\s*/.exec(src.slice(close + 1, close + 200));
+  return after ? { close, after: after[0], blank: m[1] !== "" } : null;
+}
+
 class Scanner {
   constructor(src, file) {
     this.src = src;
@@ -228,25 +241,25 @@ class Scanner {
     return true;
   }
 
-  // At a `$` just before `(` (from pos to this.i), not a property: a
-  // `$(args, input, output) => { ... }`? Then records it to become
-  // `async (...) => { ... }` and returns true (PLAN 5.32). Else `$(...)`
-  // calls a function named $ (jQuery and the like). The `)` and the `=>` are
-  // on one line, as JavaScript wants.
+  // At a `$` (from pos to this.i), not a property: a
+  // `$ (args, input, output) => { ... }`? Then records it to become
+  // `async (...) => { ... }` and returns true (PLAN 5.32). Else `$(...)` and
+  // `$ (...)` call a function named $ (jQuery and the like). `$(...) =>`
+  // without a blank is an error that suggests the blank.
   commandArrow(pos) {
-    const close = closeParen(this.src, this.i);
-    if (close < 0) return false;
-    const after = /^[ \t]*=>\s*/.exec(this.src.slice(close + 1, close + 200));
-    if (!after) return false;
-    const form = "$(args, input, output) => { ... }";
+    const arrow = arrowAt(this.src, pos);
+    if (!arrow) return false;
+    const { close, after } = arrow;
+    const form = "$ (args, input, output) => { ... }";
+    if (!arrow.blank) throw this.error(`write $ ( with a blank: ${form}`, pos);
     if (this.inCommand > 0) {
       throw this.error(`a ${form} cannot stand in a command line; put it in a variable first: const up = ${form}; $ ls | \${up}`, pos);
     }
     if (this.last.type === "word" && this.last.value === "async") {
-      throw this.error(`a $(...) => is async already; write it without async: ${form}`, pos);
+      throw this.error(`a $ (...) => is async already; write it without async: ${form}`, pos);
     }
-    if (this.src[close + 1 + after[0].length] !== "{") {
-      throw this.error(`the body of a $(...) => is a block: ${form}`, pos);
+    if (this.src[close + 1 + after.length] !== "{") {
+      throw this.error(`the body of a $ (...) => is a block: ${form}`, pos);
     }
     this.edits.push({ start: pos, end: pos + 1, fn: "=>", arrow: true, line: this.lineAt(pos) });
     this.setLast({ type: "word", value: "async" });
@@ -276,6 +289,9 @@ class Scanner {
     let j = pos;
     while (j < this.src.length && isBlank(this.src[j])) j++;
     if (this.src[j] !== "$" || !isBlank(this.src[j + 1] ?? "")) return false;
+    // `$ (args, input, output) => {`: a command arrow function, not a
+    // command line, which cannot begin with `(` (PLAN 5.32).
+    if (arrowAt(this.src, j)) return false;
     const kind = this.lineKind();
     if (kind === "js") return false;
     this.commandLine(j, kind === "body");
@@ -361,18 +377,7 @@ class Scanner {
         // Each `do` waits for its `while`, which has no body.
         if (word === "do") this.doPending[this.stack.length] = (this.doPending[this.stack.length] ?? 0) + 1;
         if (word === "function$" && this.commandFunction(s)) continue;
-        if (word === "$" && src[this.i] === "(" && this.commandArrow(s)) continue;
-        // `$ (...) =>` with a blank, as `function (` is written (S9's
-        // review of #89).
-        if (word === "$" && this.lineKind() === "js") {
-          const m = /^[ \t]+\(/.exec(src.slice(this.i, this.i + 40));
-          if (m) {
-            const close = closeParen(src, this.i + m[0].length - 1);
-            if (close >= 0 && /^[ \t]*=>/.test(src.slice(close + 1, close + 40))) {
-              throw this.error("write $( without a blank: $(args, input, output) => { ... }", s);
-            }
-          }
-        }
+        if (word === "$" && this.commandArrow(s)) continue;
         this.notCommandFunction(word, s);
         if (word === "import" && this.importCommand(s)) continue;
         if (word === "class") this.classPending = true;
@@ -878,7 +883,7 @@ const wordCode = (w) => {
 // named(name) tells whether a bare first word calls a command function by
 // its name there, or is looked up in namespaces when it runs (PLAN 5.20).
 function generate(sc, edit, how, named) {
-  if (edit.fn) return edit.arrow ? "async " : "async function ";
+  if (edit.fn) return edit.arrow ? "async" : "async function ";
   if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
   const { cmd, line } = edit;
   let capture = null;
@@ -1120,7 +1125,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // Read the source with each command line as a call, to find out where
   // names are declared, which functions become async and where `await` goes.
   const fnEdits = edits.filter((e) => e.fn);
-  const shapes = edits.map((e, k) => (e.fn ? (e.arrow ? "async " : "async function ") : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k});`)));
+  const shapes = edits.map((e, k) => (e.fn ? (e.arrow ? "async" : "async function ") : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k});`)));
   // A position in src as one in the shape.
   const toShape = (pos) => {
     let delta = 0;
@@ -1184,7 +1189,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // give an arrow function where it stands.
   for (const { start, end, name } of exprCommands) {
     const k = edits.findIndex((e) => e.fn && toShape(e.start) === start);
-    texts[k] = edits[k].arrow ? "__shljs.commandValue(async " : "__shljs.commandValue(async function ";
+    texts[k] = edits[k].arrow ? "__shljs.commandValue(async" : "__shljs.commandValue(async function ";
     inserts.push([toSource(end), name ? `, ${JSON.stringify(name)})` : ")"]);
   }
   let head = "";

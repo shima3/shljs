@@ -176,11 +176,14 @@
     (should (assoc "down" (funcall imenu-create-index-function)))))
 
 (ert-deftest shljs-command-arrow ()
-  "A command arrow function (PLAN 5.32): its $ is a keyword; $(x) is not."
-  (shljs-test-with "const up = $(args, input, output) => {\n  $ ls\n};\nconst v = $(\"#id\");\nconst w = o.$(a) => 1;\n"
-    (should (shljs-test-has 'font-lock-keyword-face "$("))
-    (should-not (shljs-test-has 'font-lock-keyword-face "$(" 1))
-    (should-not (shljs-test-has 'font-lock-keyword-face "$(" 2))))
+  "A command arrow function (PLAN 5.32): its $ is a keyword, also at the
+start of a line, where it is no command line; $ (x) and o.$ (x) are not."
+  (shljs-test-with "const up = $ (args, input, output) => {\n  $ ls\n};\nconst d =\n  $ (a) => {};\nconst v = $ (\"#id\");\nconst w = o.$ (a) => 1;\n"
+    (should (shljs-test-has 'font-lock-keyword-face "$ ("))
+    (should (shljs-test-has 'font-lock-keyword-face "$ (" 1))
+    (should-not (shljs-test-has 'shljs-command-face "(a)"))
+    (should-not (shljs-test-has 'font-lock-keyword-face "$ (" 2))
+    (should-not (shljs-test-has 'font-lock-keyword-face "$ (" 3))))
 
 (ert-deftest shljs-auto-mode ()
   (should (eq (cdr (assoc "\\.shljs\\'" auto-mode-alist)) 'shljs-mode)))

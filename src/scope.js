@@ -253,7 +253,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
           commands.push({ name: node.id.name, line: node.loc.start.line, at: scope.insertAt ?? null });
         }
         // An expression (PLAN 5.23, 5.32): marked where it is; an arrow
-        // gets the name JavaScript gives it (const up = $(...) => ...).
+        // gets the name JavaScript gives it (const up = $ (...) => ...).
         if (command && node.type !== "FunctionDeclaration") {
           exprCommands.push({ start: node.start, end: node.end, name: node.type === "ArrowFunctionExpression" ? arrowName(node) : null });
         }
