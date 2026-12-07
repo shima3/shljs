@@ -155,11 +155,29 @@ It cannot stand in a `${...}` of a command line (put it in a variable
 first), nor as a method of an object or a class: write `{ up: function$
 up(...) { ... } }` or the field `up = function$ up(...) { ... };` there.
 
+`$(args, input, output) => { ... }` is a command function too, as an arrow
+function: `$` and `(` with no blank between, and a body in braces. It gets
+the name of the variable, property or field it is given to, as JavaScript
+names an arrow function, and is called as a `function$` expression is
+(`${up}`, an alias):
+
+```js
+const up = $(args, input, output) => {
+  for (const x of input) output.put(x.toUpperCase());
+};
+$ ls | ${up}
+```
+
+`$(a) => { ... }` is a syntax error in JavaScript, so no JavaScript changes
+meaning; `$(x)` without `=>` calls a function named `$`, as before. A body
+without braces, `async $(...) =>` and one in a `${...}` of a command line are
+errors.
+
 `command function name(...)`, the way of writing it before 2026-12-05, is an
 error that suggests `function$`.
 
-**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93), 5.23, 5.31; shima3/shljs#29,
-#30.
+**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93), 5.23, 5.31, 5.32;
+shima3/shljs#29, #30, #86, #87.
 
 ## 4. Data streams
 
