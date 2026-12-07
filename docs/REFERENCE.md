@@ -175,7 +175,8 @@ for await (const x of d) console.log(x);
   in the scope of the line works it out; without one, the line is an error
   that lists the imports of the three of `shljs/glob`, one a line
   (`import command { shljs as glob } from "shljs/glob";` first), and
-  points to section 20 for how they differ.
+  points to section 20 for how they differ. In the interactive mode, it
+  says to add the import to the rc file, and names it (14).
   A quoted `*` stays as it is (`'*'.txt`), and so does a `[` without its
   `]` (`$ [ -f x ]`).
 - `${expression}`: an external command gets the value as a string, and an
@@ -367,7 +368,9 @@ shljs --version                # print "shljs 0.1.0", the version of package.jso
 - `let` and the other declarations of an input stay for the later inputs.
   An input that is not a whole statement is read on.
 - An input cannot have `import` declarations (`import command` too): it is
-  an error that suggests the rc file (14), or `await import(...)`.
+  an error that names the rc file (14), where `import command` goes, and
+  suggests `await import(...)` for values. `await import` gives values,
+  not names that command lines call.
 - In the interactive mode, an uncaught `ShellError` is written as
   `shljs: message`, and the next input is read. Another exception is shown
   as `Uncaught ...`.

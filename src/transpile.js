@@ -799,7 +799,9 @@ function generate(sc, edit, how, named) {
     if (typeof named("glob") !== "string") {
       // One import a line, to copy (S9's review, #78).
       const imports = ["shljs", "bash_like", "zsh_like"].map((n) => `  import command { ${n} as glob } from "shljs/glob";`).join("\n");
-      throw sc.error(`${w.text} is a pattern, but no glob is in scope. Add one of these:\n${imports}\nor quote it ('${w.text}') to pass it as text. How they differ: docs/REFERENCE.md, section 20.`, w.at);
+      // In the interactive mode an input cannot import: the rc file can
+      // (PLAN 5.30, S9's review of #79).
+      throw sc.error(`${w.text} is a pattern, but no glob is in scope. Add one of these${sc.rcHint ? ` to the rc file (${sc.rcHint.path})${sc.rcHint.norc ? ", and start shljs without --norc" : ", and start shljs again"}` : ""}:\n${imports}\nor quote it ('${w.text}') to pass it as text. How they differ: docs/REFERENCE.md, section 20.`, w.at);
     }
     return `__shljs.pattern(glob, ${JSON.stringify(w.pattern)}, ${JSON.stringify(w.text)})`;
   };
@@ -980,12 +982,16 @@ function keepLines(original, text) {
 // items having, for each pipeline of the line, the template of each stage
 // (see stageTemplate).
 //
+// With rcHint ({path, norc}), an input of the interactive mode: its errors
+// name the rc file, where imports go (PLAN 5.30).
+//
 // With browser, it is for the browser runtime, where a pattern word is an
 // error (PLAN 5.29).
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, templates = null, browser = false }) {
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, rcHint = null, templates = null, browser = false }) {
   const sc = new Scanner(src, file);
   sc.templates = templates;
   sc.browser = browser;
+  sc.rcHint = repl && rcDir === null ? rcHint : null;
   let edits;
   try {
     edits = sc.run();
@@ -1042,7 +1048,8 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // (PLAN 5.30).
   if (repl && rcDir === null && imports.length > 0) {
     const line = imports[0].loc.start.line;
-    throw new TranspileError(`${file}:${line}: an input of the interactive mode cannot have import declarations; put them in the rc file (docs/REFERENCE.md, section 14), or write const { name } = await import("module")`, line);
+    const where = rcHint ? ` (${rcHint.path})` : "";
+    throw new TranspileError(`${file}:${line}: an input of the interactive mode cannot have import declarations. Put them in the rc file${where}, which import command needs; await import("module") gives values, not names that command lines call (docs/REFERENCE.md, section 14)`, line);
   }
   for (const [line, message] of [...sc.warnings, ...warnings].sort((a, b) => a[0] - b[0])) warn(`${file}:${line}: ${message}`);
   const texts = edits.map((e, k) => generate(sc, e, found.get(k) ?? (() => null), named.get(k) ?? (() => null)));

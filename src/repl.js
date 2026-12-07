@@ -213,7 +213,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
     if (mode === "sh" && !/^\s*\$\s/.test(src)) src = `$ ${src}`;
     let result;
     try {
-      result = transpile(src, { file: "repl", repl: true, known, knownCommands, warn });
+      result = transpile(src, { file: "repl", repl: true, known, knownCommands, warn, rcHint: { path: rcPath(), norc: !rc } });
     } catch (e) {
       if (!(e instanceof TranspileError)) return done(e);
       if (e.incomplete) return done(new repl.Recoverable(e));
