@@ -149,7 +149,10 @@ test("too long a command line is a ShellError (#78)", () => {
 test("an absolute pattern, and a name that begins another", () => {
   const r = run([
     'import command { shljs as glob } from "shljs/glob";',
-    'const cwd = process.cwd().replaceAll("\\\\", "/");',
+    'import { realpathSync } from "node:fs";',
+    // The long form of the folder (not RUNNER~1 on CI): shljs compares the
+    // parts with the names of their folders.
+    'const cwd = realpathSync.native(process.cwd()).replaceAll("\\\\", "/");',
     'const dir = process.platform === "win32" ? "/" + cwd[0].toLowerCase() + cwd.slice(2) : cwd;',
     '$ glob ${dir + "/a.txt*"} >$ [...n]',
     'console.log(JSON.stringify(n.map((x) => x.slice(dir.length))));',
