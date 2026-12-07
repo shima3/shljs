@@ -162,7 +162,10 @@ names their records `n-t1.record.json`. The folder of a run has:
   round what command lines cannot do; and notes;
 - `usage.md`: the weekly usage (%) that the app shows, before and after
   the first trial of the run, and at the end, with the plan and the
-  machine, so that the cost of the rest can be judged.
+  machine, so that the cost of the rest can be judged. The usage is the
+  account's, shared by every machine and session that uses it (Claude
+  Code in WSL and on Windows too): note other work done meanwhile, as it
+  mixes into the numbers (S9's review, shima3/shljs#99).
 
 The machine that ran it opens a pull request with the folder of the run.
 
@@ -173,11 +176,28 @@ tasks 1, 2 and 3, each trial starting from the code of the one before it
 (PREV). Spread them over days, for the usage limits.
 
 N and ShlJS of one run are on the same machine, with the same model. Runs
-may be on different machines: macOS, Linux, or Ubuntu in WSL2 (run Claude
-Code inside WSL, keep the folders under `~/`, not `/mnt/c`, and check that
-`magick -version` is 7). A run on Windows itself (Git Bash) cannot do
+may be on different machines: macOS, Linux, or Ubuntu in WSL2. A run on Windows itself (Git Bash) cannot do
 task 2 as it is (no `zip`), and the tests look for processes with `ps`;
 results there would be counted apart.
+
+### Ubuntu in WSL2
+
+What S9 found (shima3/shljs#99):
+
+- Check with `wsl -l -v` in PowerShell that the distribution runs as
+  VERSION 2 (WSL 1 imitates Linux, and FIFOs and processes may differ).
+- Run Claude Code inside WSL, so that the trials run there.
+- Keep the clone and the trial folders under `~/`, not under `/mnt/c`:
+  `mkfifo` fails there (`Operation not supported`), and a ShlJS trial may
+  need a FIFO in task 2.
+- Install what a new Ubuntu does not have:
+  - Node.js 22.15 or later: the `apt` one is older (18 in Ubuntu 24.04);
+    use NodeSource or nvm.
+  - ImageMagick 7 (`magick`): `apt` gives ImageMagick 6 (`convert` only,
+    6.9.12 in Ubuntu 24.04). Get 7 otherwise, such as the official
+    AppImage, Homebrew on Linux, or a build from the source, and check
+    `magick -version`.
+  - `zip` and `unzip`: `sudo apt install zip unzip`.
 
 ## What M1 found while writing the solutions
 
