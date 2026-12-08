@@ -5,13 +5,22 @@
 # folder of the trial of the task before, whose code is the start; without
 # it, the start is skeleton/server.js (task 1).
 # For shljs, it installs @shima3/shljs from npm (SHLJS_VERSION, or the
-# latest) and copies its docs/REFERENCE.md into DIR.
+# latest) and copies its docs/REFERENCE.md into DIR. With
+# SHLJS_FROM=checkout, it installs instead the package that npm pack makes
+# from the commit of this clone, kept beside DIR as DIR.shljs.tgz; the
+# clone must have no changes and no untracked files.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 case "${1-}" in n|shljs) ;; *) echo "usage: $0 n|shljs TASK DIR [PREV]" >&2; exit 2 ;; esac
 way=$1 task=${2-} dir=${3-} prev=${4-}
 case "$task" in 1|2|3) ;; *) echo "$0: TASK is 1, 2 or 3" >&2; exit 2 ;; esac
+from=${SHLJS_FROM:-npm}
+case "$from" in npm|checkout) ;; *) echo "$0: SHLJS_FROM is npm or checkout" >&2; exit 2 ;; esac
+if [ "$way" = shljs ] && [ "$from" = checkout ]; then
+  # npm pack takes untracked files too (S9's review, shima3/shljs#109).
+  [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "$0: the clone has changes or untracked files; commit, stash or remove them, so that the package is the commit" >&2; exit 2; }
+fi
 [ -n "$dir" ] || { echo "$0: no DIR" >&2; exit 2; }
 [ ! -e "$dir" ] || { echo "$0: $dir exists" >&2; exit 2; }
 if [ "$task" != 1 ] && [ -z "$prev" ]; then echo "$0: task $task needs PREV" >&2; exit 2; fi
@@ -34,8 +43,21 @@ while [ "$i" -le "$task" ]; do cp "$here/tests/shown/task$i.test.js" "$dir/tests
 cp "$here/tasks/task$task.md" "$dir/TASK.md"
 
 shljs=none
-if [ "$way" = shljs ]; then
+commit=
+if [ "$way" = shljs ] && [ "$from" = checkout ]; then
+  # The files that npm publish would send, as a copy: the trial cannot
+  # read the repository through it (npm install DIR would link it).
+  commit=$(git -C "$repo" rev-parse --short HEAD)
+  tgz="$(dirname "$dir")/$(basename "$dir").shljs.tgz"
+  tmp=$(mktemp -d)
+  name=$(cd "$repo" && npm pack --silent --pack-destination "$tmp")
+  mv "$tmp/$name" "$tgz"
+  rmdir "$tmp"
+  (cd "$dir" && npm install --no-audit --no-fund --silent "$tgz")
+elif [ "$way" = shljs ]; then
   (cd "$dir" && npm install --no-audit --no-fund --silent "@shima3/shljs@${SHLJS_VERSION:-latest}")
+fi
+if [ "$way" = shljs ]; then
   cp "$dir/node_modules/@shima3/shljs/docs/REFERENCE.md" "$dir/REFERENCE.md"
   shljs=$(node -p 'require(process.argv[1]).version' "$dir/node_modules/@shima3/shljs/package.json")
 fi
@@ -48,6 +70,7 @@ cat > "$here/.trial-$$.json" <<JSON
   "date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "node": "$(node --version)",
   "shljs": "$shljs",
+  "shljs_from": "$from${commit:+ $commit}",
   "os": "$(uname -sr)",
   "model": "${MODEL:-}"
 }

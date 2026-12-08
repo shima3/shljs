@@ -60,6 +60,16 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
    beside DIR: the way, the task, the date, the versions of Node.js,
    ShlJS and the OS, and the model.
 
+   To measure ShlJS that is not published yet, check out its commit and
+   give `SHLJS_FROM=checkout`: the script makes the package with
+   `npm pack` from the clone, which must have no changes and no untracked
+   files (npm pack takes them), keeps it as
+   `DIR.shljs.tgz` beside DIR, and installs it. It is a copy of what
+   `npm publish` would send, so the trial still cannot read the
+   repository (`npm install` of the folder would link it). The record
+   has the commit in `shljs_from` (`checkout 1ef5d78`), since the version
+   in the package is the last one published (or `npm` without it).
+
 2. Start a new subagent (no context of this conversation) with the prompt
    below, and nothing else. Start the Claude Code session that runs the
    trials outside the repository (in the folder of the run, say), and
@@ -147,6 +157,7 @@ names their records `n-t1.record.json`. The folder of a run has:
 - `n-t1/`, ...: the trial folders, as the AI left them, without
   `node_modules`;
 - `n-t1.record.json`, ...: what `setup-trial.sh` wrote;
+- not `shljs-t1.shljs.tgz`, ...: the commit in the record makes it again;
 - `n-t1.agent.json`, ...: from the result of the Agent tool and the end of
   the trial:
 
