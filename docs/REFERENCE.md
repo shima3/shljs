@@ -460,7 +460,7 @@ shljs --emit script.shljs      # print the JavaScript it becomes
 shljs                          # the interactive mode, in JavaScript
 shljs --sh                     # the interactive mode, in the shell
 shljs --norc                   # the interactive mode, without the rc file
-shljs --version                # print "shljs 0.2.0", the version of package.json
+shljs --version                # print "shljs 0.3.0", the version of package.json
 ```
 
 - It needs Node.js 22.15 or later.
