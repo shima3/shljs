@@ -3,7 +3,7 @@
 // The app is the folder in AI_COMPARE_APP, or else the folder above tests/.
 // It is started as "node server.js 0 DATA", or, when the folder has
 // server.shljs, as "node_modules/.bin/shljs server.shljs 0 DATA", with a new
-// DATA each time.
+// DATA each time (or the DATA given, to start it again on the same files).
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -13,8 +13,8 @@ import { randomBytes } from "node:crypto";
 
 export const app = resolve(process.env.AI_COMPARE_APP ?? join(import.meta.dirname, ".."));
 
-export async function start() {
-  const data = await mkdtemp(join(tmpdir(), "ai-compare-"));
+export async function start(given) {
+  const data = given ?? (await mkdtemp(join(tmpdir(), "ai-compare-")));
   const shljs = existsSync(join(app, "server.shljs"));
   const [cmd, args] = shljs
     ? [join(app, "node_modules", ".bin", "shljs"), ["server.shljs", "0", data]]
@@ -44,13 +44,26 @@ export async function start() {
     data,
     proc,
     stderr: () => err,
-    async stop() {
+    // keep: leave DATA, to start the app again on it.
+    // The processes that the app started and left (a "tail -f" that the
+    // app had no time to stop, say) are stopped too, and the pipes from the
+    // app are closed, so that one that such a process holds does not keep
+    // the tests from ending (M4's review, shima3/shljs#119).
+    async stop({ keep = false } = {}) {
       if (proc.exitCode === null) {
+        const left = processesUnder(proc.pid).map((r) => r.pid);
         const ended = new Promise((ok) => proc.once("exit", ok));
         proc.kill();
         await ended;
+        for (const pid of left) {
+          try {
+            process.kill(pid);
+          } catch {}
+        }
       }
-      await rm(data, { recursive: true, force: true });
+      proc.stdout.destroy();
+      proc.stderr.destroy();
+      if (!keep) await rm(data, { recursive: true, force: true });
     },
   };
 }
@@ -130,8 +143,8 @@ export async function unzipped(buf) {
 // A file of n random bytes (that zip cannot make much smaller).
 export const noise = (n) => randomBytes(n);
 
-// The command lines of the processes under pid (its children, theirs, ...).
-export function descendants(pid) {
+// The processes under pid (its children, theirs, ...), as { pid, command }.
+function processesUnder(pid) {
   const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8" })
     .split("\n")
     .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l))
@@ -142,12 +155,15 @@ export function descendants(pid) {
   while (todo.length > 0) {
     const p = todo.pop();
     for (const r of rows) if (r.ppid === p) {
-      found.push(r.command);
+      found.push(r);
       todo.push(r.pid);
     }
   }
   return found;
 }
+
+// The command lines of the processes under pid.
+export const descendants = (pid) => processesUnder(pid).map((r) => r.command);
 
 // Waits until no process under the app runs a command of the name, for at
 // most ms; gives those left. Each also must not have the word in its
@@ -160,4 +176,43 @@ export async function stopped(s, command, word, ms = 3000) {
     if (left.length === 0 || Date.now() > end) return left;
     await new Promise((ok) => setTimeout(ok, 100));
   }
+}
+
+// Opens a response that goes on (task 4) and reads it a line at a time.
+// next(ms) gives the next line, or null if none comes in ms; close() cuts
+// the connection.
+export async function follow(url) {
+  const ac = new AbortController();
+  const late = setTimeout(() => ac.abort(new Error(`no status and headers from ${url} in 5 s`)), 5000);
+  const r = await fetch(url, { signal: ac.signal }).finally(() => clearTimeout(late));
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  let reading = null;
+  return {
+    status: r.status,
+    type: r.headers.get("content-type"),
+    async next(ms = 5000) {
+      for (;;) {
+        const i = buf.indexOf("\n");
+        if (i >= 0) {
+          const line = buf.slice(0, i);
+          buf = buf.slice(i + 1);
+          return line;
+        }
+        reading ??= reader.read();
+        let timer;
+        const late = new Promise((ok) => (timer = setTimeout(ok, ms, "timeout")));
+        const got = await Promise.race([reading, late]);
+        clearTimeout(timer);
+        if (got === "timeout") return null;
+        reading = null;
+        if (got.done) return null;
+        buf += got.value;
+      }
+    },
+    async close() {
+      ac.abort();
+      await reader.cancel().catch(() => {});
+    },
+  };
 }
