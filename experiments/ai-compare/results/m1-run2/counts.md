@@ -86,6 +86,13 @@ code was not run on Linux; from reading it, it should run there:
 - The hidden failure of shljs-t3 (and n-t3) would be the same on Linux:
   GNU grep `-F` also takes each line of the pattern as a word.
 
+S9 then ran it on Linux (shima3/shljs#102): WSL2, Ubuntu 24.04, Linux 6.6,
+Node.js 24.23.0, GNU grep 3.11, dash, Zip 3.0, ShlJS 0.2.0 from npm, with
+no ImageMagick 7, so the tests of tasks 2 and 3 only. n-t3 and shljs-t3
+each passed 18 of 19 and failed the same one as on macOS (the line
+break). The hidden tests of shljs-t3 gave the same result three times in
+a row, and no `zip` or `grep` was left running.
+
 ## The scratchpad and the transcripts
 
 As in S5: every trial wrote hand checks in the scratchpad of the session;

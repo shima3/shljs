@@ -61,7 +61,11 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
    ShlJS and the OS, and the model.
 
 2. Start a new subagent (no context of this conversation) with the prompt
-   below, and nothing else.
+   below, and nothing else. Start the Claude Code session that runs the
+   trials outside the repository (in the folder of the run, say), and
+   call the scripts by their paths: in the repository, the subagents get
+   its CLAUDE.md, which names ShlJS and its docs and asks for answers in
+   Japanese (S9's review, shima3/shljs#102; runs 1 and 2 had it).
 
 3. When it ends, save from the result of the Agent tool: total tokens,
    tool uses and the time (`duration_ms`); and its transcript.
