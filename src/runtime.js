@@ -581,17 +581,16 @@ async function write(stream, writable) {
 
 // Sends the bytes of a pipe to a writable stream of Node.js, at its pace,
 // without ending it (PLAN 5.36). Ends when the pipe ends, or when the
-// stream closes: then the pipe is no longer read, and the command, which
-// execute() stops, is not told "Connection reset by peer" (a socket on
-// Linux); the pipe is dropped when the command has exited (on exit, not on
-// close, which waits for the paused pipe).
-function sendBytes(pipe, writable, child) {
+// stream closes: then the rest is read and dropped until execute() has
+// stopped the command, which is so not told "Connection reset by peer" (a
+// socket on Linux). A paused pipe kept a command of Git Bash from ending
+// on Windows (S9's review, shima3/shljs#105).
+function sendBytes(pipe, writable) {
   return new Promise((resolve) => {
     const gone = () => {
-      pipe.pause();
       pipe.removeAllListeners("data");
-      if (child.exitCode !== null || child.signalCode !== null) pipe.destroy();
-      else child.once("exit", () => pipe.destroy());
+      pipe.on("data", () => {});
+      pipe.resume();
       resolve();
     };
     if (writable.destroyed) return gone();
@@ -849,8 +848,8 @@ function startExternal(stage, input, out, err, owned, kept) {
     input.readable.pipe(child.stdin);
     exited.then(() => input.readable.unpipe(child.stdin));
   }
-  if (out.writable) work.push(sendBytes(child.stdout, out.writable, child));
-  if (err.writable && err.writable !== out.writable) work.push(sendBytes(child.stderr, err.writable, child));
+  if (out.writable) work.push(sendBytes(child.stdout, out.writable));
+  if (err.writable && err.writable !== out.writable) work.push(sendBytes(child.stderr, err.writable));
   else if (err.writable) child.stderr.on("data", (b) => { if (!err.writable.destroyed) err.writable.write(b); });
   if (input.source) {
     work.push(feed(child.stdin, input.source).catch((e) => { inputError = e; child.stdin.destroy(); }));
