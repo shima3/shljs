@@ -566,7 +566,13 @@ async function write(stream, writable) {
   try {
     for await (const x of stream) {
       if (writable.destroyed) break;
-      if (!writable.write(asLine(x))) await new Promise((resolve) => { writable.once("drain", resolve); writable.once("close", resolve); });
+      if (!writable.write(asLine(x))) {
+        await new Promise((resolve) => {
+          const done = () => { writable.off("drain", done); writable.off("close", done); resolve(); };
+          writable.on("drain", done);
+          writable.on("close", done);
+        });
+      }
     }
   } catch (e) {
     if (!(e instanceof Interrupted)) throw e;
@@ -575,10 +581,12 @@ async function write(stream, writable) {
 
 // Sends the bytes of a pipe to a writable stream of Node.js, at its pace,
 // without ending it (PLAN 5.36). Ends when the pipe ends, or when the
-// stream closes (then the pipe is dropped).
+// stream closes: then the pipe is no longer read, and the command, which
+// execute() stops, is not told "Connection reset by peer" (a socket on
+// Linux); startExternal drops the pipe when the command has exited.
 function sendBytes(pipe, writable) {
   return new Promise((resolve) => {
-    const gone = () => { pipe.destroy(); resolve(); };
+    const gone = () => { pipe.pause(); pipe.removeAllListeners("data"); resolve(); };
     if (writable.destroyed) return gone();
     writable.once("close", gone);
     pipe.on("data", (bytes) => {
@@ -833,7 +841,11 @@ function startExternal(stage, input, out, err, owned, kept) {
     input.readable.pipe(child.stdin);
     exited.then(() => input.readable.unpipe(child.stdin));
   }
-  if (out.writable) work.push(sendBytes(child.stdout, out.writable));
+  if (out.writable) {
+    work.push(sendBytes(child.stdout, out.writable));
+    // On exit, not on close: close waits for the paused pipe.
+    child.once("exit", () => child.stdout.destroy());
+  }
   if (err.writable && err.writable !== out.writable) work.push(sendBytes(child.stderr, err.writable));
   else if (err.writable) child.stderr.on("data", (b) => { if (!err.writable.destroyed) err.writable.write(b); });
   if (input.source) {
