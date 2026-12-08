@@ -5,7 +5,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, openSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, open, openSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -276,9 +276,12 @@ function externalArgs(words) {
 }
 
 // Opens a file for a redirection, or throws a ShellError as bash would say.
-function openFile(path, flags, where) {
+// Without blocking (PLAN 5.36): a FIFO waits for its other end in a thread
+// of node:fs, not in the whole process. The callback API gives a plain fd,
+// which a FileHandle of fs/promises would close again when collected.
+async function openFile(path, flags, where) {
   try {
-    return openSync(inStage(path), flags);
+    return await new Promise((resolve, reject) => open(inStage(path), flags, (e, fd) => (e ? reject(e) : resolve(fd))));
   } catch (e) {
     const why = { ENOENT: "No such file or directory", EACCES: "Permission denied", EISDIR: "Is a directory" }[e.code] ?? e.message;
     throw new ShellError(`${path}: ${why}`, { status: 1, ...where });
@@ -288,10 +291,11 @@ function openFile(path, flags, where) {
 // The pipe to the next command of a pipeline, in io before it is known.
 const NEXT = { next: true };
 
-// Works out one command of a pipeline and its redirections, opening the
-// files (into fds), before anything starts.
-function prepareStage(file, line, words, redirs, capture, last, fds) {
-  if (words[0] instanceof Builtin && words[0].name === "env") return prepareEnv(file, line, words.slice(1), redirs, capture, last, fds);
+// Works out one command of a pipeline and its redirections. The files to
+// open go into opens, as [io entry, path, flags, where]; prepare() opens
+// them and sets the fd of each entry.
+function prepareStage(file, line, words, redirs, capture, last, opens) {
+  if (words[0] instanceof Builtin && words[0].name === "env") return prepareEnv(file, line, words.slice(1), redirs, capture, last, opens);
   // A command function called by its name: an alias of the name comes first.
   if (words[0] instanceof Named) {
     const { name, fn } = words[0];
@@ -357,8 +361,8 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
     if (r.op === "<" || r.op === "<$") {
       if (typeof t === "string") {
         if (r.op === "<$") throw bad(`'<$' needs an iterable that is not a string; for a file, write < \${...}`);
-        fds.push(openFile(t, "r", where));
-        io[0] = { fd: fds.at(-1) };
+        io[0] = { fd: null };
+        opens.push([io[0], t, "r", where]);
       } else if (r.op === "<" && isReadable(t)) {
         io[0] = { readable: t };
       } else if (isIterable(t)) {
@@ -368,9 +372,9 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
       }
     } else if (r.op === ">" || r.op === ">>") {
       if (typeof t === "string") {
-        fds.push(openFile(t, r.op === ">" ? "w" : "a", where));
         // On Windows an external command gets a pipe instead (startExternal).
-        io[r.fd] = windows && r.op === ">>" ? { fd: fds.at(-1), append: true } : { fd: fds.at(-1) };
+        io[r.fd] = windows && r.op === ">>" ? { fd: null, append: true } : { fd: null };
+        opens.push([io[r.fd], t, r.op === ">" ? "w" : "a", where]);
       } else if (t instanceof DataStream && r.op === ">") {
         io[r.fd] = { sink: t, close: false };
       } else if (t instanceof DataStream) {
@@ -395,7 +399,7 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
 // The built-in env (PLAN 5.21): words are its options (-i, -u NAME,
 // -C DIR), NAME=value as Assigns, then the command and its arguments, as
 // the transpiler checked them. Without a command, it shows the environment.
-function prepareEnv(file, line, words, redirs, capture, last, fds) {
+function prepareEnv(file, line, words, redirs, capture, last, opens) {
   const ops = { clear: false, unset: [], set: {}, dir: null };
   const text = (w) => String(w instanceof Value ? w.value : w);
   let k = 0;
@@ -418,7 +422,7 @@ function prepareEnv(file, line, words, redirs, capture, last, fds) {
     };
     Object.defineProperty(show, "name", { value: "env" });
     command(show);
-    return prepareStage(file, line, [new Value(show)], redirs, capture, last, fds);
+    return prepareStage(file, line, [new Value(show)], redirs, capture, last, opens);
   }
   let dir = null;
   if (ops.dir !== null) {
@@ -432,7 +436,7 @@ function prepareEnv(file, line, words, redirs, capture, last, fds) {
     }
     if (why) throw new ShellError(`env: cannot change directory to ${ops.dir}: ${why}`, { status: 125, ...where });
   }
-  const stage = prepareStage(file, line, words.slice(k), redirs, capture, last, fds);
+  const stage = prepareStage(file, line, words.slice(k), redirs, capture, last, opens);
   const changes = ops.clear || ops.unset.length > 0 || Object.keys(ops.set).length > 0;
   if (stage.fn && changes) {
     throw new TypeError(`${file}:${line}: env NAME=value, -u and -i work only for an external command; ${stage.name} is a command function`);
@@ -444,16 +448,22 @@ function prepareEnv(file, line, words, redirs, capture, last, fds) {
   return stage;
 }
 
-// Works out a pipeline: stages are [words, redirs] each.
-function prepare(file, line, stages, capture) {
+// Works out a pipeline: stages are [words, redirs] each. Then opens the
+// files, from left to right, before anything starts.
+async function prepare(file, line, stages, capture) {
+  const opens = [];
+  const prepared = stages.map(([words, redirs], k) => prepareStage(file, line, words, redirs, capture, k === stages.length - 1, opens));
   const fds = [];
   try {
-    const prepared = stages.map(([words, redirs], k) => prepareStage(file, line, words, redirs, capture, k === stages.length - 1, fds));
-    return { stages: prepared, fds, file, line };
+    for (const [entry, path, flags, where] of opens) {
+      entry.fd = await openFile(path, flags, where);
+      fds.push(entry.fd);
+    }
   } catch (e) {
     for (const fd of fds) closeSync(fd);
     throw e;
   }
+  return { stages: prepared, fds, file, line };
 }
 
 const END = Symbol("end");
@@ -1135,7 +1145,7 @@ async function settle(started, statusOf, file, line, interrupted, gone = () => f
 export async function run(file, line, words, redirs = [], rest = []) {
   [words, redirs, rest] = await expandPatterns(file, line, [words, redirs, rest]);
   if (words[0] instanceof Builtin && words[0].name !== "env" && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
-  await execute(prepare(file, line, [[words, redirs], ...rest], null));
+  await execute(await prepare(file, line, [[words, redirs], ...rest], null));
 }
 
 // The built-in commands (PLAN 3.10, 5.4): the transpiler puts builtin(name)
@@ -1357,7 +1367,7 @@ async function runAlias(name, words, fail, print) {
 async function runPipeline(file, line, args, sink = null) {
   const [words, redirs, rest] = await expandPatterns(file, line, args);
   if (words[0] instanceof Builtin && words[0].name !== "env" && redirs.length === 0 && rest.length === 0) return runBuiltin(file, line, words[0], words.slice(1));
-  return execute(prepare(file, line, [[words, redirs], ...rest], sink));
+  return execute(await prepare(file, line, [[words, redirs], ...rest], sink));
 }
 
 // A pattern word (PLAN 5.29): fn is the command function glob in the scope

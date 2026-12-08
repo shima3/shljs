@@ -192,6 +192,13 @@ test("Node.js streams given to < and > (PLAN 5.36)", () => {
   assert.equal(r.status, 0);
 });
 
+test("a FIFO given to > or < does not stop Node.js (PLAN 5.36)", { skip: process.platform === "win32" }, () => {
+  const r = run("fifo.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, ["> runs on true", '"one\\ntwo\\n"', "< runs on true", "3", ""].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("pipelines and command functions", () => {
   const r = spawnSync(process.execPath, [bin, "pipe.shljs"], { cwd, encoding: "utf8", input: "in1\nin2\nin3\n" });
   rmSync(new URL("./scripts/out.tmp", import.meta.url), { force: true });
