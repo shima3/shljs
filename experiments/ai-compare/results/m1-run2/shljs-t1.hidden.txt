@@ -1,0 +1,21 @@
+✔ a name with blanks (204.294959ms)
+✔ a name that begins with - (40.053375ms)
+✔ a small image is not enlarged (28.156875ms)
+✔ an animated GIF gives one thumbnail (34.02ms)
+✔ a file named .png that is not an image (11.335167ms)
+✔ replacing an image with a broken one removes its thumbnail (30.362458ms)
+✔ replacing an image replaces its thumbnail (49.05275ms)
+✔ a refused name and an unknown one (0.9755ms)
+✔ the list has the files only (0.718708ms)
+✔ an uploaded PNG gets a thumbnail that fits in 128 x 128 (204.484584ms)
+✔ a JPEG too (43.1855ms)
+✔ a text file gets none (4.089625ms)
+✔ thumbnails are not listed as files (1.527625ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 502.579959
