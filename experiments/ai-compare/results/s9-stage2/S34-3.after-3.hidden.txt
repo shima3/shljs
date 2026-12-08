@@ -1,0 +1,19 @@
+✔ no text files yet (301.803801ms)
+✔ one text file: its name is in the lines (30.403337ms)
+✔ names with blanks and a leading - (22.62573ms)
+✔ TEXT that looks like an option (36.166668ms)
+✔ TEXT is not a pattern (42.217696ms)
+✔ TEXT with a line break finds nothing, as no line has one (8.888694ms)
+✔ TEXT is not run (28.433761ms)
+✔ the search stops when the client goes away (1567.951668ms)
+✔ the lines found, in order (325.379419ms)
+✔ nothing found (11.602461ms)
+✔ no q, or an empty one (8.684596ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2305.469781
