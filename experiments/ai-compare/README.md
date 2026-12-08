@@ -33,7 +33,8 @@ It runs on macOS or Linux with Node.js 22.15 or later, ImageMagick 7
   of the solution with the usual mistakes (no `./` or `--` before names, no
   `[0]`, no `-H`, no stopping, a line break given to `grep`) fails 6 hidden
   tests.
-- `setup-trial.sh` and `run-hidden.sh`: below.
+- `setup-trial.sh`, `next-task.sh` and `run-hidden.sh`: below
+  (`tasks.sh` is what they share).
 
 To check the tests against a solution:
 
@@ -50,12 +51,13 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
    `src/`, `test/`, `examples/` or the plan:
 
    ```
-   MODEL=<the model> ./setup-trial.sh n|shljs TASK DIR [PREV]
+   MODEL=<the model> ./setup-trial.sh n|shljs TASKS DIR [PREV]
    ```
 
+   TASKS are the tasks of the run so far, in order: `1`, `12` or `123`.
    It copies the code (from the skeleton for task 1, or from PREV, the
-   folder of the trial of the task before), the shown tests of tasks 1 to
-   TASK, and the task as `TASK.md`. For ShlJS, it installs @shima3/shljs
+   folder of the trial of the task before), the shown tests of the tasks
+   in TASKS, and the last task as `TASK.md`. For ShlJS, it installs @shima3/shljs
    from npm and copies its `REFERENCE.md`. It writes `DIR.record.json`
    beside DIR: the way, the task, the date, the versions of Node.js,
    ShlJS and the OS, and the model.
@@ -90,11 +92,11 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
 4. Run the tests from outside DIR:
 
    ```
-   ./run-hidden.sh TASK DIR
+   ./run-hidden.sh TASKS DIR
    ```
 
-   This runs the shown and the hidden tests of tasks 1 to TASK; the time
-   it takes is not the AI's.
+   This runs the shown and the hidden tests of the tasks in TASKS (`12`
+   after task 2); the time it takes is not the AI's.
 
 5. From the transcript, count:
    - the runs of the shown tests that failed before they all passed;
@@ -140,12 +142,86 @@ For ShlJS:
 > failed.
 > If the tests still fail after 10 runs, stop, and say what fails.
 
+Until shima3/shljs#117, TASK of the scripts was one number, and meant
+tasks 1 to TASK: `2` then is `12` now.
+
 Until shima3/shljs#101, the prompts said `node --test tests/shown/`.
 Node.js 22 takes a folder there for a module and runs no test, so every
 trial of S5's run 1 (Node.js 22.22.1) began with a failing run that did
 not come from the code; `counts.md` there shows those runs in brackets
 (shima3/shljs#100). Node.js 26 runs the folder. Leave such runs out when
 comparing runs.
+
+## One session
+
+The way of PLAN 5.35 after run 3: one AI session does tasks 1 to 3 one
+after another, in one of the six orders, and a ShlJS session reads
+`REFERENCE.md` once. A session is named by the way and the order: S312
+is ShlJS with tasks 3, 1 and 2, N123 is N with tasks 1, 2 and 3. The 12
+sessions run one at a time, ShlJS and N by turns, and which comes first
+changes from pair to pair (ABBA): S123, N123, N132, S132, S213, N213, N231,
+S231, S312, N312, N321, S321. The same model, effort and machine for all.
+
+For the session S312, in the folder of the run:
+
+1. Make the folder with the first task:
+
+   ```
+   MODEL=<the model> ./setup-trial.sh shljs 3 S312
+   ```
+
+2. Start a new subagent with the prompt of "One trial" and the first line
+   below, and nothing else (outside the repository, as in "One trial").
+
+   > This is task 1 of 3 of this session.
+
+3. When it ends, if the shown tests pass, give the next task:
+
+   ```
+   ./next-task.sh 31 S312
+   ```
+
+   This keeps the code as it is, beside the folder as `S312.after-3`, puts
+   the shown tests of task 1 and its text as `TASK.md` in `S312`, and
+   writes the time in `S312.steps.txt`. Then send the same subagent (the
+   Agent tool's SendMessage, so that it keeps what it read) the next
+   prompt:
+
+   > This is task 2 of 3 of this session. TASK.md now says the next thing
+   > to add to the web app. Work as before. Run all the tests in
+   > tests/shown, those of the tasks before too, until they all pass.
+   > When you are done, say what you changed, and, for each run of the
+   > tests that failed, why it failed. If the tests still fail after 10
+   > runs, stop, and say what fails.
+
+4. Then `./next-task.sh 312 S312` and task 3 of 3, in the same way.
+
+The end rules of "One trial" hold for each task: when a task ends as "not
+passed", the later tasks of the session are not given. The "task K of 3"
+lines mark in the transcript where each task begins.
+
+After the session, test the code at the end of each task:
+
+```
+./run-hidden.sh 3 S312.after-3
+./run-hidden.sh 31 S312.after-31
+./run-hidden.sh 312 S312
+```
+
+Count for each task apart, from the responses between its "task K of 3"
+line and the next: the responses, the tool uses, the output tokens, the
+input not from the cache and the input read from the cache, the AI's time
+(from `S312.steps.txt` and the times in the transcript), and the failures
+of the tests and the errors. A later task carries the context of the tasks
+before it as input, so its input can grow though it takes fewer
+responses (5.35, S9). Note it if the session was compacted.
+
+Put a session in `results/MACHINE-sessions/` (one folder for the 12, or
+more if they are spread over machines): `S312/`, `S312.after-3/` and
+`S312.after-31/` without `node_modules`, `S312.record.json`,
+`S312.steps.txt`, `S312.transcript.jsonl`, the outputs of `run-hidden.sh`
+as `S312.after-3.hidden.txt` and so on, and `counts.md` with a row for
+each task of each session.
 
 ## Results
 
