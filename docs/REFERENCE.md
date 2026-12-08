@@ -243,7 +243,9 @@ for await (const x of d) console.log(x);
   it as a word of its own. A `*`, `?` or `[...]` written outside quotes
   makes the word a pattern (20); one in a value does not: `${dir}/*.txt`
   gives the `.txt` files of the directory `dir`, whatever characters its
-  name has. `NAME=a${x}` before a command and after `export` is a value
+  name has. On Windows a `\` in a value is a `/` there, as in the paths
+  of `tmpdir()` and `join()`. A promise is an error too (an `await`
+  forgotten). `NAME=a${x}` before a command and after `export` is a value
   joined so too.
 - `'...'` and `"..."` are quotes; `${...}` in `"..."` is not expanded. In
   `"..."`, `\` works only before `"`, `\`, `$`, `` ` `` and a newline, as in
