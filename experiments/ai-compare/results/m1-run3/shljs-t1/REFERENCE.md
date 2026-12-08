@@ -1,0 +1,905 @@
+# ShlJS reference
+
+This is how ShlJS works now: the features that are made. What is planned or
+not decided is in [PLAN-ja.md](PLAN-ja.md) (Japanese), the plan, which also
+gives the reasons of what is here.
+
+Each section ends with **Why:**, the sections of the plan where it was
+decided, the commit whose plan has their text, and the main pull requests
+(shima3/shljs#N):
+
+```
+**Why:** PLAN 3.2, 5.20 (as of 4c86a93); shima3/shljs#29.
+```
+
+`git show 4c86a93:docs/PLAN-ja.md` shows the plan as it was then, with the
+options that were not chosen and the reviews. The plan goes on changing.
+Adding to a section or correcting it keeps the commit, since the section
+still has the text. A section that is summarized or shortened gets, in
+every **Why:** line that names it, the commit just before it is
+summarized, in the same pull request:
+`PLAN 5.20 (as of 4c86a93), 5.21 (as of <commit>)`. The parts of the plan
+that moved here keep their headings there, with a pointer, since the code
+names them (`PLAN 3.5`).
+
+## Contents
+
+1. [Command lines](#1-command-lines)
+2. [Commands](#2-commands)
+3. [Command functions](#3-command-functions)
+4. [Data streams](#4-data-streams)
+5. [Words and expansion](#5-words-and-expansion)
+6. [Redirections](#6-redirections)
+7. [Between the stages of a pipeline](#7-between-the-stages-of-a-pipeline)
+8. [Pipelines, lists and failures](#8-pipelines-lists-and-failures)
+9. [Interruption](#9-interruption)
+10. [Built-in commands](#10-built-in-commands)
+11. [await](#11-await)
+12. [Scripts and the interactive mode](#12-scripts-and-the-interactive-mode)
+13. [The names of commands, and aliases](#13-the-names-of-commands-and-aliases)
+14. [The rc file and the settings](#14-the-rc-file-and-the-settings)
+15. [Job control and the helper](#15-job-control-and-the-helper)
+16. [Windows](#16-windows)
+17. [The browser runtime and its server](#17-the-browser-runtime-and-its-server)
+18. [Editors](#18-editors)
+19. [Benchmarks](#19-benchmarks)
+20. [Glob](#20-glob)
+21. [Test coverage](#21-test-coverage)
+
+## 1. Command lines
+
+A line whose first characters after its indentation are `$ ` (a dollar and a
+blank), where a statement begins, is a command line. It ends at the end of
+the line; a `\` at the end of the line goes on to the next.
+
+```js
+for (const f of files) {
+  $ wc -l ${f} >> counts.txt
+}
+```
+
+- A `$ ` in a string, a template literal or a comment is not a command line.
+- A `#` at the start of a word begins a comment, to the end of the line, as
+  in bash.
+- A command line can also be the body of `if (...)`, `else`, `while (...)`,
+  `do` or `for (...)` without braces, on the same line or the next:
+  `for (const f of files) $ rm ${f}`. It runs to the end of the line, so
+  `else` and the `while` of `do` go on the next line: in
+  `if (c) $ a else $ b`, `else $ b` are arguments of `a`. On the same line,
+  a `$ ` followed by `(`, `.`, `=`, `/` or a backquote stays JavaScript
+  (`if (c) $ (x);`); write such a command line on the next line. There,
+  `>$` cannot declare a name: declare it before
+  (`let n; if (c) $ grep -c x f >$ [n]`).
+- Anywhere else, a `$ ` after other code on the line is an error: a command
+  line begins its own line.
+
+**Why:** PLAN 3.1, 5.1, 5.13 (as of 4c86a93).
+
+## 2. Commands
+
+A command is an external command, a built-in command (10) or a command
+function (3).
+
+- A bare first word (`ls`) names a built-in command, an alias, a command
+  function in scope, or an external command, in the order of 13.
+- A first word `${expression}` is decided by its value: a command function
+  is called; a string runs the external command of that name; any other
+  value is an error.
+- A quoted first word (`'ls'`) is always an external command.
+
+**Why:** PLAN 3.2, 5.20, 5.21, 5.22 (as of 4c86a93).
+
+## 3. Command functions
+
+```js
+function$ upper(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
+}
+$ ls | upper
+```
+
+- `function$ name(args, input, output) { ... }` defines one. `function$` and
+  the name are on the same line. The three parameters can have any names;
+  only their places count: the arguments of the command (an array), the
+  input (an iterable) and the output (a data stream, 4).
+- A command line calls it by its name (`upper`), or by `${upper}`. The name
+  works where the function is in scope, and for the names imported with
+  `import command`.
+- In its body, `for (... of ...)` becomes `for await`, so it reads the input
+  as it comes.
+- What it returns is its exit status: `undefined` is 0, and an integer is
+  itself. A non-zero status is a failure (8). Any other value is an error.
+- An exception that it throws goes on as it is.
+- Without redirections, it reads the lines of the standard input and writes
+  each value it puts, as a string with a newline, to the standard output. In
+  a pipeline, it is joined to the stages next to it (7).
+- It has no standard error: `console.error` writes to that of ShlJS.
+- A `.shljs` file exports one with `export function$ name(...)`,
+  `export default function$ name(...)` (with a name) or `export { name }`,
+  and it is one where it is imported too (`import command`). A function of a plain JavaScript module becomes one with
+  `command` from `"shljs"`; write it as an `async function` that reads its
+  input with `for await`, since ShlJS does not transpile it:
+
+```js
+// lower.js
+export async function lower(args, input, output) {
+  for await (const x of input) output.put(x.toLowerCase());
+}
+
+// script.shljs
+import { command } from "shljs";
+import command { lower } from "./lower.js";
+command(lower);
+$ echo ABC | lower
+```
+
+`function$ name(...) { ... }` is an expression too where JavaScript reads an
+expression, as `function` is: it gives a command function and declares no
+name outside it (the name is seen only in its body, where it is an external
+command). Call it by the variable it is in, with `${...}`, or with an alias.
+`$ up` where `up` is a variable that holds one runs an external command
+`up`, with a warning that says to write `${up}`; in the interactive mode
+too, for a variable of an earlier input:
+
+```js
+const up = function$ up(args, input, output) {
+  for (const x of input) output.put(x.toUpperCase());
+};
+$ ls | ${up}
+const tag = (t) => function$ tagged(args, input, output) {
+  for (const x of input) output.put(`${t}${x}`);
+};
+$ ls | ${tag("> ")}
+```
+
+It cannot stand in a `${...}` of a command line (put it in a variable
+first), nor as a method of an object or a class: write `{ up: function$
+up(...) { ... } }` or the field `up = function$ up(...) { ... };` there.
+
+`$ (args, input, output) => { ... }` is a command function too, as an arrow
+function: `$`, a blank, the parameters, and a body in braces, as
+`async (...) => { ... }` is written. It gets
+the name of the variable, property or field it is given to, as JavaScript
+names an arrow function, and is called as a `function$` expression is
+(`${up}`, an alias):
+
+```js
+const up = $ (args, input, output) => {
+  for (const x of input) output.put(x.toUpperCase());
+};
+$ ls | ${up}
+```
+
+`$ (a) => { ... }` is a syntax error in JavaScript, so no JavaScript changes
+meaning; `$(x)` and `$ (x)` without `=>` call a function named `$`, as
+before. At the start of a line it is not a command line, which cannot begin
+with `(`. A body without braces, `async $ (...) =>`, `$(...) =>` without a
+blank and one in a `${...}` of a command line are errors.
+
+`command function name(...)`, the way of writing it before 2026-12-05, is an
+error that suggests `function$`.
+
+**Why:** PLAN 3.3, 5.5, 5.20 (as of 4c86a93), 5.23, 5.31, 5.32;
+shima3/shljs#29, #30, #86, #87.
+
+## 4. Data streams
+
+A data stream is a queue of values that can be iterated, without a limit
+on its size. It is not a stream of bytes, and not a stream of Node.js:
+the output of an external command comes into it as lines of text (7). To
+send bytes to a Node.js stream, such as an HTTP response, write `> ${res}`
+(6).
+
+```js
+import { DataStream } from "shljs";
+const d = new DataStream();
+d.put("a");
+d.close();
+for await (const x of d) console.log(x);
+```
+
+- `put(value)` adds a value; `close()` closes it, after which nothing can be
+  added. `close(error)` makes the reader throw the error after the last
+  value.
+- `closed` tells whether it is closed, and `stopped` whether its reader
+  stopped.
+- Read it with `for await`. In the body of a command function, `for ... of`
+  becomes `for await` (3).
+- When the reader stops first (`break`), the rest of the values are dropped,
+  and `put` throws `ReaderStopped`, which ends the writing command function.
+  That is not a failure (8).
+- A command function that writes much can wait for the reader:
+  `await output.put(x)`.
+
+`"shljs"` also exports `ShellError` (8), `ReaderStopped`, `Interrupted`
+(9), `command` (3) and `cwd` (10).
+
+**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36.
+
+## 5. Words and expansion
+
+- A bare word is a string.
+- A word with `*`, `?` or a closed `[...]` outside quotes is a pattern, and
+  becomes the names that match it when the line runs (glob, section 20):
+  `$ ls *.txt`, `$ cat "my dir"/*.txt`. The command function named `glob`
+  in the scope of the line works it out; without one, the line is an error
+  that lists the imports of the three of `shljs/glob`, one a line
+  (`import command { shljs as glob } from "shljs/glob";` first), and
+  points to section 20 for how they differ. In the interactive mode, it
+  says to add the import to the rc file, and names it (14); with `--norc`
+  and no rc file of one's own, it says to start without `--norc`.
+  A quoted `*` stays as it is (`'*'.txt`), and so does a `[` without its
+  `]` (`$ [ -f x ]`).
+- `${expression}`: an external command gets the value as a string, and an
+  array as one argument for each element. A command function gets the value
+  as it is. There is no glob and no splitting of the value; to expand a
+  pattern in a value, call `glob` as a command: `$ glob ${pat} >$ [...names]`.
+- A template literal `` `a${x}b` `` is one word, the joined string.
+- A bare word joined with `${...}` or a template literal is one word too,
+  as in bash: `png:${tmp}`, `--output=${f}`, `${dir}/x.txt` are the
+  strings that `` `png:${tmp}` `` and the like give, for an external
+  command and a command function alike. A value that is an array is an
+  error there (bash would split `a${arr[@]}b`): join it yourself, or give
+  it as a word of its own. A `*`, `?` or `[...]` written outside quotes
+  makes the word a pattern (20); one in a value does not: `${dir}/*.txt`
+  gives the `.txt` files of the directory `dir`, whatever characters its
+  name has. On Windows a `\` in a value is a `/` there, as in the paths
+  of `tmpdir()` and `join()`. A promise is an error too (an `await`
+  forgotten). `NAME=a${x}` before a command and after `export` is a value
+  joined so too.
+- `'...'` and `"..."` are quotes; `${...}` in `"..."` is not expanded. In
+  `"..."`, `\` works only before `"`, `\`, `$`, `` ` `` and a newline, as in
+  bash, and stays before other characters (`printf "%s\n"`). Outside quotes,
+  `\` puts the next character into the word as it is.
+- Environment variables: the global name `env` is `process.env`.
+  `${env.HOME}` reads one; `env.NAME = "x"`, like `$ export NAME=x`, passes
+  it to the commands run later. A name `env` that the script declares hides
+  it. `$NAME` is not expanded: `$ echo $HOME` prints `$HOME`.
+- `NAME=value` before a command gives it an environment variable for that
+  command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date`. It works
+  for external commands, and is an error before a command function.
+- ShlJS does not set `SHELL`: the commands get the value that ShlJS got.
+  `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
+  the syntax of sh, which ShlJS does not take.
+
+**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93), 5.29, 5.36; the value `undefined` is open (PLAN 6).
+
+## 6. Redirections
+
+The same for external commands and command functions:
+
+| Written | Value | Meaning |
+|---|---|---|
+| `< file`, `> file`, `>> file` | | input from a file, output to it, added to it |
+| `< ${e}`, `> ${e}`, `>> ${e}` | a string | the same, with the value as the file name |
+| `< ${e}` | a Node.js readable stream (`stream.Readable`) | its bytes as they are; for a command function, its lines |
+| `< ${e}` | another iterable, not a string | each element is a line of input |
+| `> ${e}` | a ShlJS data stream (4) | output into it; it is not closed at the end |
+| `> ${e}` | a Node.js writable stream (`stream.Writable`) | the bytes of the output as they are, below; it is not ended at the end |
+| `> ${e}` | anything else | an error |
+| `>> ${e}`, `2> ${e}` | a data stream or a writable stream | an error |
+| `<$ name` | an iterable, not a string | as `< ${name}` |
+| `<$ name` | a string | an error |
+| `>$ name` | | a new data stream in the variable, as output, closed when the pipeline ends |
+| `>$ [pattern]` | | the output put into names, as JavaScript destructures an iterable |
+| `2> file`, `2>> file`, `2>&1` | | the standard error; external commands only |
+
+- `> ${res}` with a writable stream, such as the `res` of
+  `http.createServer`, sends the bytes of an external command as they
+  are, at the pace the stream takes them (`drain`), with no change of
+  text or code page (on Windows too; for text, take lines with `>$`). A
+  command function writes each value as a line, as to a file. The stream
+  is not ended: call `res.end()` after the line. If it closes or fails
+  before the commands end (the page went away), every command of the
+  pipeline is stopped (SIGTERM; on Windows they end, a little later), and
+  that is not a failure: the line returns. A failure before that throws a
+  `ShellError`, and the stream is not ended either:
+
+```js
+res.writeHead(200, { "content-type": "application/zip" });
+try {
+  $ zip -q - ${names} > ${res}
+  res.end();
+} catch (e) {
+  res.destroy(); // the response cannot say so after its first bytes
+}
+```
+
+- `< ${req}` with a readable stream, such as the `req` of
+  `http.createServer`, gives its bytes to an external command as they are
+  (`$ tar -xzf - -C dir < ${req}`), and its lines (UTF-8) to a command
+  function.
+- Files are opened before the commands start; `>` makes or empties the
+  file. A FIFO given to `<` or `>` is opened then too: the commands start
+  when its other end opens, and the rest of the Node.js process runs on
+  meanwhile. Each FIFO that waits so takes one of the threads that
+  `node:fs` uses (4 unless `UV_THREADPOOL_SIZE` says otherwise); while all
+  of them wait, other file operations of Node.js wait too.
+- Redirections work from left to right (`2>&1` copies where the standard
+  output goes then). A second redirection of the same descriptor is an
+  error. Input redirections go on the first stage of a pipeline, output
+  ones on the last. `<<` and other `>&` than `2>&1` are errors.
+- A file that cannot be opened throws a `ShellError` with status 1; a value
+  of the wrong type throws a `TypeError`.
+- Lines are read as UTF-8 (on Windows, 16), without `\n` or `\r\n` at
+  their ends; a last line without a newline is a line.
+- A line has one `>$` at most.
+- A pattern as the file (`> out*.txt`, `< *.log`) must give one name; none
+  or two or more are an error (`ambiguous redirect`, status 1).
+- `>$ name` assigns to the variable if a scope that the line sees declares
+  it, and else declares it with `let` in the block of the line. A `const` is
+  an error.
+- `>$HOME`, without a blank after `>$`, is an error. For a file named by an
+  environment variable, write `` > `${env.HOME}/x` ``.
+- A line with `>$` waits for its commands to end, as other command lines
+  do, unless it ends in `&`; a failure is thrown at the line, and the stream
+  holds all the lines. To read the lines while the command runs (an output
+  that does not end, or one too large to keep), write
+  `$ tail -f log >$ s &` and read `s`; `wait` gets its failure.
+- `>$ [pattern]`:
+
+```js
+$ grep -c TODO ${f} >$ [n]               // like n=$(grep -c TODO f) of bash
+$ ls >$ [...names]                       // all the lines
+$ git pull >$ [first, ...]               // the first line; the rest read and dropped
+```
+
+  Unlike `$(...)` of bash, a pattern without `...` takes only as many values
+  as it has places: when the command writes one more, it is stopped (as
+  `head` stops it), and that is not a failure. Write `...` to let it run to
+  the end. The names are set before the rest of the line runs
+  (`$ grep -c x f >$ [n] && echo ${n}`); a pipeline that does not run
+  (after `&&` or `||`) sets nothing.
+
+**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93), 5.29, 5.36.
+
+## 7. Between the stages of a pipeline
+
+| From → to | What happens |
+|---|---|
+| a value → an external command | a string as it is, anything else as a string, with a newline after it |
+| an external command → a value | split into lines, without the newline at their ends |
+| a command function → a command function | nothing: the values go as they are |
+| an external command → an external command | joined directly: by OS pipes (the helper on macOS, FIFOs on Linux, 15), or by ShlJS passing the bytes on (Windows, 16) |
+
+Binary data goes only through files, between external commands, and
+between an external command and a Node.js stream given to `<` or `>` (6).
+
+**Why:** PLAN 3.7, 5.3, 5.15 (as of 4c86a93), 5.36.
+
+## 8. Pipelines, lists and failures
+
+- `|`, `&&`, `||`, `;` and `&` at the end work.
+- A failure throws a `ShellError`. It has `status` (a number), `signal`, and
+  for a pipeline, `statuses`, those of all the stages.
+- A pipeline fails when any of its stages fails, as with pipefail of bash:
+  `$ sh -c "exit 2" | cat` throws a `ShellError` with `status` 2 and
+  `statuses` `[2, 0]`.
+- A stage stopped by SIGPIPE, or a command function whose reader stopped
+  (4), is not a failure: `$ yes | head -1`.
+- `||` and `&&` catch a `ShellError` only. Any other exception goes on.
+- The failure of a command run with `&` is got by `wait`. If nothing waits
+  for it, it is written to the standard error, and does not change the exit
+  status of the script.
+
+**Why:** PLAN 3.8, 5.3, 5.4 (as of 4c86a93).
+
+## 9. Interruption
+
+- Ctrl-C stops the external commands that run.
+- A command function cannot be stopped from outside (Node.js does not stop
+  running JavaScript): it throws `Interrupted` when it reads its input or
+  puts a value after Ctrl-C.
+- On Windows, there are no signals, and what Ctrl-C does there is not
+  decided yet (PLAN 6).
+
+**Why:** PLAN 3.9, 5.4, 6 (as of 4c86a93).
+
+## 10. Built-in commands
+
+`cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias`, `unalias`,
+`builtin` and `env`.
+
+- `jobs` and `alias` without definitions can be in a pipeline and take
+  redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`); the others change
+  the shell, and cannot, but for `cd`.
+- `cd` sets `PWD` and `OLDPWD`, as in bash (not on Windows).
+- The commands of a pipeline of two or more, and a list with `&`, have a
+  working directory of their own, as a subshell of bash: `cd` there changes
+  only theirs (`$ cd sub | ls` does not change where ShlJS is), and the
+  external commands and the files of redirections there are found from it,
+  also in the command functions they run. JavaScript's `fs` and
+  `process.cwd()` are not; `cwd()` from `"shljs"` tells it.
+- `env [-i] [-u NAME] [-C DIR] [NAME=value]... [command [args]...]` runs a
+  command, also a command function or `cd`, with those changes, on Windows
+  too. To run some commands in a directory and come back, as
+  `(cd sub && make)` of bash, put them in a command function and run
+  `$ env -C sub build`. `env` alone shows the environment. The built-in
+  `env` is not the JavaScript name `env` (5); `${"env"}` runs the external
+  `env`.
+- `builtin NAME args` runs the built-in command even where a command
+  function has its name.
+- `cd [dir]` goes to `$HOME` without an argument. `cd -` is not made: `-`
+  is taken as the name of a directory.
+- `export NAME=value ...` sets `process.env`; the value is a word,
+  `${expression}` (made a string) or a template literal.
+- `exit [n]` writes out what was written to the standard output and error,
+  and ends with `n` (0). It does not wait for the commands run with `&`.
+- `wait` waits for all that run with `&` and throws the failure of the
+  first of them (in the order they started); the other failures are
+  written to the standard error. It takes no arguments yet.
+- `alias` and `unalias`: 13. `jobs`, `fg` and `bg`: 15.
+- A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
+  for the rest.
+
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93).
+
+## 11. await
+
+- A command function becomes `async`, and so does a function where
+  ShlJS puts an `await`: one that has a command line (other than one that
+  ends in `&`, which is not waited for), or a call of such a function of
+  the same file. These calls get `await`, except where the promise is
+  used: `f().then(...)`, `.catch(...)`, `.finally(...)`.
+- A function where no `await` goes stays as it is, and its calls get no
+  `await`: `(req, res) => { handle(req, res).catch(report); }`, or a
+  function whose command lines all end in `&`.
+- Calls of methods (`obj.m()`) and of functions from other files do not:
+  write `await`.
+- A function that runs commands and is given as a value (to `forEach` or
+  `setTimeout`) is not waited for, and ShlJS warns about it: use
+  `for ... of` instead.
+
+**Why:** PLAN 3.11, 5.5 (as of 4c86a93), 5.36.
+
+## 12. Scripts and the interactive mode
+
+```
+shljs script.shljs [ARG ...]   # run a script
+shljs --emit script.shljs      # print the JavaScript it becomes
+shljs                          # the interactive mode, in JavaScript
+shljs --sh                     # the interactive mode, in the shell
+shljs --norc                   # the interactive mode, without the rc file
+shljs --version                # print "shljs 0.2.0", the version of package.json
+```
+
+- It needs Node.js 22.15 or later.
+- In the interactive mode, a line of `$` alone switches between JavaScript
+  (prompt `> `, where a command line begins with `$ `) and the shell
+  (prompt `$ `, where it needs none).
+- `let` and the other declarations of an input stay for the later inputs.
+  An input that is not a whole statement is read on.
+- An input cannot have `import` declarations (`import command` too): it is
+  an error that names the rc file (14), where `import command` goes, and
+  suggests `await import(...)` for values. `await import` gives values,
+  not names that command lines call.
+- In the interactive mode, an uncaught `ShellError` is written as
+  `shljs: message`, and the next input is read. Another exception is shown
+  as `Uncaught ...`.
+- In the shell mode, Tab completes file names; in JavaScript, JavaScript.
+  The history is kept in `~/.shljs_history` when the input is a terminal.
+- When the input is not a terminal, the lines are given one at a time,
+  each after the input before it ended; commands cannot read that input.
+- The rc file and the settings: 14. Job control: 15.
+- A script, and a `.shljs` file that it imports, is transpiled with a
+  source map in it, and the script mode turns source maps on: the line and
+  the column of an exception, and the line shown under it, are those of
+  the `.shljs` file, also inside the `${...}` of a command line. The rest
+  of the code of a command line points to its `$`. `--emit` prints the
+  JavaScript without the source map. The inputs of the interactive mode
+  and the rc file have none.
+
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34.
+
+## 13. The names of commands, and aliases
+
+The first word of a command is looked up in this order:
+
+1. a command function in scope that has the name of a built-in command;
+2. the built-in command;
+3. an alias;
+4. a command function in scope, or one imported with `import command`, or
+   one of a namespace (below);
+5. an external command.
+
+So a command function overrides a built-in command, as a function of bash
+does: in `function$ cd(args, input, output) { $ cd ${args} && ls }`, the
+`cd` of the body is the built-in, and `$ builtin cd ${dir}` runs the
+built-in anywhere.
+
+- A quoted first word (`'cd'`, `'upper'`), `${"cd"}` and a path are always
+  the external command. Unlike bash, `'cd'` is not the built-in. macOS has
+  `/usr/bin/cd`, which runs and changes nothing.
+- In the body of a command function, its own name is the external command,
+  so that a function can wrap the command of its name: in
+  `function$ grep(args, input, output)`, `$ grep --color=auto ${args}` runs
+  the external `grep`. To call itself, write `${grep}`.
+- `import command { lower, upper as up } from "./cmds.shljs"` and
+  `import command shout from "./shout.shljs"` make the names callable by
+  their names. A value that is not a command function is an error when it
+  runs.
+- `import command * as cmds from "./cmds.shljs"`: a bare first word that no
+  name in scope declares is looked up in `cmds` when it runs. A command
+  function of that name is called; anything else is an external command.
+- In the interactive mode, the command functions and namespaces of earlier
+  inputs and of the rc file are called by their names too.
+
+Aliases:
+
+- `alias NAME=words` makes an alias, as in bash: `$ alias ll='ls -l'`, then
+  `$ ll src`. Quotes and `\` in the words work as in a command line; `$`
+  stays as it is.
+- `alias NAME=${...}` keeps the value: a command function
+  (`$ alias up=${upper}`, then `$ ls | up`), an array of words, or a string
+  (one word). Anything else is an error. `alias -f NAME...` is
+  `NAME=${NAME}` for each name, for command functions only.
+- An alias replaces a bare first word when the command runs. A first word
+  that is another alias is replaced too; a name is not replaced twice
+  (`alias ls='ls -F'` works).
+- An alias holds words only: no pipes, redirections or `&&` (write a
+  command function for those).
+- There is one table for the process, with no scope: an `alias` in an `if`
+  works once the `if` has run.
+- `alias` alone lists the aliases, by name; `alias NAME` shows one;
+  `unalias NAME...` removes them. A missing name is status 1.
+- A name cannot have blanks or any of `= / ' " $ \ | & ; < > ( )`, and cannot
+  be that of a built-in command; nor can the first word of the alias.
+
+**Why:** PLAN 5.18, 5.20, 5.21, 5.22 (as of 4c86a93); shima3/shljs#29,
+#44, #50.
+
+## 14. The rc file and the settings
+
+Before its first prompt, the interactive mode runs the rc file
+`~/.config/shljs/rc.shljs` (`$XDG_CONFIG_HOME/shljs/rc.shljs` when
+`XDG_CONFIG_HOME` is an absolute path; `~` is the home directory,
+`%USERPROFILE%` on Windows), unless `--norc` is given. Scripts do not read
+it.
+
+It is a `.shljs` file, also with `--sh`: JavaScript, with command lines
+after `$ `. What it declares (constants, functions, command functions,
+aliases) is there for the inputs:
+
+```js
+import { greet } from "./lib.js";   // ~/.config/shljs/lib.js
+function$ up(args, input, output) {
+  for await (const x of input) output.put(x.toUpperCase());
+}
+$ alias ll='ls -l'
+```
+
+- Its `import` declarations become `const ... = await import(...)` and run
+  first. A relative path or a package in them, or in `import("...")` with a
+  string, is resolved from the rc file: `"./lib.js"` is
+  `~/.config/shljs/lib.js`, and `"foo"` may be in
+  `~/.config/shljs/node_modules`. `import()` with any other argument, or in
+  a command line, is from the working directory.
+- The names they bring are values, not live bindings. Like every `const`
+  and `let` of the interactive mode, they cannot be declared again in a
+  later input.
+- A failure is shown with the file and the line, and the interactive mode
+  goes on without the rest of the file, as a script stops: write a command
+  that may fail as `$ ssh-add || true`, or in `try { ... } catch {}`.
+- Without an rc file, the interactive mode runs the standard rc file of
+  ShlJS (`lib/rc.shljs` in the package, shown as `(default rc)`), so
+  that glob (20) works:
+
+  ```js
+  import command { shljs as glob } from "shljs/glob";
+  ```
+
+  With an rc file, only that file runs: copy this line into it to keep
+  glob, or choose another (`bash_like`, `zsh_like`, your own). `--norc`
+  runs neither. A missing rc file says nothing.
+- The interactive mode can import `.shljs` files
+  (`await import("./x.shljs")`) and `"shljs"`, as a script can.
+
+The global name `shljs` of the interactive mode holds its settings:
+
+- `shljs.prompt`: the prompt, for both modes: a string, or a function
+  called for each prompt (unset: `> ` and `$ `).
+- `shljs.mode`: the mode, `"js"` or `"sh"`, to read only.
+- `shljs.preexec`: what is shown before an input runs: a string, or a
+  function given the input.
+- `shljs.postexec`: what is shown after an input ran, before the prompt: a
+  string, or a function given `{ input, ms, failed }` (the input, how long
+  it took, and whether it ended by an exception, Ctrl-Z included).
+
+The functions are not async and cannot run command lines; one that throws
+or returns a Promise is told about once, and the default is used. The
+prompt of a continued input cannot be set. For the time, the user, the host
+and the directory:
+
+```js
+import { hostname, userInfo } from "node:os";
+shljs.prompt = () => `[${new Date().toTimeString().slice(0, 8)}] ${userInfo().username}@${hostname()}:${process.cwd()} ${shljs.mode === "sh" ? "$" : ">"} `;
+shljs.postexec = ({ ms, failed }) => (failed ? `(failed after ${ms} ms)\n` : "");
+```
+
+**Why:** PLAN 5.20 (as of 4c86a93), 5.30; shima3/shljs#39–#42.
+
+## 15. Job control and the helper
+
+Job control works in the interactive mode from a terminal, on macOS and
+Linux, with the helper `shljs-job` (Rust, in `helper/`). `npm install`
+builds it when Rust's cargo is there, and goes on without it when not; the
+interactive mode then says at its start that there is no job control, how
+to get cargo, and the folder of ShlJS where to build it later:
+
+```sh
+npm run build-helper
+```
+
+The package on npm (publish.yml; not published yet) has the helper built
+for macOS (arm64, x64) and Linux (x64, arm64), and builds nothing. On
+another system, such as FreeBSD, npm 11.20 and later does not run the
+install script of the package unless it is allowed (`allowScripts`), so the
+helper is not built even with cargo. Build it in the folder that the
+interactive mode names, such as `$(npm root -g)/@shima3/shljs` for
+`npm install -g @shima3/shljs`. The package is @shima3/shljs, as npm refused
+the name shljs; the command and `import ... from "shljs"` are as before.
+
+- Ctrl-Z stops the pipeline that runs: it becomes a job,
+  `[1]+  Stopped  command` is shown, and the rest of the input is dropped.
+- `jobs` lists the jobs (`[N]+  Stopped|Running  command`); `fg [%N]` brings
+  one to the front and waits for it, and `bg [%N]` lets it go on behind.
+  Without `%N`, it is the current job, the one marked `+`. Without job
+  control, the three are errors (status 1).
+- A list with `&` is a job too: `[1] command &` is shown, and
+  `[1]+  Done` or `[1]+  Exit N` when it ends, without waiting for the
+  prompt.
+- The words of a job are shown quoted where the shell would need it:
+  `sh -c 'echo a; b'`. A command function is shown by its name.
+- Ctrl-C goes to the external commands of the job in the front.
+- A pipeline of command functions only does not stop at Ctrl-Z.
+- `>$ name` in a stopped job keeps its stream, which goes on when the job
+  does; `>$ [pattern]` sets nothing.
+- On macOS, the helper also joins the external commands of a pipeline by OS
+  pipes, in scripts too. Without it they are joined by sockets, as Node.js
+  makes them, and a command such as `yes` in `yes | head` fails now and then
+  with "Socket is not connected". On Linux, they are joined by FIFOs made
+  in a temporary directory.
+
+**Why:** PLAN 5.6, 5.7, 5.10, 5.11, 5.15, 5.19, 5.25 (as of 4c86a93);
+shima3/shljs#36, #37, #58, #83.
+
+## 16. Windows
+
+Run ShlJS with the commands of Git Bash in the `PATH`. Tested in Git Bash
+and PowerShell.
+
+- ShlJS adds `noglob` to `MSYS` for the commands, so that commands of Git
+  Bash (MSYS) such as `printf` and `sh` do not expand `*` or `{a,b}` in
+  their arguments. They still parse quotes and `\` in their command line
+  again, so those may not reach them as written.
+- Output put into a data stream is read as UTF-8, or else in the code page
+  of the console (Shift_JIS for 932).
+- `cd` takes paths of Git Bash (`/c/Users`), and others through
+  `cygpath -w` when it is there.
+- `>>` to a file goes through ShlJS, since commands of Git Bash cannot write
+  to a file that Node.js opened to append.
+- A command function that reads the console ends its input at a line of
+  Ctrl-D or Ctrl-Z alone (Enter after it). An external command that reads
+  the console ends as that command does (Node.js does not end on Ctrl-Z).
+- There are no signals and no job control. External commands in a pipeline
+  are joined by ShlJS, which passes the bytes on.
+- Glob (section 20) separates names with `/` only: write `C:/Users/*`, not
+  `C:\Users\*` (there `\` keeps the next character as it is). A pattern of
+  Git Bash (`/c/Users/*`) is read through the conversion of `cd`, and the
+  names keep the form written. Matching keeps case, as bash in Git Bash
+  does, and looks at a leading `.`, not at the hidden attribute. A command
+  line is at most 32767 characters on Windows: for many names, pass them
+  through a pipe (`$ glob 'build/*.o' | xargs rm`).
+
+**Why:** PLAN 5.3, 5.8 (as of 4c86a93), 6; shima3/shljs#1–#4, #59, #60.
+
+## 17. The browser runtime and its server
+
+A prototype: pages in the browser run `.shljs` code, and the external
+commands of their command lines run on a server.
+
+```js
+import { serve } from "shljs/server";
+serve({ web: "web", root: "data", allow: ["printf", "tail"], port: 8080 });
+```
+
+`serve(settings)` starts an HTTP server:
+
+- `web`: the folder of the pages. A `.shljs` file is served transpiled for
+  the browser, with a source map in it, so that the developer tools of the
+  browser show and stop in the `.shljs` file; and the browser runtime at
+  `/shljs/runtime.js`; a page maps `"shljs"` to it with an import map.
+- `root`: the folder where the commands run; the pages see it as `/`, and
+  files and working directories cannot go out of it (`..` stops at `/`).
+- `allow`: the names of the external commands that the pages may run.
+- `showEnv` and `takeEnv`: the environment variables that the pages get,
+  and those that they may set for their commands.
+- `limits` (below), `port` and `host` (8080, `127.0.0.1`) or `listen`,
+  `hosts`, `origins` and `refused` (below).
+
+In the page, the stages of external commands that follow each other go to
+the server in one request, and command functions run in the browser. The
+built-ins are `cd`, `export`, `wait` and `env` (to show it). Output without
+a redirection goes to `console.log` and `console.error`. Command functions
+or `<$` feeding an external command, file redirections of command
+functions, aliases and job control are not made.
+
+What the server runs:
+
+- Only the command lines written in the `.shljs` files of `web`, read when
+  the server starts, with the values of their `${...}`: a page cannot ask
+  for `tail /etc/passwd` unless a file has that line. Redirections written
+  in the line cannot be left out.
+- The first stage gets no input from the server.
+- The limits (`limits`, each in place of the default; `null` for none):
+  64 requests running in all, 8 from one client, 50 a second from one
+  client (a burst of 100), `>>` to a file of less than 10 MB, no limit of
+  time (`maxTime`). A client is its address, or with `trustProxy`, the last
+  address of `X-Forwarded-For`. A request over a rate gets 429 with
+  `Retry-After`, and the browser runtime waits and sends it again. A
+  request counts until its commands end.
+- The commands of a request stop when the page goes away, after `maxTime`,
+  and when the server ends (Ctrl-C).
+
+Who may ask:
+
+- `Host` must be a name of this machine (`127.0.0.1`, `localhost`, `[::1]`
+  with the port), the address that the connection came to, or one of
+  `hosts`, in lower case; others get 403, against DNS rebinding, and
+  `refused(host)` is told once for each name (by default, a line on the
+  standard error).
+- `Origin`, if any, must be `http://` of those, or one of `origins` (by
+  default `http://` and `https://` of each of `hosts`).
+- A `POST` must be `application/json`.
+- `listen: [{ host, port }, ...]` makes a server for each place, and
+  `serve` gives back the servers.
+- There is no authentication and no TLS: listen on the LAN only where you
+  trust it, and put a reverse proxy in front for the Internet (not made
+  yet, PLAN 5.28).
+
+The samples `examples/board` (ShlJS) and `examples/board-node` (plain
+JavaScript) are a board that several browsers draw on. Both take
+`[[ADDR]:PORT ...]`: `PORT` (8080 by default) on 127.0.0.1, `:PORT` on all
+the addresses, `ADDR:PORT` or `NAME:PORT` on one; they print the URLs to
+open. See their READMEs.
+
+**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34;
+shima3/shljs#53, #66, #68–#74.
+
+## 18. Editors
+
+`editors/` colours ShlJS files (`*.shljs`, and scripts whose `#!` line
+names `shljs`): command lines as in a shell, the rest as JavaScript, and
+`function$ name` as a function. In a command line, the wildcards of glob
+(`*`, `?` and a closed `[...]`, section 20) are coloured as operators.
+
+- VS Code (`editors/vscode`): link the folder into the extensions of VS
+  Code and reload the window.
+
+  ```sh
+  ln -s "$PWD/editors/vscode" ~/.vscode/extensions/shljs
+  ```
+
+  To try it without installing:
+  `code --extensionDevelopmentPath="$PWD/editors/vscode" test/scripts/list.shljs`.
+
+- Emacs 29 or later (`editors/emacs/shljs-mode.el`, derived from js-mode):
+  add to your init file
+
+  ```elisp
+  (add-to-list 'load-path "/path/to/shljs/editors/emacs")
+  (require 'shljs-mode)
+  ```
+
+  To try it without changing your init file:
+  `emacs -Q -L editors/emacs -l shljs-mode test/scripts/list.shljs`.
+
+Both read lines with regular expressions, so they do not check where a
+statement begins. There is no completion, no error display and no source
+map.
+
+**Why:** PLAN 5.9, 5.13, 5.20 (as of 4c86a93).
+
+## 19. Benchmarks
+
+`bench/run.sh` measures ShlJS against ConJS of
+[ConMa](https://github.com/shima3/conma), which has command lines of the
+same form, and against Node.js for plain JavaScript (bench/README.md). CI
+does not run it.
+
+**Why:** PLAN 5.16 (as of 4c86a93); shima3/shljs#26.
+
+## 20. Glob
+
+A pattern word (section 5) is expanded by the command function named
+`glob` where the line stands, as a bare first word finds a command function
+(section 13): a `function$ glob` or a name of `import command`. The module
+`shljs/glob` has three to choose from:
+
+```js
+import command { bash_like as glob } from "shljs/glob";
+$ ls *.txt
+```
+
+In the interactive mode, the import is in the rc file; without an rc file,
+the standard one imports `shljs` (14). A script that
+uses a `glob` of its own should carry its definition (or the import of it),
+so that it runs on other machines as it does on yours.
+
+All three take `*` (any characters but `/`), `?` (one character but `/`),
+`[abc]`, `[a-z]`, `[!abc]` and `[^abc]`, part by part between `/`, and give
+the names in the form written (`src/*.js` gives `src/a.js`). A name that
+begins with `.` matches only a part that begins with `.`; `.` and `..`
+never match. None of them has `{a,b}`, `~` or extended patterns. They are
+like bash and zsh, not the same, and may change.
+
+A wildcard matches with case. A part without one (`sub` and `README.md` in
+`sub/*/README.md`) differs:
+
+- `shljs` compares it with the names in the folder, with case, so that it
+  gives the same names on every file system.
+- `bash_like` and `zsh_like` ask the file system, as bash and zsh do: on
+  Windows and on macOS (by default) `*/readme.md` also finds
+  `sub/README.md`, and gives it as written, `sub/readme.md`.
+
+| | No match | Order | `**` |
+|---|---|---|---|
+| `bash_like` | the word as written, status 0 | the locale's (`Intl.Collator`) | as `*` |
+| `zsh_like` | `no matches found`, status 1 | the locale's | `**/` crosses folders |
+| `shljs` | `no match`, status 1 | code points | as `*` |
+
+The three are written in ShlJS, in `lib/glob.shljs` of the package: read
+it as a model for one of your own.
+
+How `glob` is called, for one of your own:
+
+- `args` is `[pattern]`. A quoted character of the word comes with `\`
+  before it when it is one of `*?[]!^-\`: `"a*"/*.txt` gives
+  `a\*/*.txt`. Called as a command (`$ glob ${pat}`), it gets the value as
+  it is, so `\` escapes there too.
+- `cwd()` (from `"shljs"`) is the working directory of the line.
+- The values it puts replace the word, in order, as strings; none removes
+  the word.
+- Status 0 uses them. Another status fails the line before it runs, with a
+  `ShellError` of that status (`||` catches it); the function writes its
+  own message to the standard error.
+- It is called once for each pattern word, when its pipeline runs.
+
+`shljs/glob` also exports `matches(pattern, name)` (whether a part
+matches a name), `unescape(pattern)` and `isPattern(pattern)`.
+
+A pattern is text, not expanded, in `${...}`, template literals (also
+where they are joined with a pattern word: `${dir}/*.txt`),
+`NAME=value` before a command, and the values of `export` and `alias`.
+Not made: glob in the browser runtime, where a pattern word is an error.
+
+A command line too long for the system (on Windows, 32767 characters) is
+a `ShellError` with status 126 that suggests a pipe:
+`$ glob 'build/*.o' | xargs rm`.
+
+**Why:** PLAN 5.29, 5.31, 5.36; shima3/shljs#77, #78.
+
+## 21. Test coverage
+
+```sh
+npm run coverage
+```
+
+runs the tests of `npm test` and measures which lines of `bin/`, `src/`
+and `lib/` they run, with the coverage of Node.js
+(`--experimental-test-coverage`; no package is added). The ShlJS of `lib/`
+is measured through the source maps that the transpiler makes (12). It prints, for each
+file, the percentage of lines, branches and functions, and the lines that
+no test ran. The `shljs` processes that the tests start are counted too.
+
+It does not measure `src/browser/runtime.js` (it runs in a browser), the
+helper (Rust) or the editor modes. In a `.shljs` file, all the code of a
+command line counts on the line of its `$`. CI does not run it, and there is no lower limit: it shows where tests
+could be added.
+
+The numbers differ from machine to machine: the tests that need signals,
+job control or the helper are skipped on Windows and where the helper is
+not built, and the lines that only they run count as not run (on Windows,
+`src/runtime.js` and `src/repl.js` are lower than on macOS).
+
+**Why:** PLAN 5.33, 5.34.
