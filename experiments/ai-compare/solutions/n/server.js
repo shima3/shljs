@@ -1,6 +1,6 @@
 // A small file store: a page, uploading, listing and downloading files.
 // The tasks add features to this file.
-// A reference solution of tasks 1-3 in Node.js (N), to check the tests.
+// A reference solution of tasks 1-4 in Node.js (N), to check the tests.
 //   node server.js [PORT [DATA]]
 // It listens on 127.0.0.1:PORT (8080; 0 for any free port) and keeps the
 // files in DATA/files (./data by default). When it listens, it prints
@@ -8,7 +8,7 @@
 import { createServer } from "node:http";
 import { execFile, spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 
@@ -18,6 +18,9 @@ const files = join(data, "files");
 const thumbs = join(data, "thumbs");
 await mkdir(files, { recursive: true });
 await mkdir(thumbs, { recursive: true });
+// Task 4: the log, made if it is not there.
+const log = join(data, "log.txt");
+await writeFile(log, "", { flag: "a" });
 
 // Task 1: makes the thumbnail of a file, or removes it; true if made.
 async function thumbnail(name) {
@@ -120,7 +123,10 @@ async function handle(req, res) {
       return; // the client went away
     }
     await rename(tmp, join(files, name));
-    return json(res, 201, { name, thumbnail: await thumbnail(name) });
+    const made = await thumbnail(name);
+    const { size } = await stat(join(files, name));
+    await appendFile(log, `${new Date().toISOString()} upload ${JSON.stringify(name)} ${size}\n`);
+    return json(res, 201, { name, thumbnail: made });
   }
 
   // GET /files/NAME: the file.
@@ -187,6 +193,28 @@ async function handle(req, res) {
       if (child.exitCode === null) child.kill();
     });
     child.on("close", (code) => (code === 0 || code === 1 ? res.end() : res.destroy()));
+    return;
+  }
+
+  // Task 4: GET /log?q=TEXT, "tail -f" and "grep" in a pipeline; nothing
+  // with a line break in q, since no line has one.
+  if (req.method === "GET" && path === "/log") {
+    const q = url.searchParams.get("q");
+    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+    res.flushHeaders(); // the status now, though no line may come for long
+    if (q?.includes("\n")) return;
+    const tail = spawn("tail", ["-n", "+1", "-f", log], { stdio: ["ignore", "pipe", "ignore"] });
+    const children = [tail];
+    let out = tail.stdout;
+    if (q) {
+      const grep = spawn("grep", ["--line-buffered", "-F", "-e", q], { stdio: [tail.stdout, "pipe", "ignore"] });
+      children.push(grep);
+      out = grep.stdout;
+    }
+    out.pipe(res);
+    res.on("close", () => {
+      for (const c of children) if (c.exitCode === null) c.kill();
+    });
     return;
   }
 

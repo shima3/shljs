@@ -1,35 +1,43 @@
 # Comparing ShlJS and Node.js when an AI writes the code
 
-The experiment of docs/PLAN-ja.md 5.35, stage 1: an AI adds three file
-features (tasks 1 to 3) to a small web app, once in Node.js (N:
-`child_process` and `fs`) and once in ShlJS, and we measure what it costs
-and how many bugs are left. This folder is not in the npm package (it is
+The experiment of docs/PLAN-ja.md 5.35: an AI adds file features (tasks 1
+to 3 in stage 1, tasks 3 and 4 in stage 2) to a small web app, once in
+Node.js (N: `child_process` and `fs`) and once in ShlJS, and we measure
+what it costs and how many bugs are left. This folder is not in the npm package (it is
 not in `files` of package.json), and CI does not run it.
 
 It runs on macOS or Linux with Node.js 22.15 or later, ImageMagick 7
-(`magick`), `zip`, `unzip` and `grep`.
+(`magick`), `zip`, `unzip`, `grep` and `tail`.
 
 ## What is here
 
 - `skeleton/server.js`: the app before task 1, the same for N and ShlJS
   (for ShlJS it is copied as `server.shljs`). A page, `POST /files?name=`,
   `GET /files`, `GET /files/NAME`. `node server.js PORT DATA`.
-- `tasks/task1.md` to `task3.md`: what the AI is given.
+- `tasks/task1.md` to `task4.md`: what the AI is given.
   1. thumbnails with ImageMagick;
   2. a zip of files, sent while `zip` makes it, stopped when the client
      goes away;
   3. a search with `grep`, sent while it runs, stopped when the client
-     goes away.
+     goes away;
+  4. a log of the uploads, followed with `tail -f`, its lines picked with
+     `grep`, sent as they come, stopped when the client goes away (stage
+     2).
 - `tests/lib.js`: what the tests use. It starts the app in
   `AI_COMPARE_APP` (or the folder above `tests/`) with a new data folder.
-- `tests/shown/`: the tests the AI is given (10).
-- `tests/hidden/`: the tests it is not given (22): names with blanks and a
+- `tests/shown/`: the tests the AI is given (13; 10 of tasks 1 to 3).
+- `tests/hidden/`: the tests it is not given (31; 22 of tasks 1 to 3).
+  Of tasks 1 to 3: names with blanks and a
   leading `-`, an animated GIF, a broken image, a name with `*`, a search
   term that looks like an option or a pattern or a shell command or has a
   line break (`grep -F` would take each line as a word; S9's review,
-  shima3/shljs#98), a single file for `grep`, the client going away.
+  shima3/shljs#98), a single file for `grep`, the client going away. Of
+  task 4: names with blanks, a line break and quotes in the log, a log kept
+  when the app starts again, the same kinds of search terms as task 3, two
+  clients at once, `tail` and `grep` stopped when the client goes away.
 - `solutions/n/server.js` and `solutions/shljs/server.shljs`: M1's
-  solutions of tasks 1 to 3, to check the tests. Both pass all 32. A copy
+  solutions of tasks 1 to 3 and S9's of task 4, to check the tests. Both
+  pass all 44. A copy
   of the solution with the usual mistakes (no `./` or `--` before names, no
   `[0]`, no `-H`, no stopping, a line break given to `grep`) fails 6 hidden
   tests.
@@ -196,6 +204,9 @@ For the session S312, in the folder of the run:
 
 4. Then `./next-task.sh 312 S312` and part 3 of 3, in the same way.
 
+A session of stage 2 has two tasks: write "of 2" in these lines, as the
+section "Stage 2" says.
+
 The end rules of "One trial" hold for each task: when a task ends as "not
 passed", the later tasks of the session are not given. The "part K of 3"
 lines mark in the transcript where each task begins. A session that ends so
@@ -309,6 +320,46 @@ What S9 found (shima3/shljs#99):
     AppImage, Homebrew on Linux, or a build from the source, and check
     `magick -version`.
   - `zip` and `unzip`: `sudo apt install zip unzip`.
+
+## Stage 2
+
+Decided by the user on 2026-12-09 (PLAN 5.35, "段階 2 の形"): ShlJS and N,
+tasks 3 and 4, sessions of two tasks in the orders 34 and 43, three of
+each: 12 sessions. Task 3 stays to compare with stage 1; task 4 has a
+pipeline and processes to stop. Both tasks start from the skeleton, so a
+session starts with `setup-trial.sh` of its first task, as in "One
+session".
+
+A session is named by the way, the order and the round: S34-1, N43-2.
+They run one at a time, ShlJS and N by turns, and which comes first changes
+from pair to pair (ABBA), round by round:
+
+1. S34-1, N34-1, N43-1, S43-1;
+2. N34-2, S34-2, S43-2, N43-2;
+3. S34-3, N34-3, N43-3, S43-3.
+
+For S43-1:
+
+```
+MODEL=<the model> ./setup-trial.sh shljs 4 S43-1
+```
+
+then the subagent with the prompt of "One trial" and the line "This is part
+1 of 2 of this session.", then `./next-task.sh 43 S43-1` and the prompt of
+part 2 of "One session", with "part 2 of 2". After it:
+
+```
+./run-hidden.sh 4 S43-1.after-4
+./run-hidden.sh 43 S43-1
+```
+
+Count and keep the sessions as "One session" says, in
+`results/MACHINE-stage2/`.
+
+What both ways may meet in task 4, and the shown tests catch: Node.js
+sends the status and headers only with the first bytes of the body, so a
+follower that has no line yet gets nothing (`res.flushHeaders()`); and
+`grep` keeps its lines when it writes to a pipe (`--line-buffered`).
 
 ## What M1 found while writing the solutions
 
