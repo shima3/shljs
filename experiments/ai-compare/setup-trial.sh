@@ -1,9 +1,13 @@
 #!/bin/bash
-# Makes the folder of one trial (README.md, "One trial").
-#   ./setup-trial.sh n|shljs TASK DIR [PREV]
-# DIR must not exist, and must be outside the shljs repository. PREV is the
-# folder of the trial of the task before, whose code is the start; without
-# it, the start is skeleton/server.js (task 1).
+# Makes the folder of one trial (README.md, "One trial"), or of the first
+# task of one session (README.md, "One session").
+#   ./setup-trial.sh n|shljs TASKS DIR [PREV]
+# TASKS are the tasks in the order they are done, up to this one: 1, 12 or
+# 123 for the chain of trials, 3 for the first task of the session N312.
+# The shown tests of all of them are put in DIR, and the last one is
+# TASK.md. DIR must not exist, and must be outside the shljs repository.
+# PREV is the folder of the trial of the task before, whose code is the
+# start; without it, the start is skeleton/server.js (TASKS of one task).
 # For shljs, it installs @shima3/shljs from npm (SHLJS_VERSION, or the
 # latest) and copies its docs/REFERENCE.md into DIR. With
 # SHLJS_FROM=checkout, it installs instead the package that npm pack makes
@@ -12,9 +16,11 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-case "${1-}" in n|shljs) ;; *) echo "usage: $0 n|shljs TASK DIR [PREV]" >&2; exit 2 ;; esac
-way=$1 task=${2-} dir=${3-} prev=${4-}
-case "$task" in 1|2|3) ;; *) echo "$0: TASK is 1, 2 or 3" >&2; exit 2 ;; esac
+case "${1-}" in n|shljs) ;; *) echo "usage: $0 n|shljs TASKS DIR [PREV]" >&2; exit 2 ;; esac
+way=$1 tasks=${2-} dir=${3-} prev=${4-}
+. "$here/tasks.sh"
+check_tasks "$tasks" || exit 2
+task=${tasks#"${tasks%?}"}
 from=${SHLJS_FROM:-npm}
 case "$from" in npm|checkout) ;; *) echo "$0: SHLJS_FROM is npm or checkout" >&2; exit 2 ;; esac
 if [ "$way" = shljs ] && [ "$from" = checkout ]; then
@@ -23,7 +29,12 @@ if [ "$way" = shljs ] && [ "$from" = checkout ]; then
 fi
 [ -n "$dir" ] || { echo "$0: no DIR" >&2; exit 2; }
 [ ! -e "$dir" ] || { echo "$0: $dir exists" >&2; exit 2; }
-if [ "$task" != 1 ] && [ -z "$prev" ]; then echo "$0: task $task needs PREV" >&2; exit 2; fi
+if [ "${#tasks}" -gt 1 ] && [ -z "$prev" ]; then echo "$0: tasks $tasks need PREV" >&2; exit 2; fi
+if [ "${#tasks}" = 1 ] && [ -n "$prev" ]; then echo "$0: the first task has no PREV" >&2; exit 2; fi
+# PREV has the shown tests of the tasks before this one (M1's review, #117).
+if [ -n "$prev" ] && [ "$(shown_tasks "$prev")" != "$(sorted "${tasks%?}")" ]; then
+  echo "$0: $prev has the tests of tasks $(shown_tasks "$prev"), not of ${tasks%?}" >&2; exit 2
+fi
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 case "$dir/" in "$repo"/*) rmdir "$dir"; echo "$0: $dir is in the repository" >&2; exit 2 ;; esac
@@ -38,8 +49,7 @@ fi
 printf '{ "private": true, "type": "module" }\n' > "$dir/package.json"
 mkdir -p "$dir/tests/shown"
 cp "$here/tests/lib.js" "$dir/tests/"
-i=1
-while [ "$i" -le "$task" ]; do cp "$here/tests/shown/task$i.test.js" "$dir/tests/shown/"; i=$((i + 1)); done
+for i in $(each_task "$tasks"); do cp "$here/tests/shown/task$i.test.js" "$dir/tests/shown/"; done
 cp "$here/tasks/task$task.md" "$dir/TASK.md"
 
 shljs=none
@@ -65,6 +75,7 @@ cat > "$here/.trial-$$.json" <<JSON
 {
   "way": "$way",
   "task": $task,
+  "tasks": "$tasks",
   "dir": "$dir",
   "prev": "${prev}",
   "date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
