@@ -53,6 +53,16 @@
   (shljs-test-with "$ ls [a\\]\n"
     (should-not (shljs-test-has 'shljs-operator-face "[a"))))
 
+;; A bare word joined with ${...} is one word (PLAN 5.36): a written
+;; wildcard is coloured, and a joined first word is not a command name.
+(ert-deftest shljs-joined-word ()
+  (shljs-test-with "$ ls ${d}/*.txt png:${tmp} --output=${f}\n$ ${d}/bin/x y\n"
+    (should (shljs-test-has 'shljs-operator-face "*"))
+    (should (shljs-test-has 'default "/"))
+    (should (shljs-test-has 'default "png:"))
+    (should (shljs-test-has 'default "--output="))
+    (should-not (shljs-test-has 'shljs-command-face "/bin/x"))))
+
 (ert-deftest shljs-block-builtins-quotes ()
   (shljs-test-with "function f() {\n  $ cd /tmp && echo 'it''s' \"c\\\"d\" 2>&1 &\n  return 1;\n}\n"
     (should (shljs-test-has 'shljs-builtin-face "cd"))

@@ -567,6 +567,8 @@ function parseCommandLine(sc, pos) {
   const NAME_IS = /^([A-Za-z_][A-Za-z0-9_]*)=/;
   const finish = () => {
     if (!word) return;
+    if (word.value.type === "join") return finishJoin();
+    if (word.value.type === "assign" && word.value.value.type === "join") word.value.value.text = src.slice(word.at, i);
     const m = word.value.type === "literal" && beforeCommand() && NAME_IS.exec(word.value.text);
     // A pattern word (PLAN 5.29): {type: "literal", text, pattern, at}.
     if (word.wild && word.value.type === "literal" && isPattern(word.pat)) word.value = { ...word.value, pattern: word.pat, at: word.at };
@@ -575,8 +577,39 @@ function parseCommandLine(sc, pos) {
     else words.push(word.quoted && word.value.type === "literal" ? { ...word.value, quoted: true } : word.value);
     word = null;
   };
+  // A bare word joined with ${...} or a template literal (PLAN 5.36):
+  // {type: "join", parts, text}, parts literals ({type: "literal", text,
+  // pat}), exprs and templates; with pattern: true and at if a wildcard
+  // is written outside quotes. In `NAME=...${x}`, the value is joined.
+  const join = (part) => {
+    const target = word.value.type === "assign" ? word.value : null;
+    const v = target ? target.value : word.value;
+    const j = v.type === "join" ? v : { type: "join", parts: [v.type === "literal" ? { type: "literal", text: v.text, pat: word.pat } : v] };
+    const last = j.parts.at(-1);
+    if (part.type === "literal" && last.type === "literal") { last.text += part.text; last.pat += part.pat; }
+    else j.parts.push(part);
+    if (target) target.value = j;
+    else word.value = j;
+  };
+  const finishJoin = () => {
+    const j = word.value;
+    j.text = src.slice(word.at, i);
+    if (word.wild && isPattern(j.parts.map((p) => (p.type === "literal" ? p.pat : "x")).join(""))) { j.pattern = true; j.at = word.at; }
+    const first = j.parts[0];
+    const m = first.type === "literal" && !j.pattern && beforeCommand() && NAME_IS.exec(first.text);
+    if (pending) { pending.target = j; redirs.push(pending); pending = null; }
+    else if (m && m[0].length <= word.plain) {
+      const rest = first.text.length > m[0].length ? [{ ...first, text: first.text.slice(m[0].length) }] : [];
+      words.push({ type: "assign", name: m[1], value: { type: "join", parts: [...rest, ...j.parts.slice(1)], text: j.text.slice(m[0].length) } });
+    } else words.push(j);
+    word = null;
+  };
   const addLiteral = (text, at, quoted = false) => {
-    if (word && word.value.type !== "literal") throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
+    if (word && word.value.type !== "literal") {
+      if (!quoted && /[*?[]/.test(text)) word.wild = true;
+      join({ type: "literal", text, pat: quoted ? escapePattern(text) : text });
+      return;
+    }
     if (!word) word = { value: { type: "literal", text: "" }, quoted: false, plain: 0, pat: "", wild: false, at };
     word.value.text += text;
     word.pat += quoted ? escapePattern(text) : text;
@@ -600,11 +633,11 @@ function parseCommandLine(sc, pos) {
     const exporting = head === "export" || head === "alias" || (head === "env" && envCommandAt(words.slice(at0)) === words.length - at0);
     const m = word && !word.quoted && word.value.type === "literal" && (head === "alias" ? /^([^\s=]+)=$/ : /^([A-Za-z_][A-Za-z0-9_]*)=$/).exec(word.value.text);
     if (m && (exporting || beforeCommand()) && !pending) {
-      word = { value: { type: "assign", name: m[1], value }, quoted: true };
+      word = { value: { type: "assign", name: m[1], value }, quoted: true, plain: 0, pat: "", wild: false, at: word.at };
       return;
     }
-    if (word) throw sc.error("join a ${...} or a template literal with other text in a template literal: `a${x}b`", at);
-    word = { value, quoted: true };
+    if (word) return join(value);
+    word = { value, quoted: true, plain: 0, pat: "", wild: false, at };
   };
   while (i < src.length) {
     const c = src[i];
@@ -872,15 +905,21 @@ function stageTemplate(st) {
   };
 }
 
-const wordCode = (w) => {
-  if (w.type === "assign") return `__shljs.assign(${JSON.stringify(w.name)}, ${wordCode(w.value)})`;
+const wordCode = (w, line) => {
+  if (w.type === "assign") return `__shljs.assign(${JSON.stringify(w.name)}, ${wordCode(w.value, line)})`;
   if (w.type === "literal") return JSON.stringify(w.text);
+  // One string (PLAN 5.36); the values are Values, to tell them from text.
+  if (w.type === "join") return `__shljs.joined(__shljs_file, ${line}, ${joinParts(w, false)}, ${JSON.stringify(w.text)})`;
   // A mark, which transpile puts back, noting where it went for the source
   // map (PLAN 5.34).
   const text = w.src === undefined ? w.text : mark(w.src, w.text);
   if (w.type === "expr") return `__shljs.v((${text}))`;
   return `(${text})`;
 };
+
+// The parts of a joined word as an array: text, and Values. With pat, the
+// text is as glob takes it, with \ before the quoted wildcards.
+const joinParts = (w, pat) => `[${w.parts.map((p) => (p.type === "literal" ? JSON.stringify(pat ? p.pat : p.text) : p.type === "expr" ? wordCode(p) : `__shljs.v(${wordCode(p)})`)).join(", ")}]`;
 
 // The JavaScript for a command line. how(name) tells how a name is declared
 // where it stands (see scope.js).
@@ -896,9 +935,11 @@ function generate(sc, edit, how, named) {
   // pattern word is expanded by the command function glob in scope (PLAN
   // 5.29).
   const word = (w) => {
-    if (!w.pattern) return wordCode(w);
+    if (!w.pattern) return wordCode(w, line);
     if (sc.browser) throw sc.error(`${w.text}: glob is not made in the browser runtime yet; quote the word to pass it as text`, w.at);
     if (typeof named("glob") !== "string") {
+      // A joined word keeps its ${...} out of the quotes (PLAN 5.36).
+      const quoteIt = w.type === "join" ? "put its wildcards in quotes" : `quote it ('${w.text}')`;
       // One import a line, to copy (S9's review, #78).
       const imports = ["shljs", "bash_like", "zsh_like"].map((n) => `  import command { ${n} as glob } from "shljs/glob";`).join("\n");
       // In the interactive mode an input cannot import: the rc file can
@@ -906,16 +947,18 @@ function generate(sc, edit, how, named) {
       // --norc without an rc file of one's own: the standard rc file has a
       // glob (S9's review of #79).
       if (sc.rcHint?.norc && !sc.rcHint.exists) {
-        throw sc.error(`${w.text} is a pattern, but no glob is in scope: --norc leaves out the standard rc file, which imports one. Start shljs without --norc, or quote it ('${w.text}') to pass it as text.`, w.at);
+        throw sc.error(`${w.text} is a pattern, but no glob is in scope: --norc leaves out the standard rc file, which imports one. Start shljs without --norc, or ${quoteIt} to pass it as text.`, w.at);
       }
-      throw sc.error(`${w.text} is a pattern, but no glob is in scope. Add one of these${sc.rcHint ? ` to the rc file (${sc.rcHint.path})${sc.rcHint.norc ? ", and start shljs without --norc" : ", and start shljs again"}` : ""}:\n${imports}\nor quote it ('${w.text}') to pass it as text. How they differ: docs/REFERENCE.md, section 20.`, w.at);
+      throw sc.error(`${w.text} is a pattern, but no glob is in scope. Add one of these${sc.rcHint ? ` to the rc file (${sc.rcHint.path})${sc.rcHint.norc ? ", and start shljs without --norc" : ", and start shljs again"}` : ""}:\n${imports}\nor ${quoteIt} to pass it as text. How they differ: docs/REFERENCE.md, section 20.`, w.at);
     }
+    if (w.type === "join") return `__shljs.joinedPattern(glob, __shljs_file, ${line}, ${joinParts(w, true)}, ${JSON.stringify(w.text)})`;
     return `__shljs.pattern(glob, ${JSON.stringify(w.pattern)}, ${JSON.stringify(w.text)})`;
   };
   // The code of the word that names the command of a stage, not a built-in
   // (PLAN 5.18, 5.20).
   const command = (w) => {
     if (w.type === "literal" && w.quoted) return `__shljs.v(${JSON.stringify(w.text)})`;
+    if (w.type === "join" && !w.pattern) return `__shljs.v(${word(w)})`;
     const kind = w.type === "literal" && IDENTIFIER.test(w.text) ? named(w.text) : null;
     if (typeof kind === "string") return `__shljs.named(${JSON.stringify(w.text)}, ${w.text})`;
     if (kind?.variable) {
@@ -998,7 +1041,7 @@ function generate(sc, edit, how, named) {
     } else {
       words = words0 && aliasF(ws)
         ? [first(ws[0]), ...ws.slice(2).map((w) => `__shljs.assign(${JSON.stringify(w.text)}, __shljs.v((${w.text})), true)`)]
-        : ws.map((w, k) => (k === 0 ? first(w) : textOnly ? wordCode(w) : word(w)));
+        : ws.map((w, k) => (k === 0 ? first(w) : textOnly ? wordCode(w, line) : word(w)));
     }
     const redirs = st.redirs.map((r) => {
       if (r.op === ">$") { capture = r; return `{ fd: 1, op: ">$" }`; }
@@ -1007,7 +1050,7 @@ function generate(sc, edit, how, named) {
       return `{ fd: ${r.fd}, op: ${JSON.stringify(r.op)}, target: ${word(r.target)} }`;
     });
     // `NAME=value` before the command (PLAN 5.12), with the redirections.
-    redirs.unshift(...st.env.map((e) => `{ op: "env", name: ${JSON.stringify(e.name)}, target: ${wordCode(e.value)} }`));
+    redirs.unshift(...st.env.map((e) => `{ op: "env", name: ${JSON.stringify(e.name)}, target: ${wordCode(e.value, line)} }`));
     return `[${words.join(", ")}], [${redirs.join(", ")}]`;
   });
   const argsOf = (stages) => `${stages[0]}${stages.length > 1 ? `, [${stages.slice(1).map((x) => `[${x}]`).join(", ")}]` : ""}`;

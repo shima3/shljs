@@ -136,6 +136,17 @@ function cases(name, js) {
     assert.ok(!tokenize(g, "$ ls [a\\]").some(([text, s]) => text.startsWith("[") && s.includes("keyword.operator.glob.shljs")));
   });
 
+  test(`grammar (${name}): a bare word joined with \${...} (PLAN 5.36)`, async () => {
+    const g = await load(js);
+    const t = tokenize(g, "$ ls ${d}/*.txt png:${tmp} --output=${f}");
+    has(t, "*", "keyword.operator.glob.shljs");
+    has(t, "${", "punctuation.definition.template-expression.begin.shljs", "png:");
+    has(t, "${", "punctuation.definition.template-expression.begin.shljs", "--output=");
+    // A joined first word is not the name of a command.
+    const u = tokenize(g, "$ ${d}/bin/x y");
+    assert.ok(!u.some(([, s]) => s.includes("entity.name.function.command.shljs")));
+  });
+
   test(`grammar (${name}): in a block, built-ins, quotes and lists`, async () => {
     const g = await load(js);
     const t = tokenize(g, "function f() {\n  $ cd /tmp && echo 'a b' \"c\\\"d\" 2>&1 &\n}");

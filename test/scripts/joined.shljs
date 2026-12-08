@@ -1,0 +1,34 @@
+// A bare word joined with ${...} (PLAN 5.36): run.test.js runs it.
+import command { shljs as glob } from "shljs/glob";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+
+function$ show(words) {
+  console.log(JSON.stringify(words));
+}
+const tmp = "x y";
+const f = "o*.txt";
+const n = 2;
+
+// One word each, for a command function and an external command.
+$ show png:${tmp} --output=${f} ${tmp}/x.txt a${n}b${n}c "q"${"r"}'s' `t`u${f}
+$ printf '[%s]\n' png:${tmp} ${tmp}/x.txt
+
+// A written wildcard makes a pattern; one in a value does not.
+const d = "joined.tmp";
+mkdirSync(d, { recursive: true });
+for (const name of ["a.txt", "b.txt", "c.md"]) writeFileSync(`${d}/${name}`, "");
+$ show ${d}/*.txt
+$ show ${d}/'*'.txt ${"*"}.txt
+rmSync(d, { recursive: true });
+
+// NAME=... before a command and after export.
+$ A=x${n} node -e "console.log(process.env.A)"
+$ export B=${n}y
+console.log(env.B);
+
+// An array is an error.
+try {
+  $ show a${[1, 2]}b
+} catch (e) {
+  console.log(e.constructor.name, e.message.replace(/^.*?:\d+: /, ""));
+}
