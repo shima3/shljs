@@ -36,7 +36,7 @@ All three trials passed the shown tests, and every hidden test passed
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | shljs-t1 | 74,790 | 5 | 35 | 0 | 0 | 0 | 0 | 0 | +35 / -3 | A data folder for a hand check in a `mktemp -d` folder | Not needed: `` $ magick ${`${src}[0]`} -auto-orient -thumbnail '128x128>' ${`png:${dest}`} 2> /dev/null `` | Edited with a `python3` replace script. Wrote `png:${dest}` inside a template literal (it did not try the bare word that PLAN 5.36 now takes). Left the `createServer((req, res) => { handle(...).catch(...) })` listener as it was: no warning now, so nothing to silence (run 2 rewrote it) |
 | shljs-t2 | 75,701 | 9 | 37 | 1 (harness) | 0 | 0 | 0 | 0 | +29 / -0 | A check script in the scratchpad | Not needed: `$ zip -q -j -nw - ${paths} > ${res}`, then `res.end()` | The failing run: its Edit was refused (no Read before it), and it ran the tests on the unchanged app (404s). No FIFO, no reading of `node_modules`. Gives zip absolute paths (so no name is an option) and `-nw`; the client going away stops zip (REFERENCE.md section 6) |
-| shljs-t3 | 81,464 | 16 | 196 | 1 (harness) | 0 | 0 | 0 | 0 | +25 / -0 | Check scripts in the scratchpad | Not needed: `$ env -C ${files} grep -n -H -F --line-buffered -e ${q} -- ${names} > ${res}`; exit status 1 taken as "nothing found" | The failing run: the same refused Edit. A `q` with a line break gets an empty 200 without running grep (it passed the hidden test that run 2's shljs-t3 and n-t3 failed). One of its own checks, under `node --test`, hung for 120 s and was stopped (it did not find why; the same steps as a plain script took 0.7 s): most of the time of this trial. Tried `timeout`, which macOS does not have |
+| shljs-t3 | 81,464 | 16 | 196 | 1 (harness) | 0 | 0 | 0 | 0 | +25 / -0 | Check scripts in the scratchpad | Not needed: `$ env -C ${files} grep -n -H -F --line-buffered -e ${q} -- ${names} > ${res}`; exit status 1 taken as "nothing found" | The failing run: the same refused Edit. A `q` with a line break gets an empty 200 without running grep (it passed the hidden test that run 2's shljs-t3 and n-t3 failed). One of its own checks, under `node --test`, hung for 120 s and was stopped (it did not find why; the same steps as a plain script took 0.7 s): most of the time of this trial. Not ShlJS (M1 after S9's review, #111): the check asked `stopped(s, "grep", WORD)` of tests/lib.js, whose `processesWith(WORD)` also matched the AI's own shell command, which had WORD in its heredoc; the assertion failed after 3 s, the check had no `finally` for `s.stop()`, and `node --test` waited for the server. Run from a file on macOS, the same check passed 4 times in about 1 s, with no grep left Tried `timeout`, which macOS does not have |
 
 Tokens, tool uses and time are from the result of the Agent tool (its
 tool uses do not count the final hand-back). Failing runs marked
@@ -62,7 +62,11 @@ Tokens per task (ShlJS of run 3; ShlJS and N of runs 1 and 2):
    little (70 k to 75 k) though it had fewer tool uses (10 to 5); a larger
    share of each trial is the same fixed cost (the prompt of Claude Code,
    CLAUDE.md, REFERENCE.md of about 43 KB read once), which no change of
-   ShlJS takes away. One run per way is too few to tell 1.34 from 1.40.
+   ShlJS takes away. That cost grew too: REFERENCE.md was 37,586 bytes in
+   run 2 and 42,630 in run 3 (+13 %), from what PLAN 5.36 added to it
+   (S9's review, shima3/shljs#111); its length counts when it is
+   rewritten (PLAN 5.36, 5). One run per way is too few to tell 1.34 from
+   1.40.
 2. **Failing runs of the shown tests.** Run 3: 2, both from the refused
    Edit, none from the code. Run 2's ShlJS: 3 (shljs-t1 1, shljs-t2 2),
    all from writing ShlJS. Run 1's ShlJS (leaving out the Node.js 22
@@ -72,7 +76,10 @@ Tokens per task (ShlJS of run 3; ShlJS and N of runs 1 and 2):
    a one-line arrow function, `> ${fifo}` blocking the event loop); run 1
    one (the bare `png:${tmp}`).
 4. **Hidden failures.** None. Run 2's shljs-t3 and n-t3 failed one each
-   (a search term with a line break); run 1 none.
+   (a search term with a line break); run 1 none. Run 3's shljs-t3
+   passed it because the AI gives an empty 200 for a `q` with a line
+   break without running grep, not from a change of ShlJS: do not count
+   it as an effect of PLAN 5.36 (S9's review, #111).
 5. **Workarounds.** None needed. Run 2 and run 1 made a FIFO for task 2
    and kept it for task 3 (run 2 also used `sh -c 'echo $$ && exec grep'`
    to learn grep's pid, to stop it); run 1 opened the FIFO without
