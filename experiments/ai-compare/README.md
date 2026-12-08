@@ -62,7 +62,8 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
 
    To measure ShlJS that is not published yet, check out its commit and
    give `SHLJS_FROM=checkout`: the script makes the package with
-   `npm pack` from the clone, which must have no changes, keeps it as
+   `npm pack` from the clone, which must have no changes and no untracked
+   files (npm pack takes them), keeps it as
    `DIR.shljs.tgz` beside DIR, and installs it. It is a copy of what
    `npm publish` would send, so the trial still cannot read the
    repository (`npm install` of the folder would link it). The record

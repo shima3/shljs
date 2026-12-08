@@ -8,7 +8,7 @@
 # latest) and copies its docs/REFERENCE.md into DIR. With
 # SHLJS_FROM=checkout, it installs instead the package that npm pack makes
 # from the commit of this clone, kept beside DIR as DIR.shljs.tgz; the
-# files of the commit must have no changes.
+# clone must have no changes and no untracked files.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -18,7 +18,8 @@ case "$task" in 1|2|3) ;; *) echo "$0: TASK is 1, 2 or 3" >&2; exit 2 ;; esac
 from=${SHLJS_FROM:-npm}
 case "$from" in npm|checkout) ;; *) echo "$0: SHLJS_FROM is npm or checkout" >&2; exit 2 ;; esac
 if [ "$way" = shljs ] && [ "$from" = checkout ]; then
-  git -C "$repo" diff --quiet HEAD -- || { echo "$0: the clone has changes; commit or stash them, so that the package is the commit" >&2; exit 2; }
+  # npm pack takes untracked files too (S9's review, shima3/shljs#109).
+  [ -z "$(git -C "$repo" status --porcelain)" ] || { echo "$0: the clone has changes or untracked files; commit, stash or remove them, so that the package is the commit" >&2; exit 2; }
 fi
 [ -n "$dir" ] || { echo "$0: no DIR" >&2; exit 2; }
 [ ! -e "$dir" ] || { echo "$0: $dir exists" >&2; exit 2; }
