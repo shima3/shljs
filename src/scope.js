@@ -367,7 +367,8 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
           found.set(e.arguments[0].value, (name) => declare(scope, name));
           const inside = new Set(around);
           named.set(e.arguments[0].value, (name) => commandName(scope, name, inside));
-          if (cur && cur.cmdLine === null) cur.cmdLine = node.loc.start.line;
+          // `__shljs_cmd(N, 0)`: a line that ends in `&`, which gets no await.
+          if (cur && cur.cmdLine === null && e.arguments.length === 1) cur.cmdLine = node.loc.start.line;
           return;
         }
         break;
@@ -490,7 +491,9 @@ function makeAsync(src, infos, others, calls, passed) {
   const warnings = [];
   const errors = [];
   // A function with a command line is made async; so is one that calls an
-  // async function of this file by its name, until nothing changes.
+  // async function of this file by its name where the call gets await,
+  // until nothing changes. One where no await goes stays as it is (PLAN
+  // 5.36): f().catch(...) does not make it async.
   const made = new Set();
   const isAsync = (info) => Boolean(info.node.async) || made.has(info);
   for (const info of [...infos.values(), ...others]) {
@@ -499,11 +502,18 @@ function makeAsync(src, infos, others, calls, passed) {
     else errors.push([info.cmdLine, `a command line cannot be in a ${what(info)}, which cannot be async`]);
   }
   const calleeOf = (c) => (c.target ? infos.get(c.target) : undefined);
+  // `f().then(...)`, `.catch` and `.finally`, and `f()()` use the promise
+  // that f returns: no await.
+  const usesPromise = (c) => {
+    const p = c.call.parent;
+    if (p.type === "MemberExpression" && p.object === c.call && !p.computed && ["then", "catch", "finally"].includes(p.property.name)) return true;
+    return p.type === "CallExpression" && p.callee === c.call;
+  };
   for (let changed = true; changed;) {
     changed = false;
     for (const c of calls) {
       const t = calleeOf(c);
-      if (!t || !isAsync(t) || c.inParams || !c.info || isAsync(c.info) || !infos.has(c.info.node) || !canBeAsync(c.info)) continue;
+      if (!t || !isAsync(t) || usesPromise(c) || c.inParams || !c.info || isAsync(c.info) || !infos.has(c.info.node) || !canBeAsync(c.info)) continue;
       made.add(c.info);
       changed = true;
     }
@@ -513,12 +523,9 @@ function makeAsync(src, infos, others, calls, passed) {
     const t = calleeOf(c);
     if (!t || !isAsync(t)) continue;
     const p = c.call.parent;
-    if (p.type === "AwaitExpression") continue;
-    // `f().then(...)`, `.catch` and `.finally`, and `f()()` use the promise
-    // that f returns; `f().length` and `f()[0]` use its value.
+    if (p.type === "AwaitExpression" || usesPromise(c)) continue;
+    // `f().length` and `f()[0]` use the value that f gives.
     const member = p.type === "MemberExpression" && p.object === c.call;
-    if (member && !p.computed && ["then", "catch", "finally"].includes(p.property.name)) continue;
-    if (p.type === "CallExpression" && p.callee === c.call) continue;
     const line = c.call.loc.start.line;
     if (c.inParams) { warnings.push([line, `${nameOf(c)} is async, but a parameter cannot wait for it; it gives a promise`]); continue; }
     if (c.info && !isAsync(c.info)) {

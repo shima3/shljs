@@ -1199,7 +1199,14 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // Read the source with each command line as a call, to find out where
   // names are declared, which functions become async and where `await` goes.
   const fnEdits = edits.filter((e) => e.fn);
-  const shapes = edits.map((e, k) => (e.fn ? (e.arrow ? "async" : "async function ") : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k});`)));
+  // A line that ends in `&` is not waited for (PLAN 5.36): `__shljs_cmd(k,
+  // 0)`, which makes no function async, unless an `await` is written in a
+  // ${...} or a template literal of it, not elsewhere (S9's review, #108).
+  const exprs = (x) => (Array.isArray(x) ? x.flatMap(exprs)
+    : x && typeof x === "object" ? (x.type === "expr" || x.type === "template" ? [x.text] : Object.values(x).flatMap(exprs))
+      : []);
+  const waits = (e) => !e.cmd.background || exprs(e.cmd.items).some((t) => /\bawait\b/.test(t));
+  const shapes = edits.map((e, k) => (e.fn ? (e.arrow ? "async" : "async function ") : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k}${waits(e) ? "" : ", 0"});`)));
   // A position in src as one in the shape.
   const toShape = (pos) => {
     let delta = 0;

@@ -392,6 +392,29 @@ test("command lines where a function cannot be async", () => {
   fails("class C {\n  static {\n$ ls\n  }\n}", /t.shljs:3: Unexpected token/);
 });
 
+test("a function where no await goes stays as it is (PLAN 5.36)", () => {
+  // A call whose promise is used: no await, so the caller is not async,
+  // and createServer is given no async function to warn about.
+  const src = "function h(r) {\n$ ls\n}\ncreateServer((req, res) => { h(req).catch(() => {}); });\nfunction g() {\n  return h(1).then(() => 1);\n}\nfunction k() {\n  h(1).finally(() => {});\n  h(2);\n}";
+  assert.deepEqual(warnings(src), []);
+  const out = body(src);
+  assert.match(out, /^async function h\(r\)/);
+  assert.match(out, /createServer\(\(req, res\) => \{ h\(req\)\.catch/);
+  assert.match(out, /\nfunction g\(\)/);
+  assert.match(out, /\nasync function k\(\) \{\n  h\(1\)\.finally\(\(\) => \{\}\);\n  await h\(2\);/);
+  // Lines that end in `&` are not waited for: no async, and its calls get
+  // no await; an await written in it still makes the function async.
+  const bg = body("function a() {\n$ sleep 1 &\n}\nfunction b() {\n  a();\n}\nfunction d() {\n$ sleep ${await x} &\n}");
+  assert.match(bg, /^function a\(\)/);
+  assert.match(bg, /\nfunction b\(\) \{\n  a\(\);/);
+  assert.match(bg, /\nasync function d\(\)/);
+  // A getter may start a command with `&`, also one with the word await
+  // outside ${...} (S9's review, #108).
+  assert.match(body("class C {\n  get x() {\n$ sleep 1 &\n  }\n}"), /get x\(\) \{\n__shljs\.background/);
+  assert.match(body("class C {\n  get x() {\n$ echo await 'await' &\n  }\n}"), /get x\(\) \{\n__shljs\.background/);
+  assert.match(body("function d() {\n$ echo `${await x}` &\n}"), /^async function d\(\)/);
+});
+
 test("warnings about async functions", () => {
   assert.deepEqual(warnings("[1].forEach((y) => {\n$ ls\n});"),
     ["t.shljs:1: this function becomes async (it runs commands), and the function it is given to may not wait for it; use for ... of instead of forEach, or await what it returns"]);
