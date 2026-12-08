@@ -3,6 +3,10 @@
 The weekly limit "all models" and the 5-hour limit that the Claude desktop
 app reports, read by the user and given to the coordinating session.
 Machine: S9, Ubuntu 24.04 in WSL2, Claude Code in the desktop app.
+Account: the one of S9's desktop app, Team plan; its week resets on
+2026-12-09 at 10:59 UTC (read by S9 with `get_usage` on 2026-12-08,
+51 %). Other machines may use other accounts: M4 read 5 % for the same
+days, with a reset on 2026-12-13 (M4's review, #118).
 The numbers are the account's: they include the coordinating session
 itself and anything else run on the account meanwhile.
 

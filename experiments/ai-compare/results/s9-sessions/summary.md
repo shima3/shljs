@@ -70,6 +70,27 @@ and output at 5 (times the price of input), per part:
    the gap (4 against 1) may be worth a look: N sessions checked for the
    newline more often.
 
+## M4's review (#118)
+
+M4 looked at the parts by task as well (PLAN 5.35 has the numbers):
+
+- The rise at part 3 comes from the four sessions with task 2 last
+  (S132, N132, S312, N312), three of them through detours apart from the
+  task (zip and a file named `-`, a test of its own that hung). If a task
+  is heavier when it comes last, the averages by place do not cancel the
+  tasks.
+- Without task 2 (tasks 1 and 3 are still twice at each place), ShlJS's
+  output goes down from part 1 to part 2 and N's does not: the difference
+  of the differences, part 1 − part 3, is +1,290 ± 1,085 output tokens,
+  about 900 a task at parts 2 and 3, in the arguments of tool calls and
+  in the rest (mostly thinking). This was chosen after seeing the data:
+  a hypothesis, not a result.
+- With the reduction f = Δoutput / output, the formula of 5 becomes
+  output / responses > 0.02 × R / f: what decides is the output a response
+  and f, not the number or the size of the tasks. Here the output is
+  about 900 a response, and with f about 0.2, the right side is about
+  1,400.
+
 ## What to keep in mind
 
 - Six sessions a cell; one model (claude-opus-5-5, effort medium); one
