@@ -21,6 +21,16 @@ for tasks 1, 2 and 3, shown and hidden together).
 Tokens, tool uses and time are from the result of the Agent tool (its
 tool uses do not count the final hand-back).
 
+## On macOS
+
+On macOS (M1, Node.js 26), shljs-t3 fails 6 hidden and shown tests (zip
+and search time out), which all pass here: the `net.Socket` made from the
+FIFO opened with `O_NONBLOCK` gets no `end` there when the writer closes,
+so the response never ends (M1's review, shima3/shljs#100). shljs-t2 uses
+the same FIFO. The AI took the FIFO because a command line cannot give
+binary output to JavaScript; n-t3 (`spawn` piped to the response) passes
+all 32 on macOS too.
+
 ## The test command fails on Node.js 22
 
 `node --test tests/shown/`, as the prompt says, fails on Node.js 22.22.1
