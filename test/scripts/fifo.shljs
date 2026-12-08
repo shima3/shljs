@@ -1,0 +1,32 @@
+// A FIFO given to > or < (PLAN 5.36, 2): run.test.js runs it, not on
+// Windows. Node.js runs on while the FIFO waits for its other end.
+import { mkdtempSync, rmSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const dir = mkdtempSync(join(tmpdir(), "shljs-fifo-"));
+const f = join(dir, "f");
+$ mkfifo ${f}
+let ticks = 0;
+const timer = setInterval(() => ticks++, 10);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// > waits for the reader, which is Node.js itself.
+$ printf 'one\ntwo\n' > ${f} &
+await pause(200);
+console.log("> runs on", ticks > 5);
+console.log(JSON.stringify(await readFile(f, "utf8")));
+$ wait
+
+// < waits for the writer.
+ticks = 0;
+$ wc -l < ${f} > ${join(dir, "n")} &
+await pause(200);
+console.log("< runs on", ticks > 5);
+await writeFile(f, "a\nb\nc\n");
+$ wait
+console.log((await readFile(join(dir, "n"), "utf8")).trim());
+
+clearInterval(timer);
+rmSync(dir, { recursive: true });

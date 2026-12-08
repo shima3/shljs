@@ -299,8 +299,11 @@ try {
   (`$ tar -xzf - -C dir < ${req}`), and its lines (UTF-8) to a command
   function.
 - Files are opened before the commands start; `>` makes or empties the
-  file. A FIFO given to `<` or `>` is opened then too, and ShlJS (the
-  whole Node.js process) waits until its other end opens.
+  file. A FIFO given to `<` or `>` is opened then too: the commands start
+  when its other end opens, and the rest of the Node.js process runs on
+  meanwhile. Each FIFO that waits so takes one of the threads that
+  `node:fs` uses (4 unless `UV_THREADPOOL_SIZE` says otherwise); while all
+  of them wait, other file operations of Node.js wait too.
 - Redirections work from left to right (`2>&1` copies where the standard
   output goes then). A second redirection of the same descriptor is an
   error. Input redirections go on the first stage of a pipeline, output
