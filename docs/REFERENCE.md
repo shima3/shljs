@@ -184,7 +184,11 @@ shima3/shljs#29, #30, #86, #87.
 
 ## 4. Data streams
 
-A data stream is a queue that can be iterated, without a limit on its size.
+A data stream is a queue of values that can be iterated, without a limit
+on its size. It is not a stream of bytes, and not a stream of Node.js:
+the output of an external command comes into it as lines of text (7). To
+send bytes to a Node.js stream, such as an HTTP response, write `> ${res}`
+(6).
 
 ```js
 import { DataStream } from "shljs";
@@ -210,7 +214,7 @@ for await (const x of d) console.log(x);
 `"shljs"` also exports `ShellError` (8), `ReaderStopped`, `Interrupted`
 (9), `command` (3) and `cwd` (10).
 
-**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93).
+**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36.
 
 ## 5. Words and expansion
 
@@ -257,16 +261,46 @@ The same for external commands and command functions:
 |---|---|---|
 | `< file`, `> file`, `>> file` | | input from a file, output to it, added to it |
 | `< ${e}`, `> ${e}`, `>> ${e}` | a string | the same, with the value as the file name |
-| `< ${e}` | an iterable, not a string | each element is a line of input |
-| `> ${e}` | a data stream | output into it; it is not closed at the end |
+| `< ${e}` | a Node.js readable stream (`stream.Readable`) | its bytes as they are; for a command function, its lines |
+| `< ${e}` | another iterable, not a string | each element is a line of input |
+| `> ${e}` | a ShlJS data stream (4) | output into it; it is not closed at the end |
+| `> ${e}` | a Node.js writable stream (`stream.Writable`) | the bytes of the output as they are, below; it is not ended at the end |
 | `> ${e}` | anything else | an error |
-| `>> ${e}` | a data stream | an error |
+| `>> ${e}`, `2> ${e}` | a data stream or a writable stream | an error |
 | `<$ name` | an iterable, not a string | as `< ${name}` |
 | `<$ name` | a string | an error |
 | `>$ name` | | a new data stream in the variable, as output, closed when the pipeline ends |
 | `>$ [pattern]` | | the output put into names, as JavaScript destructures an iterable |
 | `2> file`, `2>> file`, `2>&1` | | the standard error; external commands only |
 
+- `> ${res}` with a writable stream, such as the `res` of
+  `http.createServer`, sends the bytes of an external command as they
+  are, at the pace the stream takes them (`drain`), with no change of
+  text or code page (on Windows too; for text, take lines with `>$`). A
+  command function writes each value as a line, as to a file. The stream
+  is not ended: call `res.end()` after the line. If it closes or fails
+  before the commands end (the page went away), every command of the
+  pipeline is stopped (SIGTERM; on Windows they end, a little later), and
+  that is not a failure: the line returns. A failure before that throws a
+  `ShellError`, and the stream is not ended either:
+
+```js
+res.writeHead(200, { "content-type": "application/zip" });
+try {
+  $ zip -q - ${names} > ${res}
+  res.end();
+} catch (e) {
+  res.destroy(); // the response cannot say so after its first bytes
+}
+```
+
+- `< ${req}` with a readable stream, such as the `req` of
+  `http.createServer`, gives its bytes to an external command as they are
+  (`$ tar -xzf - -C dir < ${req}`), and its lines (UTF-8) to a command
+  function.
+- Files are opened before the commands start; `>` makes or empties the
+  file. A FIFO given to `<` or `>` is opened then too, and ShlJS (the
+  whole Node.js process) waits until its other end opens.
 - Redirections work from left to right (`2>&1` copies where the standard
   output goes then). A second redirection of the same descriptor is an
   error. Input redirections go on the first stage of a pipeline, output
@@ -303,7 +337,7 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
   (`$ grep -c x f >$ [n] && echo ${n}`); a pipeline that does not run
   (after `&&` or `||`) sets nothing.
 
-**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93), 5.29.
+**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93), 5.29, 5.36.
 
 ## 7. Between the stages of a pipeline
 
@@ -314,9 +348,10 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
 | a command function → a command function | nothing: the values go as they are |
 | an external command → an external command | joined directly: by OS pipes (the helper on macOS, FIFOs on Linux, 15), or by ShlJS passing the bytes on (Windows, 16) |
 
-Binary data goes only through files and between external commands.
+Binary data goes only through files, between external commands, and
+between an external command and a Node.js stream given to `<` or `>` (6).
 
-**Why:** PLAN 3.7, 5.3, 5.15 (as of 4c86a93).
+**Why:** PLAN 3.7, 5.3, 5.15 (as of 4c86a93), 5.36.
 
 ## 8. Pipelines, lists and failures
 

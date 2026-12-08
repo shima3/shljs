@@ -249,6 +249,11 @@ export const lookup = (name, spaces) => new Lookup(name, spaces);
 const isIterable = (x) => x != null && typeof x !== "string" &&
   (typeof x[Symbol.iterator] === "function" || typeof x[Symbol.asyncIterator] === "function");
 
+// A readable or writable stream of Node.js (PLAN 5.36): given to < or >,
+// it takes or gives bytes. A data stream of ShlJS is neither.
+const isReadable = (x) => x != null && !(x instanceof DataStream) && typeof x.pipe === "function" && typeof x.read === "function" && typeof x.on === "function";
+const isWritable = (x) => x != null && !(x instanceof DataStream) && typeof x.write === "function" && typeof x.end === "function" && typeof x.on === "function";
+
 function describe(x) {
   if (x === null) return "null";
   if (Array.isArray(x)) return "an array";
@@ -354,6 +359,8 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
         if (r.op === "<$") throw bad(`'<$' needs an iterable that is not a string; for a file, write < \${...}`);
         fds.push(openFile(t, "r", where));
         io[0] = { fd: fds.at(-1) };
+      } else if (r.op === "<" && isReadable(t)) {
+        io[0] = { readable: t };
       } else if (isIterable(t)) {
         io[0] = { source: t };
       } else {
@@ -368,8 +375,12 @@ function prepareStage(file, line, words, redirs, capture, last, fds) {
         io[r.fd] = { sink: t, close: false };
       } else if (t instanceof DataStream) {
         throw bad("'>>' cannot add to a data stream; '>' adds to it without closing it");
+      } else if (isWritable(t) && r.op === ">" && r.fd === 1) {
+        io[1] = { writable: t };
+      } else if (isWritable(t)) {
+        throw bad(`'${r.fd === 2 ? "2" : ""}${r.op}' cannot write to a writable stream; '>' sends the standard output to it`);
       } else {
-        throw bad(`'${r.op}' needs a file name${r.op === ">" ? " or a data stream" : ""}, not ${describe(t)}`);
+        throw bad(`'${r.op}' needs a file name${r.op === ">" ? ", a data stream or a writable stream" : ""}, not ${describe(t)}`);
       }
     } else if (r.op === ">$") {
       // capture() or background() closes it when the pipeline ends.
@@ -554,11 +565,48 @@ async function* lines(readable) {
 async function write(stream, writable) {
   try {
     for await (const x of stream) {
-      if (!writable.write(asLine(x))) await new Promise((resolve) => writable.once("drain", resolve));
+      if (writable.destroyed) break;
+      if (!writable.write(asLine(x))) {
+        await new Promise((resolve) => {
+          const done = () => { writable.off("drain", done); writable.off("close", done); resolve(); };
+          writable.on("drain", done);
+          writable.on("close", done);
+        });
+      }
     }
   } catch (e) {
     if (!(e instanceof Interrupted)) throw e;
   }
+}
+
+// Sends the bytes of a pipe to a writable stream of Node.js, at its pace,
+// without ending it (PLAN 5.36). Ends when the pipe ends, or when the
+// stream closes: then the rest is read and dropped until execute() has
+// stopped the command, which is so not told "Connection reset by peer" (a
+// socket on Linux). A paused pipe kept a command of Git Bash from ending
+// on Windows (S9's review, shima3/shljs#105).
+function sendBytes(pipe, writable) {
+  return new Promise((resolve) => {
+    const gone = () => {
+      pipe.removeAllListeners("data");
+      pipe.on("data", () => {});
+      pipe.resume();
+      resolve();
+    };
+    if (writable.destroyed) return gone();
+    writable.once("close", gone);
+    pipe.on("data", (bytes) => {
+      if (writable.destroyed) return gone();
+      if (!writable.write(bytes)) {
+        pipe.pause();
+        writable.once("drain", () => pipe.resume());
+      }
+    });
+    const done = () => { writable.off("close", gone); resolve(); };
+    pipe.on("end", done);
+    pipe.on("close", done);
+    pipe.on("error", done);
+  });
 }
 
 const windows = process.platform === "win32";
@@ -750,14 +798,14 @@ const tooLong = (name, where) => new ShellError(`${name}: the command line is to
 function startExternal(stage, input, out, err, owned, kept) {
   const fdOf = (x) => {
     if (x === "inherit") return "inherit";
-    if (x.append) return "pipe";
+    if (x.append || x.writable || x.readable) return "pipe";
     if (x.fd !== undefined) return x.fd;
     if (x.os) return x.os;
     return "pipe";
   };
   // A command that can be stopped (PLAN 5.27) is a process group of its own
   // on Unix, so that the commands it starts stop with it.
-  const group = !windows && stopStore.getStore() !== undefined;
+  const group = !windows && (stopStore.getStore() !== undefined || stage.streamed);
   let child;
   try {
     child = spawn(stage.name, stage.args, { stdio: [fdOf(input), fdOf(out), fdOf(err)], ...spawnOptions(stage), ...(group ? { detached: true } : {}) });
@@ -793,6 +841,16 @@ function startExternal(stage, input, out, err, owned, kept) {
   }
   const work = [];
   let inputError = null;
+  if (input.readable) {
+    // The bytes of a Node.js stream (PLAN 5.36); a command that ends first
+    // leaves the rest unread.
+    child.stdin.on("error", () => {});
+    input.readable.pipe(child.stdin);
+    exited.then(() => input.readable.unpipe(child.stdin));
+  }
+  if (out.writable) work.push(sendBytes(child.stdout, out.writable));
+  if (err.writable && err.writable !== out.writable) work.push(sendBytes(child.stderr, err.writable));
+  else if (err.writable) child.stderr.on("data", (b) => { if (!err.writable.destroyed) err.writable.write(b); });
   if (input.source) {
     work.push(feed(child.stdin, input.source).catch((e) => { inputError = e; child.stdin.destroy(); }));
   }
@@ -844,6 +902,7 @@ function startFunction(stage, input, out, owned, kept, dir = null) {
   let source;
   if (input === "inherit") source = lines(process.stdin);
   else if (input.fd !== undefined) source = lines(createReadStream(null, { fd: input.fd, autoClose: true }));
+  else if (input.readable) source = lines(input.readable);
   else source = input.source;
   let sink;
   let writer = null;
@@ -852,10 +911,11 @@ function startFunction(stage, input, out, owned, kept, dir = null) {
   } else {
     sink = new DataStream();
     owned.add(sink);
-    const writable = out === "inherit" ? process.stdout : createWriteStream(null, { fd: out.fd, autoClose: true });
+    const writable = out === "inherit" ? process.stdout : out.writable ?? createWriteStream(null, { fd: out.fd, autoClose: true });
     // The function ends when what it wrote is in the file, so that a line
-    // after it reads all of it (a file of `>`, PLAN 5.21 found it).
-    writer = write(sink, writable).finally(() => (writable === process.stdout ? undefined : new Promise((resolve) => writable.end(resolve))));
+    // after it reads all of it (a file of `>`, PLAN 5.21 found it). A
+    // stream of Node.js given to `>` is not ended (PLAN 5.36).
+    writer = write(sink, writable).finally(() => (writable === process.stdout || out.writable ? undefined : new Promise((resolve) => writable.end(resolve))));
   }
   const done = (async () => {
     let result;
@@ -892,14 +952,20 @@ async function execute({ stages, fds, file, line }) {
   const owned = new Set(); // the data streams the runtime made
   const kept = new Set(); // the descriptors that streams of functions close
   const started = [];
+  let unlisten = () => {};
   // With job control (PLAN 5.7), the external commands run through the
   // helper, in a process group of their own.
   const stop = stopStore.getStore();
-  let plan = jobControl && !stop && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
+  // A pipeline that writes to or reads from a stream of Node.js (PLAN
+  // 5.36) stops when the stream closes first: its external commands run
+  // as with stoppable(), each a process group, without the helper.
+  const streams = [...new Set(stages.flatMap((s) => [s.io[0]?.readable, s.io[1]?.writable, s.io[2]?.writable]).filter(Boolean))];
+  if (streams.length > 0) for (const s of stages) s.streamed = true;
+  let plan = jobControl && !stop && streams.length === 0 && stages.some((s) => !s.fn) ? { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"] } : null;
   // The external commands joined by an OS pipe to the next: on Linux by a
   // FIFO; on macOS by the helper (PLAN 5.15).
   const joined = (stage, k) => stage.io[1] === NEXT && !stage.fn && !stages[k + 1].fn && stage.io[2] !== NEXT;
-  if (!plan && !stop && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
+  if (!plan && !stop && streams.length === 0 && mac && stages.some(joined) && macHelper()) plan = { stages: [], stdio: ["inherit", "inherit", "inherit", "pipe"], pipes: macHelper() };
   const background = jobStore.getStore();
   let job = null;
   // Ctrl-C goes to the external commands, which are in the same process
@@ -990,7 +1056,25 @@ async function execute({ stages, fds, file, line }) {
       if (stop.aborted) onStop();
       else stop.addEventListener("abort", onStop, { once: true });
     }
-    const finish = settle(started, statusOf, file, line, () => interrupted);
+    // A writable stream that closes before it is ended, or a readable that
+    // fails: the page went away. The commands stop, and that is no failure.
+    let gone = false;
+    // Cut: a writable closed before it was ended, or a readable before its
+    // end. A value given to both < and > (a socket) is looked at as a
+    // writable. If a command that reads `< ${req}` ends first (head -c) and
+    // req closes unread just as the pipeline settles, a failure before it
+    // may be taken for a cut and dropped (S9's review, shima3/shljs#105).
+    const ws = new Set(stages.flatMap((s) => [s.io[1]?.writable, s.io[2]?.writable]).filter(Boolean));
+    const cut = (x) => x.errored || (x.destroyed && (ws.has(x) ? !x.writableEnded : !x.readableEnded));
+    const onGone = () => {
+      if (gone || !streams.some(cut)) return;
+      gone = true;
+      onStop();
+    };
+    for (const x of streams) { x.on("close", onGone); x.on("error", onGone); }
+    unlisten = () => { for (const x of streams) { x.off("close", onGone); x.off("error", onGone); } };
+    onGone();
+    const finish = settle(started, statusOf, file, line, () => interrupted, () => gone);
     if (job && !background) {
       // Ctrl-Z: the job goes on without ShlJS waiting; the input ends.
       const stop = job.nextStop().then(() => STOPPED);
@@ -1005,14 +1089,17 @@ async function execute({ stages, fds, file, line }) {
   } finally {
     process.off("SIGINT", onInt);
     stop?.removeEventListener("abort", onStop);
+    unlisten();
   }
 }
 
 // After a pipeline has started: waits for its commands, and throws as the
 // last command that failed tells (PLAN 3.8).
-async function settle(started, statusOf, file, line, interrupted) {
+async function settle(started, statusOf, file, line, interrupted, gone = () => false) {
   {
     const results = await Promise.all(started.map((s) => s.done));
+    // Stopped because the stream it wrote to closed (PLAN 5.36).
+    if (gone()) return;
     // An error thrown by a command function goes on as it is (PLAN 3.3).
     const thrown = results.find((r) => r.thrown);
     if (thrown) throw thrown.error;
