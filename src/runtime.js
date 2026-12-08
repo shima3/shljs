@@ -1386,13 +1386,18 @@ function joinText(file, line, parts, text, put = (x) => x) {
   return parts.map((p) => {
     if (!(p instanceof Value)) return p;
     if (Array.isArray(p.value)) throw new TypeError(`${file}:${line}: ${text}: a value joined with text in a word cannot be an array; join it (\${a.join(" ")}), or give it as a word of its own`);
+    // A promise is most often an await forgotten (S9's review, #107).
+    if (typeof p.value?.then === "function") throw new TypeError(`${file}:${line}: ${text}: a value joined with text in a word cannot be a promise; write \${await ...}`);
     return put(String(p.value));
   }).join("");
 }
 export const joined = (file, line, parts, text) => joinText(file, line, parts, text);
 // The same with a wildcard written outside quotes: a pattern word, where
-// the values are text (with \ before their wildcards).
-export const joinedPattern = (fn, file, line, parts, text) => new Pattern(fn, joinText(file, line, parts, text, escapePattern), text);
+// the values are text (with \ before their wildcards). On Windows, a \ in
+// a value is a /, as a path of tmpdir() and join() has it: glob takes \
+// for an escape (S9's review, shima3/shljs#107).
+const valueInPattern = (x) => escapePattern(windows ? x.replaceAll("\\", "/") : x);
+export const joinedPattern = (fn, file, line, parts, text) => new Pattern(fn, joinText(file, line, parts, text, valueInPattern), text);
 
 // The names of a pattern word: what glob puts, when it returns 0.
 async function globWord(file, line, p) {

@@ -19,6 +19,9 @@ mkdirSync(d, { recursive: true });
 for (const name of ["a.txt", "b.txt", "c.md"]) writeFileSync(`${d}/${name}`, "");
 $ show ${d}/*.txt
 $ show ${d}/'*'.txt ${"*"}.txt
+// On Windows, a \ in a value is a / (S9's review, shima3/shljs#107).
+const dot = process.platform === "win32" ? `.\\${d}` : `./${d}`;
+$ show ${dot}/*.txt
 rmSync(d, { recursive: true });
 
 // NAME=... before a command and after export.
@@ -26,9 +29,11 @@ $ A=x${n} node -e "console.log(process.env.A)"
 $ export B=${n}y
 console.log(env.B);
 
-// An array is an error.
-try {
-  $ show a${[1, 2]}b
-} catch (e) {
-  console.log(e.constructor.name, e.message.replace(/^.*?:\d+: /, ""));
+// An array and a promise are errors.
+for (const x of [[1, 2], Promise.resolve(1)]) {
+  try {
+    $ show a${x}b
+  } catch (e) {
+    console.log(e.constructor.name, e.message.replace(/^.*?:\d+: /, ""));
+  }
 }

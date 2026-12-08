@@ -207,8 +207,10 @@ test("a bare word joined with ${...} is one word (PLAN 5.36)", () => {
     "[png:x y]", "[x y/x.txt]",
     '["joined.tmp/a.txt","joined.tmp/b.txt"]',
     '["joined.tmp/*.txt","*.txt"]',
+    '["./joined.tmp/a.txt","./joined.tmp/b.txt"]',
     "x2", "2y",
-    'TypeError a${[1, 2]}b: a value joined with text in a word cannot be an array; join it (${a.join(" ")}), or give it as a word of its own',
+    'TypeError a${x}b: a value joined with text in a word cannot be an array; join it (${a.join(" ")}), or give it as a word of its own',
+    "TypeError a${x}b: a value joined with text in a word cannot be a promise; write ${await ...}",
     "",
   ].join("\n"));
   assert.equal(r.status, 0);
