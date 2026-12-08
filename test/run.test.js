@@ -165,7 +165,27 @@ test("redirections and data streams", () => {
     "out", "ERR",
     "1 no-such-file.tmp: No such file or directory",
     "TypeError", "TypeError",
-    "'>' needs a file name or a data stream, not a number",
+    "'>' needs a file name, a data stream or a writable stream, not a number",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
+test("Node.js streams given to < and > (PLAN 5.36)", () => {
+  const r = run("streams.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "[97,0,98,13,10,255] false",
+    '"x\\n2\\n"',
+    "6",
+    "[p]", "[qr]",
+    '"a\\nb\\n"',
+    "TypeError '>>' cannot write to a writable stream; '>' sends the standard output to it",
+    "TypeError '2>' cannot write to a writable stream; '>' sends the standard output to it",
+    "yes stopped true",
+    "sleep stopped true",
+    "failed 3",
+    "response stopped true false",
     "",
   ].join("\n"));
   assert.equal(r.status, 0);

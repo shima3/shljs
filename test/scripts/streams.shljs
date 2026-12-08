@@ -1,0 +1,81 @@
+// Node.js streams given to < and > (PLAN 5.36): run.test.js runs it.
+import { Readable, Writable, PassThrough } from "node:stream";
+import { createServer } from "node:http";
+
+// A writable stream that keeps what it gets.
+const keeper = () => {
+  const chunks = [];
+  const w = new Writable({ write(b, _, done) { chunks.push(Buffer.from(b)); done(); } });
+  w.bytes = () => Buffer.concat(chunks);
+  return w;
+};
+
+// Bytes as they are, and the stream is not ended.
+const w1 = keeper();
+$ printf 'a\0b\r\n\377' > ${w1}
+console.log(JSON.stringify([...w1.bytes()]), w1.writableEnded);
+
+// A command function writes lines.
+function$ two(args, input, output) { output.put("x"); output.put(2); }
+const w2 = keeper();
+$ two > ${w2}
+console.log(JSON.stringify(w2.bytes().toString()));
+
+// A readable stream: bytes to an external command, lines to a function.
+$ wc -c < ${Readable.from([Buffer.from([0, 1, 2]), Buffer.from("xyz")])} >$ [n]
+console.log(n.trim());
+function$ show(args, input, output) { for (const l of input) output.put(`[${l}]`); }
+$ show < ${Readable.from(["p\nq", "r\n"])}
+
+// A pipeline into a writable.
+const w3 = keeper();
+$ printf 'b\na\n' | sort > ${w3}
+console.log(JSON.stringify(w3.bytes().toString()));
+
+// >> and 2> to a writable are errors.
+try {
+  $ echo x >> ${keeper()}
+} catch (e) {
+  console.log(e.constructor.name, e.message.replace(/^\S+: /, ""));
+}
+try {
+  $ echo x 2> ${keeper()}
+} catch (e) {
+  console.log(e.constructor.name, e.message.replace(/^\S+: /, ""));
+}
+
+// A writable that closes first stops the commands, which is no failure:
+// one that writes much, and one that writes nothing.
+let t = Date.now();
+const w4 = new Writable({ write(b, _, done) { done(); this.destroy(); } });
+$ yes > ${w4}
+console.log("yes stopped", Date.now() - t < 5000);
+t = Date.now();
+const w5 = new PassThrough();
+setTimeout(() => w5.destroy(), 200);
+$ sleep 30 > ${w5}
+console.log("sleep stopped", Date.now() - t < 5000);
+
+// A failure before that throws.
+try {
+  $ sh -c "echo partial; exit 3" > ${keeper()}
+} catch (e) {
+  console.log("failed", e.status);
+}
+
+// An HTTP response: the client goes away, and cat stops.
+const server = createServer(async (req, res) => {
+  res.writeHead(200, { "content-type": "application/octet-stream" });
+  t = Date.now();
+  $ yes > ${res}
+  console.log("response stopped", Date.now() - t < 5000, res.writableEnded);
+  server.close();
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const ac = new AbortController();
+const r = await fetch(`http://127.0.0.1:${server.address().port}/`, { signal: ac.signal });
+const reader = r.body.getReader();
+await reader.read();
+ac.abort();
+await reader.cancel().catch(() => {});
+await new Promise((ok) => server.on("close", ok));
