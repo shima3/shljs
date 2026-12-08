@@ -173,7 +173,7 @@ For the session S312, in the folder of the run:
 2. Start a new subagent with the prompt of "One trial" and the first line
    below, and nothing else (outside the repository, as in "One trial").
 
-   > This is task 1 of 3 of this session.
+   > This is part 1 of 3 of this session.
 
 3. When it ends, if the shown tests pass, give the next task:
 
@@ -187,18 +187,26 @@ For the session S312, in the folder of the run:
    Agent tool's SendMessage, so that it keeps what it read) the next
    prompt:
 
-   > This is task 2 of 3 of this session. TASK.md now says the next thing
+   > This is part 2 of 3 of this session. TASK.md now says the next thing
    > to add to the web app. Work as before. Run all the tests in
    > tests/shown, those of the tasks before too, until they all pass.
    > When you are done, say what you changed, and, for each run of the
    > tests that failed, why it failed. If the tests still fail after 10
    > runs, stop, and say what fails.
 
-4. Then `./next-task.sh 312 S312` and task 3 of 3, in the same way.
+4. Then `./next-task.sh 312 S312` and part 3 of 3, in the same way.
 
 The end rules of "One trial" hold for each task: when a task ends as "not
-passed", the later tasks of the session are not given. The "task K of 3"
-lines mark in the transcript where each task begins.
+passed", the later tasks of the session are not given. The "part K of 3"
+lines mark in the transcript where each task begins. A session that ends so
+has no numbers for the later places, and then the averages by place no
+longer cancel the differences of the tasks: write in `counts.md` what is
+missing and why, and the user decides whether to run the session again
+(M1's review, shima3/shljs#117).
+
+The text of a task keeps its number (`# Task 3: search`), as in runs 1
+to 3, so that the runs can be compared; "part K of 3" is the place in the
+session (M1's review).
 
 After the session, test the code at the end of each task:
 
@@ -208,7 +216,7 @@ After the session, test the code at the end of each task:
 ./run-hidden.sh 312 S312
 ```
 
-Count for each task apart, from the responses between its "task K of 3"
+Count for each task apart, from the responses between its "part K of 3"
 line and the next: the responses, the tool uses, the output tokens, the
 input not from the cache and the input read from the cache, the AI's time
 (from `S312.steps.txt` and the times in the transcript), and the failures

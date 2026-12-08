@@ -15,3 +15,14 @@ check_tasks() {
 each_task() {
   echo "$1" | sed 's/./& /g'
 }
+
+# shown_tasks DIR: the tasks whose shown tests are in DIR/tests/shown, in
+# the order of their numbers (13 for tasks 3 and 1).
+shown_tasks() {
+  (cd "$1/tests/shown" 2>/dev/null && ls task*.test.js) | sed 's/task\(.\)\.test\.js/\1/' | sort | tr -d '\n'
+}
+
+# sorted TASKS: the tasks in the order of their numbers.
+sorted() {
+  each_task "$1" | tr ' ' '\n' | grep . | sort | tr -d '\n'
+}

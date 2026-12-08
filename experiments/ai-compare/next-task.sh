@@ -19,9 +19,7 @@ dir=$(cd "$dir" && pwd)
 done_=${tasks%?}
 next=${tasks#"$done_"}
 # The shown tests in DIR say which tasks were given.
-have=$(cd "$dir/tests/shown" && ls task*.test.js | sed 's/task\(.\)\.test\.js/\1/' | sort | tr -d '\n')
-want=$(each_task "$done_" | tr ' ' '\n' | grep . | sort | tr -d '\n')
-[ "$have" = "$want" ] || { echo "$0: $dir has the tests of tasks $have, not of $done_" >&2; exit 2; }
+[ "$(shown_tasks "$dir")" = "$(sorted "$done_")" ] || { echo "$0: $dir has the tests of tasks $(shown_tasks "$dir"), not of $done_" >&2; exit 2; }
 keep="$dir.after-$done_"
 [ ! -e "$keep" ] || { echo "$0: $keep exists" >&2; exit 2; }
 # node_modules too, so that a ShlJS app runs there; -R copies the links of

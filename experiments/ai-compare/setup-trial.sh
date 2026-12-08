@@ -31,6 +31,10 @@ fi
 [ ! -e "$dir" ] || { echo "$0: $dir exists" >&2; exit 2; }
 if [ "${#tasks}" -gt 1 ] && [ -z "$prev" ]; then echo "$0: tasks $tasks need PREV" >&2; exit 2; fi
 if [ "${#tasks}" = 1 ] && [ -n "$prev" ]; then echo "$0: the first task has no PREV" >&2; exit 2; fi
+# PREV has the shown tests of the tasks before this one (M1's review, #117).
+if [ -n "$prev" ] && [ "$(shown_tasks "$prev")" != "$(sorted "${tasks%?}")" ]; then
+  echo "$0: $prev has the tests of tasks $(shown_tasks "$prev"), not of ${tasks%?}" >&2; exit 2
+fi
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 case "$dir/" in "$repo"/*) rmdir "$dir"; echo "$0: $dir is in the repository" >&2; exit 2 ;; esac
