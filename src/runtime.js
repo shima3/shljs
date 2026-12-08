@@ -10,6 +10,7 @@ import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { findHelper } from "./helper.js";
+import { escape as escapePattern } from "./pattern.js";
 
 // env is process.env, a global name for scripts (PLAN 3.5): `${env.HOME}`
 // reads a variable, and `env.NAME = "x"` passes it to later commands. A
@@ -1377,6 +1378,26 @@ class Pattern {
   constructor(fn, pattern, text) { this.fn = fn; this.pattern = pattern; this.text = text; }
 }
 export const pattern = (fn, p, text) => new Pattern(fn, p, text);
+
+// A bare word joined with ${...} (PLAN 5.36): parts are text and Values.
+// One string, as `a${x}b` gives; an array is an error, as it would be
+// split in bash.
+function joinText(file, line, parts, text, put = (x) => x) {
+  return parts.map((p) => {
+    if (!(p instanceof Value)) return p;
+    if (Array.isArray(p.value)) throw new TypeError(`${file}:${line}: ${text}: a value joined with text in a word cannot be an array; join it (\${a.join(" ")}), or give it as a word of its own`);
+    // A promise is most often an await forgotten (S9's review, #107).
+    if (typeof p.value?.then === "function") throw new TypeError(`${file}:${line}: ${text}: a value joined with text in a word cannot be a promise; write \${await ...}`);
+    return put(String(p.value));
+  }).join("");
+}
+export const joined = (file, line, parts, text) => joinText(file, line, parts, text);
+// The same with a wildcard written outside quotes: a pattern word, where
+// the values are text (with \ before their wildcards). On Windows, a \ in
+// a value is a /, as a path of tmpdir() and join() has it: glob takes \
+// for an escape (S9's review, shima3/shljs#107).
+const valueInPattern = (x) => escapePattern(windows ? x.replaceAll("\\", "/") : x);
+export const joinedPattern = (fn, file, line, parts, text) => new Pattern(fn, joinText(file, line, parts, text, valueInPattern), text);
 
 // The names of a pattern word: what glob puts, when it returns 0.
 async function globWord(file, line, p) {

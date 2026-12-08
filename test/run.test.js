@@ -199,6 +199,23 @@ test("a FIFO given to > or < does not stop Node.js (PLAN 5.36)", { skip: process
   assert.equal(r.status, 0);
 });
 
+test("a bare word joined with ${...} is one word (PLAN 5.36)", () => {
+  const r = run("joined.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    '["png:x y","--output=o*.txt","x y/x.txt","a2b2c","qrs","tuo*.txt"]',
+    "[png:x y]", "[x y/x.txt]",
+    '["joined.tmp/a.txt","joined.tmp/b.txt"]',
+    '["joined.tmp/*.txt","*.txt"]',
+    '["./joined.tmp/a.txt","./joined.tmp/b.txt"]',
+    "x2", "2y",
+    'TypeError a${x}b: a value joined with text in a word cannot be an array; join it (${a.join(" ")}), or give it as a word of its own',
+    "TypeError a${x}b: a value joined with text in a word cannot be a promise; write ${await ...}",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("pipelines and command functions", () => {
   const r = spawnSync(process.execPath, [bin, "pipe.shljs"], { cwd, encoding: "utf8", input: "in1\nin2\nin3\n" });
   rmSync(new URL("./scripts/out.tmp", import.meta.url), { force: true });

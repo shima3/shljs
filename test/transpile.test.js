@@ -149,8 +149,11 @@ test("what stage 4 does not support", () => {
   fails("$ (ls)", /'\(' in a command line is not supported/);
   fails("$ cat << EOF", /here document/);
   fails("$ ls >& x", /only 2>&1/);
-  fails("$ echo a${x}", /template literal/);
-  fails("$ echo ${x}b", /template literal/);
+  // A bare word joined with ${...} is one word (PLAN 5.36).
+  assert.equal(body("$ echo a${x}"), 'await __shljs.run(__shljs_file, 1, ["echo", __shljs.joined(__shljs_file, 1, ["a", __shljs.v((x))], "a${x}")], []);');
+  assert.equal(body("$ echo ${x}b`c`'*'"), 'await __shljs.run(__shljs_file, 1, ["echo", __shljs.joined(__shljs_file, 1, [__shljs.v((x)), "b", __shljs.v((`c`)), "*"], "${x}b`c`\'*\'")], []);');
+  assert.equal(body("$ ${d}/bin/x"), 'await __shljs.run(__shljs_file, 1, [__shljs.v(__shljs.joined(__shljs_file, 1, [__shljs.v((d)), "/bin/x"], "${d}/bin/x"))], []);');
+  fails("$ ls ${d}/*.txt", /\$\{d\}\/\*\.txt is a pattern, but no glob is in scope[^]*put its wildcards in quotes/);
   fails("$ echo 'a", /unterminated/);
   fails("$ echo ${}", /empty/);
 });
@@ -314,8 +317,8 @@ test("built-in commands", () => {
   assert.equal(body("$ exit 3"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("exit"), "3"], []);');
   // A command named by ${...} is not a built-in one.
   assert.equal(body('$ ${"cd"} x'), 'await __shljs.run(__shljs_file, 1, [__shljs.v(("cd")), "x"], []);');
-  fails("$ echo A=${x}", /template literal/);
-  fails("$ export A=${x}b", /template literal/);
+  assert.equal(body("$ echo A=${x}"), 'await __shljs.run(__shljs_file, 1, ["echo", __shljs.joined(__shljs_file, 1, ["A=", __shljs.v((x))], "A=${x}")], []);');
+  assert.equal(body("$ export A=${x}b"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("export"), __shljs.assign("A", __shljs.joined(__shljs_file, 1, [__shljs.v((x)), "b"], "A=${x}b"))], []);');
   // cd changes the working directory of its stage there (PLAN 5.21).
   assert.equal(body("$ cd x | cat"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("cd"), "x"], [], [[["cat"], []]]);');
   assert.equal(body("$ cd x &"), '__shljs.background(__shljs_file, 1, [[null, () => [[__shljs.builtin("cd"), "x"], []]]], "cd x");');
@@ -335,7 +338,8 @@ test("NAME=value before a command (PLAN 5.12)", () => {
   fails("$ ls | A=1", /NAME=value needs a command after it/);
   fails("$ A=1 && ls", /NAME=value needs a command after it/);
   fails("$ A=1 cd x", /cd cannot take NAME=value before it/);
-  fails("$ A=${x}b cmd", /template literal/);
+  assert.equal(body("$ A=${x}b cmd"), 'await __shljs.run(__shljs_file, 1, ["cmd"], [{ op: "env", name: "A", target: __shljs.joined(__shljs_file, 1, [__shljs.v((x)), "b"], "A=${x}b") }]);');
+  assert.equal(body("$ A=a${x} cmd"), 'await __shljs.run(__shljs_file, 1, ["cmd"], [{ op: "env", name: "A", target: __shljs.joined(__shljs_file, 1, ["a", __shljs.v((x))], "a${x}") }]);');
 });
 
 // Stage 5: async and await (PLAN 3.11, 5.5).
@@ -429,7 +433,8 @@ test("alias: NAME=${...}, and a quoted first word is a value (PLAN 5.18)", () =>
   fails("$ alias -f 'x'", /x is not one/);
   fails("$ alias -f l.s", /l\.s is not one/);
   fails("$ alias -f ${x}", /a \$\{\.\.\.\} or a template literal is not one/);
-  fails("$ export a.b=${x}", /join a \$\{\.\.\.\}/);
+  // Not a name: the built-in gets the joined word, and says so when it runs.
+  assert.equal(body("$ export a.b=${x}"), 'await __shljs.run(__shljs_file, 1, [__shljs.builtin("export"), __shljs.joined(__shljs_file, 1, ["a.b=", __shljs.v((x))], "a.b=${x}")], []);');
 });
 
 test("the rc file: import declarations and import() (PLAN 5.20)", () => {
@@ -501,7 +506,7 @@ test("a quoted name is an external command, also that of a built-in (PLAN 5.22)"
   assert.equal(line("$ 'alias' a=b"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("alias"), "a=b"], []);');
   fails("$ builtin 'cd' x", /builtin takes the name of a built-in command/);
   // NAME=${...} is for the built-in export and alias only.
-  fails("$ 'export' A=${x}", /join a \$\{\.\.\.\} or a template literal with other text/);
+  assert.equal(body("$ 'export' A=${x}"), 'await __shljs.run(__shljs_file, 1, [__shljs.v("export"), __shljs.joined(__shljs_file, 1, ["A=", __shljs.v((x))], "A=${x}")], []);');
 });
 
 test("env (PLAN 5.21)", () => {

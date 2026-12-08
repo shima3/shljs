@@ -135,6 +135,16 @@ class Value {
 }
 export const v = (value) => new Value(value);
 
+// A bare word joined with ${...} (PLAN 5.36), as runtime.js joins it.
+export function joined(file, line, parts, text) {
+  return parts.map((p) => {
+    if (!(p instanceof Value)) return p;
+    if (Array.isArray(p.value)) throw new TypeError(`${file}:${line}: ${text}: a value joined with text in a word cannot be an array; join it (\${a.join(" ")}), or give it as a word of its own`);
+    if (typeof p.value?.then === "function") throw new TypeError(`${file}:${line}: ${text}: a value joined with text in a word cannot be a promise; write \${await ...}`);
+    return String(p.value);
+  }).join("");
+}
+
 class Named {
   constructor(name, fn) { this.name = name; this.fn = fn; }
 }

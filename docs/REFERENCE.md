@@ -234,8 +234,19 @@ for await (const x of d) console.log(x);
   array as one argument for each element. A command function gets the value
   as it is. There is no glob and no splitting of the value; to expand a
   pattern in a value, call `glob` as a command: `$ glob ${pat} >$ [...names]`.
-- A template literal `` `a${x}b` `` is one word, the joined string. A bare
-  word joined with `${...}` (`a${x}b`) is an error that asks for one.
+- A template literal `` `a${x}b` `` is one word, the joined string.
+- A bare word joined with `${...}` or a template literal is one word too,
+  as in bash: `png:${tmp}`, `--output=${f}`, `${dir}/x.txt` are the
+  strings that `` `png:${tmp}` `` and the like give, for an external
+  command and a command function alike. A value that is an array is an
+  error there (bash would split `a${arr[@]}b`): join it yourself, or give
+  it as a word of its own. A `*`, `?` or `[...]` written outside quotes
+  makes the word a pattern (20); one in a value does not: `${dir}/*.txt`
+  gives the `.txt` files of the directory `dir`, whatever characters its
+  name has. On Windows a `\` in a value is a `/` there, as in the paths
+  of `tmpdir()` and `join()`. A promise is an error too (an `await`
+  forgotten). `NAME=a${x}` before a command and after `export` is a value
+  joined so too.
 - `'...'` and `"..."` are quotes; `${...}` in `"..."` is not expanded. In
   `"..."`, `\` works only before `"`, `\`, `$`, `` ` `` and a newline, as in
   bash, and stays before other characters (`printf "%s\n"`). Outside quotes,
@@ -251,7 +262,7 @@ for await (const x of d) console.log(x);
   `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
   the syntax of sh, which ShlJS does not take.
 
-**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93), 5.29; the value `undefined` is open (PLAN 6).
+**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93), 5.29, 5.36; the value `undefined` is open (PLAN 6).
 
 ## 6. Redirections
 
@@ -851,7 +862,8 @@ How `glob` is called, for one of your own:
 `shljs/glob` also exports `matches(pattern, name)` (whether a part
 matches a name), `unescape(pattern)` and `isPattern(pattern)`.
 
-A pattern is text, not expanded, in `${...}`, template literals,
+A pattern is text, not expanded, in `${...}`, template literals (also
+where they are joined with a pattern word: `${dir}/*.txt`),
 `NAME=value` before a command, and the values of `export` and `alias`.
 Not made: glob in the browser runtime, where a pattern word is an error.
 
@@ -859,7 +871,7 @@ A command line too long for the system (on Windows, 32767 characters) is
 a `ShellError` with status 126 that suggests a pipe:
 `$ glob 'build/*.o' | xargs rm`.
 
-**Why:** PLAN 5.29, 5.31; shima3/shljs#77, #78.
+**Why:** PLAN 5.29, 5.31, 5.36; shima3/shljs#77, #78.
 
 ## 21. Test coverage
 
