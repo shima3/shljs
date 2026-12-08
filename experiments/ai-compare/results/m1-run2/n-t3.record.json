@@ -1,0 +1,11 @@
+{
+  "way": "n",
+  "task": 3,
+  "dir": "/Users/shima/ai-trials/m1-run2/n-t3",
+  "prev": "/Users/shima/ai-trials/m1-run2/n-t2",
+  "date": "2026-12-08T00:44:19Z",
+  "node": "v26.13.1",
+  "shljs": "none",
+  "os": "Darwin 25.5.0",
+  "model": "claude-opus-5-5"
+}

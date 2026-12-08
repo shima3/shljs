@@ -1,0 +1,11 @@
+{
+  "way": "shljs",
+  "task": 2,
+  "dir": "/Users/shima/ai-trials/m1-run2/shljs-t2",
+  "prev": "/Users/shima/ai-trials/m1-run2/shljs-t1",
+  "date": "2026-12-08T00:46:24Z",
+  "node": "v26.13.1",
+  "shljs": "0.2.0",
+  "os": "Darwin 25.5.0",
+  "model": "claude-opus-5-5"
+}
