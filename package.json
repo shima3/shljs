@@ -20,7 +20,7 @@
     "lib/",
     "helper/",
     "editors/",
-    "docs/",
+    "docs/REFERENCE.md",
     "README.md",
     "LICENSE"
   ],
