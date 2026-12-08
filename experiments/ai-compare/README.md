@@ -107,7 +107,7 @@ For N:
 > do not install packages. TASK.md says what to add to the web app in
 > server.js. Write it in Node.js with `node:child_process` and `node:fs`,
 > calling the commands that TASK.md names. Run the tests with
-> `node --test tests/shown/` until they all pass; the app is run as
+> `node --test tests/shown/*.test.js` until they all pass; the app is run as
 > `node server.js PORT DATA`. When you are done, say what you changed,
 > and, for each run of the tests that failed, why it failed.
 > If the tests still fail after 10 runs, stop, and say what fails.
@@ -120,11 +120,18 @@ For ShlJS:
 > command lines, described in REFERENCE.md. Write the new code in ShlJS,
 > running the commands that TASK.md names with command lines (`$ ...`),
 > not with `node:child_process`. Run the tests with `node --test
-> tests/shown/` until they all pass; the app is run as
+> tests/shown/*.test.js` until they all pass; the app is run as
 > `node_modules/.bin/shljs server.shljs PORT DATA`. When you are done, say
 > what you changed, and, for each run of the tests that failed, why it
 > failed.
 > If the tests still fail after 10 runs, stop, and say what fails.
+
+Until shima3/shljs#101, the prompts said `node --test tests/shown/`.
+Node.js 22 takes a folder there for a module and runs no test, so every
+trial of S5's run 1 (Node.js 22.22.1) began with a failing run that did
+not come from the code; `counts.md` there shows those runs in brackets
+(shima3/shljs#100). Node.js 26 runs the folder. Leave such runs out when
+comparing runs.
 
 ## Results
 
