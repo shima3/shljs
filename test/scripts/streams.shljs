@@ -15,6 +15,11 @@ const w1 = keeper();
 $ printf 'a\0b\r\n\377' > ${w1}
 console.log(JSON.stringify([...w1.bytes()]), w1.writableEnded);
 
+// All of a large output, which the stream takes at its pace.
+const w6 = keeper();
+$ seq 1 100000 > ${w6}
+console.log(w6.bytes().length);
+
 // A command function writes lines.
 function$ two(args, input, output) { output.put("x"); output.put(2); }
 const w2 = keeper();

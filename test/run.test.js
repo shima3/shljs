@@ -176,6 +176,7 @@ test("Node.js streams given to < and > (PLAN 5.36)", () => {
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, [
     "[97,0,98,13,10,255] false",
+    "588895",
     '"x\\n2\\n"',
     "6",
     "[p]", "[qr]",

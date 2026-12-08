@@ -583,10 +583,17 @@ async function write(stream, writable) {
 // without ending it (PLAN 5.36). Ends when the pipe ends, or when the
 // stream closes: then the pipe is no longer read, and the command, which
 // execute() stops, is not told "Connection reset by peer" (a socket on
-// Linux); startExternal drops the pipe when the command has exited.
-function sendBytes(pipe, writable) {
+// Linux); the pipe is dropped when the command has exited (on exit, not on
+// close, which waits for the paused pipe).
+function sendBytes(pipe, writable, child) {
   return new Promise((resolve) => {
-    const gone = () => { pipe.pause(); pipe.removeAllListeners("data"); resolve(); };
+    const gone = () => {
+      pipe.pause();
+      pipe.removeAllListeners("data");
+      if (child.exitCode !== null || child.signalCode !== null) pipe.destroy();
+      else child.once("exit", () => pipe.destroy());
+      resolve();
+    };
     if (writable.destroyed) return gone();
     writable.once("close", gone);
     pipe.on("data", (bytes) => {
@@ -598,6 +605,7 @@ function sendBytes(pipe, writable) {
     });
     const done = () => { writable.off("close", gone); resolve(); };
     pipe.on("end", done);
+    pipe.on("close", done);
     pipe.on("error", done);
   });
 }
@@ -841,12 +849,8 @@ function startExternal(stage, input, out, err, owned, kept) {
     input.readable.pipe(child.stdin);
     exited.then(() => input.readable.unpipe(child.stdin));
   }
-  if (out.writable) {
-    work.push(sendBytes(child.stdout, out.writable));
-    // On exit, not on close: close waits for the paused pipe.
-    child.once("exit", () => child.stdout.destroy());
-  }
-  if (err.writable && err.writable !== out.writable) work.push(sendBytes(child.stderr, err.writable));
+  if (out.writable) work.push(sendBytes(child.stdout, out.writable, child));
+  if (err.writable && err.writable !== out.writable) work.push(sendBytes(child.stderr, err.writable, child));
   else if (err.writable) child.stderr.on("data", (b) => { if (!err.writable.destroyed) err.writable.write(b); });
   if (input.source) {
     work.push(feed(child.stdin, input.source).catch((e) => { inputError = e; child.stdin.destroy(); }));
