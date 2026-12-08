@@ -1,0 +1,224 @@
+// A small file store: a page, uploading, listing and downloading files.
+// The tasks add features to this file.
+//   shljs server.shljs [PORT [DATA]]
+// It listens on 127.0.0.1:PORT (8080; 0 for any free port) and keeps the
+// files in DATA/files (./data by default). When it listens, it prints
+// "listening on http://127.0.0.1:PORT".
+import { createServer } from "node:http";
+import { closeSync, constants as fsConstants, createReadStream, createWriteStream, openSync } from "node:fs";
+import { Socket } from "node:net";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { ShellError } from "shljs";
+
+const port = Number(process.argv[2] ?? 8080);
+const data = resolve(process.argv[3] ?? "data");
+const files = join(data, "files");
+await mkdir(files, { recursive: true });
+// The thumbnails, DATA/thumbs/NAME for the file NAME: outside DATA/files, so
+// that GET /files does not list them.
+const thumbs = join(data, "thumbs");
+await mkdir(thumbs, { recursive: true });
+
+const tmpName = (what) => join(data, `.${what}-${process.pid}-${Date.now()}-${Math.random()}`);
+
+// Makes the thumbnail of the file at src for the file NAME, or removes the
+// one NAME had: a PNG that fits in 128 x 128, not enlarged. Gives whether
+// it made one. ImageMagick reads the file from its standard input, so that
+// no character of the name ("[0]", "png:", a leading "-") means anything to
+// it, and takes the first frame of an animation.
+async function makeThumb(src, name) {
+  const thumb = join(thumbs, name);
+  if (/\.(png|jpe?g|gif)$/i.test(name)) {
+    const tmp = tmpName("thumb");
+    try {
+      $ magick "-[0]" -auto-orient -thumbnail "128x128>" `png:${tmp}` < ${src} 2> /dev/null
+      await rename(tmp, thumb);
+      return true;
+    } catch (e) {
+      await rm(tmp, { force: true });
+      if (!(e instanceof ShellError)) throw e;
+    }
+  }
+  await rm(thumb, { force: true });
+  return false;
+}
+
+// A file name: not empty, no "/", "\" or NUL, not "." or "..", and at most
+// 200 bytes. Blanks, a leading "-" and other characters are allowed.
+function validName(name) {
+  return typeof name === "string" && name !== "" && name !== "." && name !== ".." &&
+    !/[\/\\\0]/.test(name) && Buffer.byteLength(name) <= 200;
+}
+
+function reply(res, status, type, body) {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+  res.end(body);
+}
+const text = (res, status, body) => reply(res, status, "text/plain; charset=utf-8", body);
+const json = (res, status, value) => reply(res, status, "application/json", JSON.stringify(value));
+
+async function list() {
+  const names = [];
+  for (const e of await readdir(files, { withFileTypes: true })) if (e.isFile()) names.push(e.name);
+  return names.sort();
+}
+
+const escape = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+async function page(res) {
+  const items = (await list())
+    .map((n) => `<li><a href="/files/${encodeURIComponent(n)}">${escape(n)}</a></li>`)
+    .join("\n");
+  reply(res, 200, "text/html; charset=utf-8", `<!doctype html>
+<meta charset="utf-8">
+<title>Files</title>
+<h1>Files</h1>
+<input type="file" id="file"> <button id="up">Upload</button>
+<ul>
+${items}
+</ul>
+<script>
+document.getElementById("up").onclick = async () => {
+  const f = document.getElementById("file").files[0];
+  if (!f) return;
+  await fetch("/files?name=" + encodeURIComponent(f.name), { method: "POST", body: f });
+  location.reload();
+};
+</script>
+`);
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const path = url.pathname;
+
+  if (req.method === "GET" && path === "/") return page(res);
+
+  // GET /files: the names of the files, as a JSON array, sorted.
+  if (req.method === "GET" && path === "/files") return json(res, 200, await list());
+
+  // POST /files?name=NAME: the body is the file. 201 and
+  // {"name": NAME, "thumbnail": MADE}. A file of the same name is replaced,
+  // and its thumbnail too.
+  if (req.method === "POST" && path === "/files") {
+    const name = url.searchParams.get("name");
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const tmp = tmpName("upload");
+    try {
+      await pipeline(req, createWriteStream(tmp));
+    } catch {
+      return; // the client went away
+    }
+    const thumbnail = await makeThumb(tmp, name);
+    await rename(tmp, join(files, name));
+    return json(res, 201, { name, thumbnail });
+  }
+
+  // GET /files/NAME: the file.
+  if (req.method === "GET" && path.startsWith("/files/")) {
+    const name = decodeURIComponent(path.slice("/files/".length));
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const file = join(files, name);
+    const s = await stat(file).catch(() => null);
+    if (!s?.isFile()) return text(res, 404, "not found\n");
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": s.size });
+    return pipeline(createReadStream(file), res).catch(() => {});
+  }
+
+  // GET /thumbs/NAME: the thumbnail of the file NAME, as a PNG.
+  if (req.method === "GET" && path.startsWith("/thumbs/")) {
+    const name = decodeURIComponent(path.slice("/thumbs/".length));
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const file = join(thumbs, name);
+    const s = await stat(file).catch(() => null);
+    if (!s?.isFile()) return text(res, 404, "not found\n");
+    res.writeHead(200, { "content-type": "image/png", "content-length": s.size, "cache-control": "no-store" });
+    return pipeline(createReadStream(file), res).catch(() => {});
+  }
+
+  // GET /zip?name=A&name=B...: a zip of the files, each at the top.
+  if (req.method === "GET" && path === "/zip") {
+    const names = [...new Set(url.searchParams.getAll("name"))];
+    if (names.length === 0 || !names.every(validName)) return text(res, 400, "bad name\n");
+    const paths = names.map((n) => join(files, n));
+    for (const p of paths) {
+      const s = await stat(p).catch(() => null);
+      if (!s?.isFile()) return text(res, 404, "not found\n");
+    }
+    return sendZip(req, res, paths);
+  }
+
+  text(res, 404, "not found\n");
+}
+
+// Runs zip into a FIFO and sends what comes out of it as it is made, so that
+// the zip is neither kept in memory nor written to a file. The FIFO gets a
+// reader and a writer of ours before zip opens it, so that opening it does
+// not wait, and reading it does not end before zip has written. When the
+// client goes away, the reader is closed, and zip ends by SIGPIPE at its
+// next write.
+async function sendZip(req, res, paths) {
+  const fifo = tmpName("zip");
+  $ mkfifo -m 600 ${fifo}
+  let rfd, wfd;
+  try {
+    rfd = openSync(fifo, fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
+    wfd = openSync(fifo, fsConstants.O_WRONLY | fsConstants.O_NONBLOCK);
+  } catch (e) {
+    if (rfd !== undefined) closeSync(rfd);
+    await rm(fifo, { force: true });
+    throw e;
+  }
+  const out = new Socket({ fd: rfd, readable: true, writable: false });
+  let started = false; // zip has written, so it has opened the FIFO
+  let gone = false;
+  const stop = () => {
+    if (gone) return;
+    gone = true;
+    // Before zip has opened the FIFO, closing the reader would leave its
+    // open waiting for one; it is closed at the first bytes instead.
+    if (started) out.destroy();
+  };
+  res.on("close", () => { if (!res.writableFinished) stop(); });
+  out.on("data", (b) => {
+    started = true;
+    if (gone) return out.destroy();
+    if (!res.write(b)) out.pause();
+  });
+  res.on("drain", () => out.resume());
+  out.on("error", () => {});
+  const ended = new Promise((ok) => out.on("close", ok));
+  res.writeHead(200, {
+    "content-type": "application/zip",
+    "content-disposition": 'attachment; filename="files.zip"',
+    "cache-control": "no-store",
+  });
+  let failed = false;
+  try {
+    $ zip -q -j -nw - -- ${paths} > ${fifo} 2> /dev/null
+  } catch (e) {
+    if (!(e instanceof ShellError)) throw e;
+    failed = true;
+  } finally {
+    started = true;
+    closeSync(wfd);
+    await rm(fifo, { force: true });
+    if (gone) out.destroy();
+  }
+  await ended;
+  if (failed || gone) res.destroy();
+  else res.end();
+}
+
+const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) text(res, 500, "error\n");
+    else res.destroy();
+  });
+});
+server.listen(port, "127.0.0.1", () => {
+  console.log(`listening on http://127.0.0.1:${server.address().port}`);
+});
