@@ -404,8 +404,11 @@ test("a function where no await goes stays as it is (PLAN 5.36)", () => {
   assert.match(bg, /^function a\(\)/);
   assert.match(bg, /\nfunction b\(\) \{\n  a\(\);/);
   assert.match(bg, /\nasync function d\(\)/);
-  // A getter may start a command with `&`.
+  // A getter may start a command with `&`, also one with the word await
+  // outside ${...} (S9's review, #108).
   assert.match(body("class C {\n  get x() {\n$ sleep 1 &\n  }\n}"), /get x\(\) \{\n__shljs\.background/);
+  assert.match(body("class C {\n  get x() {\n$ echo await 'await' &\n  }\n}"), /get x\(\) \{\n__shljs\.background/);
+  assert.match(body("function d() {\n$ echo `${await x}` &\n}"), /^async function d\(\)/);
 });
 
 test("warnings about async functions", () => {
