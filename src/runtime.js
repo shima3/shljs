@@ -1060,6 +1060,11 @@ async function execute({ stages, fds, file, line }) {
     // A writable stream that closes before it is ended, or a readable that
     // fails: the page went away. The commands stop, and that is no failure.
     let gone = false;
+    // Cut: a writable closed before it was ended, or a readable before its
+    // end. A value given to both < and > (a socket) is looked at as a
+    // writable. If a command that reads `< ${req}` ends first (head -c) and
+    // req closes unread just as the pipeline settles, a failure before it
+    // may be taken for a cut and dropped (S9's review, shima3/shljs#105).
     const ws = new Set(stages.flatMap((s) => [s.io[1]?.writable, s.io[2]?.writable]).filter(Boolean));
     const cut = (x) => x.errored || (x.destroyed && (ws.has(x) ? !x.writableEnded : !x.readableEnded));
     const onGone = () => {
