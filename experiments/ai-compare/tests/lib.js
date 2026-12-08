@@ -45,12 +45,24 @@ export async function start(given) {
     proc,
     stderr: () => err,
     // keep: leave DATA, to start the app again on it.
+    // The processes that the app started and left (a "tail -f" that the
+    // app had no time to stop, say) are stopped too, and the pipes from the
+    // app are closed, so that one that such a process holds does not keep
+    // the tests from ending (M4's review, shima3/shljs#119).
     async stop({ keep = false } = {}) {
       if (proc.exitCode === null) {
+        const left = processesUnder(proc.pid).map((r) => r.pid);
         const ended = new Promise((ok) => proc.once("exit", ok));
         proc.kill();
         await ended;
+        for (const pid of left) {
+          try {
+            process.kill(pid);
+          } catch {}
+        }
       }
+      proc.stdout.destroy();
+      proc.stderr.destroy();
       if (!keep) await rm(data, { recursive: true, force: true });
     },
   };
@@ -131,8 +143,8 @@ export async function unzipped(buf) {
 // A file of n random bytes (that zip cannot make much smaller).
 export const noise = (n) => randomBytes(n);
 
-// The command lines of the processes under pid (its children, theirs, ...).
-export function descendants(pid) {
+// The processes under pid (its children, theirs, ...), as { pid, command }.
+function processesUnder(pid) {
   const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8" })
     .split("\n")
     .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l))
@@ -143,12 +155,15 @@ export function descendants(pid) {
   while (todo.length > 0) {
     const p = todo.pop();
     for (const r of rows) if (r.ppid === p) {
-      found.push(r.command);
+      found.push(r);
       todo.push(r.pid);
     }
   }
   return found;
 }
+
+// The command lines of the processes under pid.
+export const descendants = (pid) => processesUnder(pid).map((r) => r.command);
 
 // Waits until no process under the app runs a command of the name, for at
 // most ms; gives those left. Each also must not have the word in its

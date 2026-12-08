@@ -208,15 +208,16 @@ A session of stage 2 has two tasks: write "of 2" in these lines, as the
 section "Stage 2" says.
 
 The end rules of "One trial" hold for each task: when a task ends as "not
-passed", the later tasks of the session are not given. The "part K of 3"
-lines mark in the transcript where each task begins. A session that ends so
+passed", the later tasks of the session are not given. The "part K of N"
+lines (N is 3 here, 2 in stage 2) mark in the transcript where each task
+begins. A session that ends so
 has no numbers for the later places, and then the averages by place no
 longer cancel the differences of the tasks: write in `counts.md` what is
 missing and why, and the user decides whether to run the session again
 (M1's review, shima3/shljs#117).
 
 The text of a task keeps its number (`# Task 3: search`), as in runs 1
-to 3, so that the runs can be compared; "part K of 3" is the place in the
+to 3, so that the runs can be compared; "part K of N" is the place in the
 session (M1's review).
 
 After the session, test the code at the end of each task:
@@ -227,7 +228,7 @@ After the session, test the code at the end of each task:
 ./run-hidden.sh 312 S312
 ```
 
-Count for each task apart, from the responses between its "part K of 3"
+Count for each task apart, from the responses between its "part K of N"
 line and the next: the responses, the tool uses, the output tokens, the
 input not from the cache and the input read from the cache, the AI's time
 (from `S312.steps.txt` and the times in the transcript), and the failures
@@ -354,7 +355,9 @@ part 2 of "One session", with "part 2 of 2". After it:
 ```
 
 Count and keep the sessions as "One session" says, in
-`results/MACHINE-stage2/`.
+`results/MACHINE-stage2/`. To count them with a copy of
+`results/s9-sessions/count.py`, which looks for "part K of 3", make it
+look for `This is part (\d) of (\d)` (M4's review, shima3/shljs#119).
 
 What both ways may meet in task 4, and the shown tests catch: Node.js
 sends the status and headers only with the first bytes of the body, so a
