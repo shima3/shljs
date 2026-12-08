@@ -425,15 +425,21 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 
 ## 11. await
 
-- A function that has a command line, and a command function, become
-  `async`. Their calls in the same file get `await`.
+- A command function becomes `async`, and so does a function where
+  ShlJS puts an `await`: one that has a command line (other than one that
+  ends in `&`, which is not waited for), or a call of such a function of
+  the same file. These calls get `await`, except where the promise is
+  used: `f().then(...)`, `.catch(...)`, `.finally(...)`.
+- A function where no `await` goes stays as it is, and its calls get no
+  `await`: `(req, res) => { handle(req, res).catch(report); }`, or a
+  function whose command lines all end in `&`.
 - Calls of methods (`obj.m()`) and of functions from other files do not:
   write `await`.
 - A function that runs commands and is given as a value (to `forEach` or
   `setTimeout`) is not waited for, and ShlJS warns about it: use
   `for ... of` instead.
 
-**Why:** PLAN 3.11, 5.5 (as of 4c86a93).
+**Why:** PLAN 3.11, 5.5 (as of 4c86a93), 5.36.
 
 ## 12. Scripts and the interactive mode
 
