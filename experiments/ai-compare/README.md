@@ -271,7 +271,12 @@ names their records `n-t1.record.json`. The folder of a run has:
   machine, so that the cost of the rest can be judged. The usage is the
   account's, shared by every machine and session that uses it (Claude
   Code in WSL and on Windows too): note other work done meanwhile, as it
-  mixes into the numbers (S9's review, shima3/shljs#99).
+  mixes into the numbers (S9's review, shima3/shljs#99). Say which
+  account (or plan) it is: machines may use different accounts. In the
+  desktop app, the session that runs the trials can read the numbers
+  itself with the tool `get_usage` (the 5-hour and weekly %, and when
+  they reset): read them before and after each session, not only each
+  pair, so that a reset in between shows (M4's review, #118).
 
 The machine that ran it opens a pull request with the folder of the run.
 
