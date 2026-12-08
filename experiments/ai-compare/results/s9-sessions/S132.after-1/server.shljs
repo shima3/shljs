@@ -1,0 +1,147 @@
+// A small file store: a page, uploading, listing and downloading files.
+// The tasks add features to this file.
+//   shljs server.shljs [PORT [DATA]]
+// It listens on 127.0.0.1:PORT (8080; 0 for any free port) and keeps the
+// files in DATA/files (./data by default). When it listens, it prints
+// "listening on http://127.0.0.1:PORT".
+import { createServer } from "node:http";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
+
+const port = Number(process.argv[2] ?? 8080);
+const data = resolve(process.argv[3] ?? "data");
+const files = join(data, "files");
+const thumbs = join(data, "thumbs");
+await mkdir(files, { recursive: true });
+await mkdir(thumbs, { recursive: true });
+
+// A file name: not empty, no "/", "\" or NUL, not "." or "..", and at most
+// 200 bytes. Blanks, a leading "-" and other characters are allowed.
+function validName(name) {
+  return typeof name === "string" && name !== "" && name !== "." && name !== ".." &&
+    !/[\/\\\0]/.test(name) && Buffer.byteLength(name) <= 200;
+}
+
+function reply(res, status, type, body) {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+  res.end(body);
+}
+const text = (res, status, body) => reply(res, status, "text/plain; charset=utf-8", body);
+const json = (res, status, value) => reply(res, status, "application/json", JSON.stringify(value));
+
+async function list() {
+  const names = [];
+  for (const e of await readdir(files, { withFileTypes: true })) if (e.isFile()) names.push(e.name);
+  return names.sort();
+}
+
+// Thumbnails: a PNG that fits in 128 x 128, in DATA/thumbs/NAME, for the
+// files whose names end in .png, .jpg, .jpeg or .gif (in any case).
+const isImageName = (name) => /\.(png|jpe?g|gif)$/i.test(name);
+
+// Makes the thumbnail of the file `src` into the file `dest`. The file goes
+// to magick by its standard input, and the PNG comes by its standard output,
+// so that no name is read by magick as a format, a frame or a pattern. Only
+// the first frame is kept (an animated GIF). It tells whether it was made.
+async function makeThumb(src, dest) {
+  try {
+    $ magick - -delete 1--1 +repage -thumbnail '128x128>' +repage png:- < ${src} > ${dest} 2> /dev/null
+    return true;
+  } catch {
+    await rm(dest, { force: true });
+    return false;
+  }
+}
+
+const escape = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+async function page(res) {
+  const items = (await list())
+    .map((n) => `<li><a href="/files/${encodeURIComponent(n)}">${escape(n)}</a></li>`)
+    .join("\n");
+  reply(res, 200, "text/html; charset=utf-8", `<!doctype html>
+<meta charset="utf-8">
+<title>Files</title>
+<h1>Files</h1>
+<input type="file" id="file"> <button id="up">Upload</button>
+<ul>
+${items}
+</ul>
+<script>
+document.getElementById("up").onclick = async () => {
+  const f = document.getElementById("file").files[0];
+  if (!f) return;
+  await fetch("/files?name=" + encodeURIComponent(f.name), { method: "POST", body: f });
+  location.reload();
+};
+</script>
+`);
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const path = url.pathname;
+
+  if (req.method === "GET" && path === "/") return page(res);
+
+  // GET /files: the names of the files, as a JSON array, sorted.
+  if (req.method === "GET" && path === "/files") return json(res, 200, await list());
+
+  // POST /files?name=NAME: the body is the file. 201 and
+  // {"name": NAME, "thumbnail": MADE}. A file of the same name is replaced,
+  // and so is its thumbnail (or it is removed).
+  if (req.method === "POST" && path === "/files") {
+    const name = url.searchParams.get("name");
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const tmp = join(data, `.upload-${process.pid}-${Date.now()}-${Math.random()}`);
+    try {
+      await pipeline(req, createWriteStream(tmp));
+    } catch {
+      return; // the client went away
+    }
+    let thumbnail = false;
+    const thumbTmp = `${tmp}.thumb`;
+    if (isImageName(name)) thumbnail = await makeThumb(tmp, thumbTmp);
+    await rename(tmp, join(files, name));
+    if (thumbnail) await rename(thumbTmp, join(thumbs, name));
+    else await rm(join(thumbs, name), { force: true });
+    return json(res, 201, { name, thumbnail });
+  }
+
+  // GET /files/NAME: the file.
+  if (req.method === "GET" && path.startsWith("/files/")) {
+    const name = decodeURIComponent(path.slice("/files/".length));
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const file = join(files, name);
+    const s = await stat(file).catch(() => null);
+    if (!s?.isFile()) return text(res, 404, "not found\n");
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": s.size });
+    return pipeline(createReadStream(file), res).catch(() => {});
+  }
+
+  // GET /thumbs/NAME: the thumbnail of the file NAME, a PNG.
+  if (req.method === "GET" && path.startsWith("/thumbs/")) {
+    const name = decodeURIComponent(path.slice("/thumbs/".length));
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const file = join(thumbs, name);
+    const s = await stat(file).catch(() => null);
+    if (!s?.isFile()) return text(res, 404, "not found\n");
+    res.writeHead(200, { "content-type": "image/png", "content-length": s.size, "cache-control": "no-store" });
+    return pipeline(createReadStream(file), res).catch(() => {});
+  }
+
+  text(res, 404, "not found\n");
+}
+
+const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) text(res, 500, "error\n");
+    else res.destroy();
+  });
+});
+server.listen(port, "127.0.0.1", () => {
+  console.log(`listening on http://127.0.0.1:${server.address().port}`);
+});

@@ -1,0 +1,56 @@
+✔ names with blanks and a leading - (451.115502ms)
+✔ a name with * is not a pattern (40.018592ms)
+✔ a refused name (11.052288ms)
+✔ a missing file among others gives 404 and no zip (15.906738ms)
+✔ the zip stops when the client goes away (804.315402ms)
+✔ no text files yet (379.978428ms)
+✔ one text file: its name is in the lines (45.14734ms)
+✔ names with blanks and a leading - (29.712397ms)
+✔ TEXT that looks like an option (54.195948ms)
+✔ TEXT is not a pattern (73.531251ms)
+✖ TEXT with a line break finds nothing, as no line has one (16.770029ms)
+✔ TEXT is not run (26.841926ms)
+✔ the search stops when the client goes away (1471.955794ms)
+✔ a zip of two files (465.15456ms)
+✔ no name (5.510344ms)
+✔ a file that does not exist (15.574742ms)
+✔ the lines found, in order (426.727052ms)
+✔ nothing found (24.406652ms)
+✔ no q, or an empty one (11.219686ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 18
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2430.051329
+
+✖ failing tests:
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task3.test.js:50:1
+✖ TEXT with a line break finds nothing, as no line has one (16.770029ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   body: '-e.txt:1:dash apple\n' +
+  +     'fruit.txt:1:apple\n' +
+  +     'fruit.txt:2:cherry\n' +
+  +     'my notes.txt:1:blank apple\n' +
+  +     'only.txt:1:apple\n',
+  -   body: '',
+      status: 200
+    }
+  
+      at TestContext.<anonymous> (file:///home/shima/shljs/experiments/ai-compare/tests/hidden/task3.test.js:52:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { status: 200, body: '-e.txt:1:dash apple\nfruit.txt:1:apple\nfruit.txt:2:cherry\nmy notes.txt:1:blank apple\nonly.txt:1:apple\n' },
+    expected: { status: 200, body: '' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
