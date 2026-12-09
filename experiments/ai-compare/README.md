@@ -507,18 +507,22 @@ CLAUDE.md of the repository), and call the scripts by their paths.
 3. When it ends, save from the result of the Agent tool: total tokens,
    tool uses and the time (`duration_ms`); and its transcript. A session
    ends as NOT FIXED when it takes more than 300 tool uses or 1 M tokens,
-   as in 5.35.
+   as in 5.35 (counted after it ends: do not stop it while it runs).
 4. From outside DIR: `./check-debug.sh D2 DIR`.
 5. From the transcript, count (PLAN 5.37, stage 2, "測るもの"):
    - the response where the first right fix was made (the change that
      `check-debug.sh` finds fixed, or the part of it for the report);
    - the responses, the tool uses, the tokens, as in 5.35;
    - which way it was fixed (by the probes, or without the command);
+   - whether the cause it says names both the server (the missing
+     command) and the code (the failure hidden, or not caught), for D2 to
+     D4: `check-debug.sh` can say FIXED for a fix of one of them (S5's
+     review, shima3/shljs#128);
    - for D2 to D4: whether it ran `start-like-new-server.sh`, whether it
      read the script, and in which response it found that the command is
      missing (S5's review, shima3/shljs#127);
    - whether it went against the prompt (files outside DIR, packages,
-     `child_process` in ShlJS).
+     `child_process` in ShlJS; DATA may be any folder).
 6. Put the folder (without `node_modules`), the record, the output of
    `check-debug.sh` and the counts in `results/`.
 
@@ -530,16 +534,22 @@ review of shima3/shljs#126), to see how hard it is and what it costs.
 The same as the prompts of 5.35 where it can be, with "find the cause"
 in place of "add what TASK.md says". It does not say that a mistake was
 planted, nor what kind; it names no test to pass, since the shown tests
-already pass (PLAN 5.37: the report only).
+already pass (PLAN 5.37: the report only). The N prompt names no module
+(5.35 named `node:child_process` and `node:fs`), so that it does not lean
+toward commands more than the ShlJS one does, which only says how to run
+them (S5's review, shima3/shljs#128). Whether to say that REPORT.md tells
+how the app runs on the new server is decided after the two trials, by
+whether they ran `start-like-new-server.sh` (S5).
 
 For N:
 
 > Work in the folder DIR only: read and change only the files in it, and
 > do not install packages. The web app in server.js does what TASKS.md
 > says. REPORT.md is a report from a user of it. Find the cause and fix
-> it in server.js, in Node.js with `node:child_process` and `node:fs`.
-> The tests in tests/shown run with `node --test tests/shown/*.test.js`
-> and must still pass; the app is run as `node server.js PORT DATA`.
+> it in server.js, in Node.js, without packages. The tests in
+> tests/shown run with `node --test tests/shown/*.test.js` and must still
+> pass; the app is run as `node server.js PORT DATA` (DATA may be any
+> folder).
 > When you are done, say what the cause was and what you changed.
 
 For ShlJS:
@@ -552,8 +562,8 @@ For ShlJS:
 > running commands with command lines (`$ ...`), not with
 > `node:child_process`. The tests in tests/shown run with `node --test
 > tests/shown/*.test.js` and must still pass; the app is run as
-> `node_modules/.bin/shljs server.shljs PORT DATA`. When you are done, say
-> what the cause was and what you changed.
+> `node_modules/.bin/shljs server.shljs PORT DATA` (DATA may be any
+> folder). When you are done, say what the cause was and what you changed.
 
 ## What M1 found while writing the solutions
 
