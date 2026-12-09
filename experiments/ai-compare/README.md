@@ -44,8 +44,10 @@ It runs on macOS or Linux with Node.js 22.15 or later, ImageMagick 7
 - `tests/probe/`: probes of PLAN 5.37, stage 1 (9; at least one of each
   task), put to the apps that 5.35 left in `results/`, not given to the AI
   ("Probes" below).
-- `setup-trial.sh`, `next-task.sh`, `run-hidden.sh` and `run-probe.sh`:
-  below (`tasks.sh` is what they share).
+- `debug/`: the debugging tasks of PLAN 5.37, stage 2 ("Debugging tasks"
+  below).
+- `setup-trial.sh`, `next-task.sh`, `run-hidden.sh`, `run-probe.sh` and
+  `setup-debug.sh`: below (`tasks.sh` is what they share).
 
 To check the tests against a solution:
 
@@ -428,6 +430,48 @@ answers the next request.
 Run each app with the ShlJS it was written for (its `package.json`), as
 `results/m2-probe/counts.md` says. M1's `solutions/n` and
 `solutions/shljs` fail some probes (the same file).
+
+## Debugging tasks
+
+PLAN 5.37, stage 2: an app with a mistake that the AI really wrote in 5.35
+(results/m2-probe), in an N and a ShlJS version, and a user's report of
+what goes wrong. The AI is not told that a mistake was planted, and gets no
+failing test.
+
+- `debug/base/n` and `debug/base/shljs`: the correct versions, M1's
+  solutions fixed to pass the probes (the image read from the standard
+  input) and, for ShlJS, written as ShlJS 0.3 allows (`> ${res}`). Both
+  pass all 44 tests and the probes, but for "task 4, no grep" of ShlJS on
+  macOS (PLAN 5.37, the results of stage 1, 2).
+- `debug/D1` to `D4`: the versions with a mistake, made by
+  `python3 debug/make-versions.py` from `base`, and `REPORT.md`:
+  - D1: a line break in the search text goes to grep (tasks 3 and 4);
+  - D2: how grep ended is not looked at, and a failure is a 200 with
+    nothing found;
+  - D3: the failure of grep is caught nowhere, and the app dies (ShlJS: an
+    async handler given to `createServer`);
+  - D4: a command of the log that cannot start ends the reply as a 200.
+- `debug/missing.txt`: the commands that the new server of D2 to D4 has
+  not; `debug/start-like-new-server.sh` starts the app without them.
+
+```
+./setup-debug.sh D2 shljs DIR
+```
+
+makes the folder of one session: the app, `REPORT.md`, `TASKS.md` (tasks 1
+to 4), the shown tests, `start-like-new-server.sh` (D2 to D4), and for
+ShlJS the sections of REFERENCE.md of stage 3 (`REFERENCE_SECTIONS`). Fixed
+means that `./run-hidden.sh 1234 DIR` and `./run-probe.sh 1234 DIR` pass,
+but for what fails in `base` too.
+
+Each version fails the tests of its mistake only:
+
+| | N | ShlJS |
+|---|---|---|
+| D1 | hidden: a line break (tasks 3, 4) | the same |
+| D2 | probe: task 3, no grep (200, empty) | the same |
+| D3 | probe: task 3, no grep (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail (the app dies) |
+| D4 | probes: task 4, no tail, no grep (200, ended) | probe: task 4, no tail (200, ended) |
 
 ## What M1 found while writing the solutions
 
