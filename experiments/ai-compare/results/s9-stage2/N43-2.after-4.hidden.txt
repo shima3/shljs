@@ -1,0 +1,20 @@
+✔ names with blanks, a leading -, a line break and quotes are one line each (237.985506ms)
+✔ a log that is there when the app starts is kept (323.048771ms)
+✔ an empty q is as no q (18.06128ms)
+✔ TEXT that looks like an option (3047.204236ms)
+✔ TEXT is not a pattern (4554.693146ms)
+✔ TEXT with a line break picks nothing, as no line has one (1514.916376ms)
+✔ TEXT is not run (910.256782ms)
+✔ two clients follow at once (23.10137ms)
+✔ following stops when the client goes away (119.052196ms)
+✔ the log is made when the app starts, and has a line for each upload (223.541881ms)
+✔ GET /log sends the lines there, then the new ones (38.106436ms)
+✔ GET /log?q=TEXT sends only the lines that have TEXT (47.585521ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10887.324988

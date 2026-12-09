@@ -1,0 +1,44 @@
+✔ names with blanks, a leading -, a line break and quotes are one line each (363.062231ms)
+✔ a log that is there when the app starts is kept (492.034044ms)
+✔ an empty q is as no q (22.420642ms)
+✔ TEXT that looks like an option (3047.332929ms)
+✔ TEXT is not a pattern (4555.422574ms)
+✖ TEXT with a line break picks nothing, as no line has one (1521.412322ms)
+✔ TEXT is not run (912.15191ms)
+✔ two clients follow at once (21.685916ms)
+✔ following stops when the client goes away (146.943981ms)
+✔ the log is made when the app starts, and has a line for each upload (330.449805ms)
+✔ GET /log sends the lines there, then the new ones (38.397759ms)
+✔ GET /log?q=TEXT sends only the lines that have TEXT (48.437944ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11260.218717
+
+✖ failing tests:
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task4.test.js:73:1
+✖ TEXT with a line break picks nothing, as no line has one (1521.412322ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   't13b9163878ebapple',
+  +   't13b9163878ebcherry'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///home/shima/shljs/experiments/ai-compare/tests/hidden/task4.test.js:75:10)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 't13b9163878ebapple', 't13b9163878ebcherry' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
