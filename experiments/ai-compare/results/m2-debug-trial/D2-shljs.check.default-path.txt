@@ -1,0 +1,6 @@
+hidden failing: task2: a name with * is not a pattern
+task2: a zip of two files
+task2: names with blanks and a leading -
+task2: the zip stops when the client goes away
+probes failing (not in base): none
+NOT FIXED

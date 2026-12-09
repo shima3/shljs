@@ -528,6 +528,11 @@ CLAUDE.md of the repository), and call the scripts by their paths.
 
 Before the 24 sessions, D2 is tried once in N and once in ShlJS (S5's
 review of shima3/shljs#126), to see how hard it is and what it costs.
+They are in `results/m2-debug-trial` (2026-12-10): both FIXED in about a
+minute and 60 k tokens, N by searching in Node.js when grep cannot start,
+ShlJS by the probes (PLAN 5.37, the results of the D2 trials). On M2, the
+checks were run with `/usr/bin` first on PATH, since the Intel unzip in
+`/usr/local/opt/unzip/bin` cannot run there.
 
 #### The prompt of a debugging session
 
