@@ -13,6 +13,8 @@
 # SHLJS_FROM=checkout, it installs instead the package that npm pack makes
 # from the commit of this clone, kept beside DIR as DIR.shljs.tgz; the
 # clone must have no changes and no untracked files.
+# With REFERENCE_SECTIONS="1 2 4 ...", the REFERENCE.md of DIR has only
+# the title, a line that says so, and those sections (stage 3).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -22,6 +24,8 @@ way=$1 tasks=${2-} dir=${3-} prev=${4-}
 check_tasks "$tasks" || exit 2
 task=${tasks#"${tasks%?}"}
 from=${SHLJS_FROM:-npm}
+sections=${REFERENCE_SECTIONS:-}
+case "$sections" in *[!0-9\ ]*) echo "$0: REFERENCE_SECTIONS are numbers, such as \"1 2 5\"" >&2; exit 2 ;; esac
 case "$from" in npm|checkout) ;; *) echo "$0: SHLJS_FROM is npm or checkout" >&2; exit 2 ;; esac
 if [ "$way" = shljs ] && [ "$from" = checkout ]; then
   # npm pack takes untracked files too (S9's review, shima3/shljs#109).
@@ -67,8 +71,16 @@ if [ "$way" = shljs ] && [ "$from" = checkout ]; then
 elif [ "$way" = shljs ]; then
   (cd "$dir" && npm install --no-audit --no-fund --silent "@shima3/shljs@${SHLJS_VERSION:-latest}")
 fi
-if [ "$way" = shljs ]; then
+if [ "$way" = shljs ] && [ -n "$sections" ]; then
+  # The title, a line on what is left out, and the sections named.
+  awk -v keep=" $sections " '
+    NR == 1 { print; print ""; print "This copy has only the sections of the reference that this work needs: " substr(keep, 2, length(keep) - 2) "."; print "A number in brackets, such as (13), may name a section that is not here."; print ""; next }
+    /^## / { on = 0; if (match($0, /^## [0-9]+\./)) { n = substr($0, 4, RLENGTH - 4); on = index(keep, " " n " ") > 0 } }
+    on' "$dir/node_modules/@shima3/shljs/docs/REFERENCE.md" > "$dir/REFERENCE.md"
+elif [ "$way" = shljs ]; then
   cp "$dir/node_modules/@shima3/shljs/docs/REFERENCE.md" "$dir/REFERENCE.md"
+fi
+if [ "$way" = shljs ]; then
   shljs=$(node -p 'require(process.argv[1]).version' "$dir/node_modules/@shima3/shljs/package.json")
 fi
 cat > "$here/.trial-$$.json" <<JSON
@@ -83,7 +95,8 @@ cat > "$here/.trial-$$.json" <<JSON
   "shljs": "$shljs",
   "shljs_from": "$from${commit:+ $commit}",
   "os": "$(uname -sr)",
-  "model": "${MODEL:-}"
+  "model": "${MODEL:-}",
+  "reference_sections": "${sections:-all}"
 }
 JSON
 record="$(dirname "$dir")/$(basename "$dir").record.json"
