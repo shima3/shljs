@@ -13,13 +13,15 @@ import { randomBytes } from "node:crypto";
 
 export const app = resolve(process.env.AI_COMPARE_APP ?? join(import.meta.dirname, ".."));
 
-export async function start(given) {
+// env: the environment of the app, instead of this one (tests/probe, a PATH
+// without a command; docs/PLAN-ja.md 5.37).
+export async function start(given, { env } = {}) {
   const data = given ?? (await mkdtemp(join(tmpdir(), "ai-compare-")));
   const shljs = existsSync(join(app, "server.shljs"));
   const [cmd, args] = shljs
     ? [join(app, "node_modules", ".bin", "shljs"), ["server.shljs", "0", data]]
     : [process.execPath, ["server.js", "0", data]];
-  const proc = spawn(cmd, args, { cwd: app, stdio: ["ignore", "pipe", "pipe"] });
+  const proc = spawn(cmd, args, { cwd: app, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"] });
   let err = "";
   proc.stderr.on("data", (b) => (err += b));
   const url = await new Promise((ok, fail) => {
