@@ -460,11 +460,23 @@ failing test.
 
 makes the folder of one session: the app, `REPORT.md`, `TASKS.md` (tasks 1
 to 4), the shown tests, `start-like-new-server.sh` (D2 to D4), and for
-ShlJS the sections of REFERENCE.md of stage 3 (`REFERENCE_SECTIONS`). Fixed
-means that `./run-hidden.sh 1234 DIR` and `./run-probe.sh 1234 DIR` pass,
-but for what fails in `base` too.
+ShlJS the sections of REFERENCE.md of stage 3 (`REFERENCE_SECTIONS`).
 
-Each version fails the tests of its mistake only:
+```
+./check-debug.sh D2 DIR
+```
+
+says whether the session fixed the app: all hidden tests pass, and every
+probe but those that fail in `base` too on the machine. For D2 to D4, the
+report asks that search (or the log) work on the new server, so a fix may
+also do without the missing command: then the probe of that command may
+fail if `tests/debug/without.test.js` passes (the right result without
+the command; S5's review, shima3/shljs#127). The last line says which way
+it was fixed, or NOT FIXED.
+
+Each version fails the tests of its mistake only (on macOS; on Linux,
+`base` passes all, and D4 of ShlJS fails "task 4, no grep" too, as the
+tail of Linux ends when its reader is gone: S5's review):
 
 | | N | ShlJS |
 |---|---|---|
