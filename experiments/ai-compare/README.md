@@ -472,7 +472,11 @@ report asks that search (or the log) work on the new server, so a fix may
 also do without the missing command: then the probe of that command may
 fail if `tests/debug/without.test.js` passes (the right result without
 the command; S5's review, shima3/shljs#127). The last line says which way
-it was fixed, or NOT FIXED.
+it was fixed, PARTLY FIXED (the report's symptom is gone, but a probe of
+another command fails: D3 of ShlJS with only the search caught), or NOT
+FIXED. `base` is run with the ShlJS of DIR (its `package.json` and
+`node_modules`), and the probes are told apart by their task (those of
+tasks 3 and 4 have names alike).
 
 Each version fails the tests of its mistake only (on macOS; on Linux,
 `base` passes all, and D4 of ShlJS fails "task 4, no grep" too, as the

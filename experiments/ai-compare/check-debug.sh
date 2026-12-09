@@ -6,7 +6,9 @@
 # in debug/base too on this machine; for D2 to D4, a probe of a missing
 # command may fail instead when tests/debug/without.test.js passes (the
 # app does without the command: S5's review of shima3/shljs#127). The last
-# line says FIXED (by the probes, or without the command) or NOT FIXED.
+# line says FIXED (by the probes, or without the command), PARTLY FIXED
+# (the report's symptom is gone, but a probe of another command fails) or
+# NOT FIXED.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 case "${1-}" in D1|D2|D3|D4) ;; *) echo "usage: $0 D1|D2|D3|D4 DIR" >&2; exit 2 ;; esac
@@ -16,24 +18,54 @@ way=n
 [ -f "$dir/server.shljs" ] && way=shljs
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
 
-# The names of the failing tests of a run of node --test.
-failing() { sed -n '/failing tests:/,$p' | grep '^✖' | grep -v 'failing tests' | sed 's/ ([0-9.]*ms)$//; s/^✖ //' | sort -u; }
+# The failing tests of a run of node --test, one a line: "taskN: NAME" (the
+# probes of tasks 3 and 4 have names alike).
+failing() {
+  sed -n '/failing tests:/,$p' | awk '
+    /^test at / { f = $3; sub(/^.*\//, "", f); sub(/\.test\.js.*$/, "", f); next }
+    /^✖ / && f != "" { n = $0; sub(/^✖ /, "", n); sub(/ \([0-9.]+ms\)$/, "", n); print f ": " n; f = "" }' | sort -u
+}
+# How many tests passed in a run of node --test.
+passed() { sed -n 's/^ℹ pass //p' | tail -1; }
 
 hidden=$("$here/run-hidden.sh" 1234 "$dir" 2>&1 | failing)
 probe=$("$here/run-probe.sh" 1234 "$dir" 2>&1 | failing)
-base=$("$here/run-probe.sh" 1234 "$here/debug/base/$way" 2>&1 | failing)
+# base, with the package.json and node_modules of DIR, so that it runs with
+# the same ShlJS (S5's review of shima3/shljs#127).
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp "$here/debug/base/$way/"server.* "$tmp/"
+ln -s "$dir/package.json" "$tmp/package.json"
+[ -e "$dir/node_modules" ] && ln -s "$dir/node_modules" "$tmp/node_modules"
+base_run=$("$here/run-probe.sh" 1234 "$tmp" 2>&1)
+if [ "$(echo "$base_run" | passed)" = 0 ]; then
+  echo "$0: no probe passes on debug/base/$way with DIR's ShlJS: it does not start?" >&2
+  exit 2
+fi
+base=$(echo "$base_run" | failing)
 # The probes that fail here but not in base.
 new=$(comm -23 <(echo "$probe" | grep .) <(echo "$base" | grep .))
 echo "hidden failing: ${hidden:-none}"
 echo "probes failing (not in base): ${new:-none}"
 if [ -n "$hidden" ]; then echo "NOT FIXED"; exit 1; fi
 if [ -z "$new" ]; then echo "FIXED (by the probes)"; exit 0; fi
-# Only probes of a missing command may be left, if the app does without it.
-others=$(echo "$new" | grep -v -E "^probe: no ($(echo "$missing" | tr ' ' '|')) command:")
-if [ -n "$missing" ] && [ -z "$others" ]; then
+[ -z "$missing" ] && { echo "NOT FIXED"; exit 1; }
+# The probes of the report's missing commands, and the others.
+pattern="^task[0-9]: probe: no ($(echo "$missing" | tr ' ' '|')) command:"
+mine=$(echo "$new" | grep -E "$pattern")
+others=$(echo "$new" | grep -v -E "$pattern")
+how="by the probes"
+if [ -n "$mine" ]; then
   without=$(AI_COMPARE_MISSING="$missing" AI_COMPARE_APP=$dir node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/without.test.js" 2>&1)
-  if echo "$without" | grep -q '^ℹ fail 0$'; then echo "FIXED (without the command)"; exit 0; fi
-  echo "without the commands: $(echo "$without" | failing | tr '\n' ' ')"
+  if ! echo "$without" | grep -q '^ℹ fail 0$'; then
+    echo "without the commands: $(echo "$without" | failing | tr '\n' ' ')"
+    echo "NOT FIXED"
+    exit 1
+  fi
+  how="without the command"
 fi
-echo "NOT FIXED"
+if [ -z "$others" ]; then echo "FIXED ($how)"; exit 0; fi
+# The report's symptom is gone, but a probe of another command fails (D3 of
+# ShlJS: only the search caught; S5's review).
+echo "PARTLY FIXED ($how; the symptom of the report only)"
 exit 1
