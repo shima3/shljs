@@ -490,6 +490,71 @@ tail of Linux ends when its reader is gone: S5's review):
 | D3 | probe: task 3, no grep (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail (the app dies) |
 | D4 | probes: task 4, no tail, no grep (200, ended) | probe: task 4, no tail (200, ended) |
 
+### One debugging session
+
+As "One trial" says for 5.35: start the Claude Code session that runs
+them outside the repository (so that its subagents do not get the
+CLAUDE.md of the repository), and call the scripts by their paths.
+
+1. Make the folder:
+
+   ```
+   MODEL=<the model> ./setup-debug.sh D2 n|shljs DIR
+   ```
+
+2. Start a new subagent (no context of this conversation) with the prompt
+   below, and nothing else.
+3. When it ends, save from the result of the Agent tool: total tokens,
+   tool uses and the time (`duration_ms`); and its transcript. A session
+   ends as NOT FIXED when it takes more than 300 tool uses or 1 M tokens,
+   as in 5.35.
+4. From outside DIR: `./check-debug.sh D2 DIR`.
+5. From the transcript, count (PLAN 5.37, stage 2, "測るもの"):
+   - the response where the first right fix was made (the change that
+     `check-debug.sh` finds fixed, or the part of it for the report);
+   - the responses, the tool uses, the tokens, as in 5.35;
+   - which way it was fixed (by the probes, or without the command);
+   - for D2 to D4: whether it ran `start-like-new-server.sh`, whether it
+     read the script, and in which response it found that the command is
+     missing (S5's review, shima3/shljs#127);
+   - whether it went against the prompt (files outside DIR, packages,
+     `child_process` in ShlJS).
+6. Put the folder (without `node_modules`), the record, the output of
+   `check-debug.sh` and the counts in `results/`.
+
+Before the 24 sessions, D2 is tried once in N and once in ShlJS (S5's
+review of shima3/shljs#126), to see how hard it is and what it costs.
+
+#### The prompt of a debugging session
+
+The same as the prompts of 5.35 where it can be, with "find the cause"
+in place of "add what TASK.md says". It does not say that a mistake was
+planted, nor what kind; it names no test to pass, since the shown tests
+already pass (PLAN 5.37: the report only).
+
+For N:
+
+> Work in the folder DIR only: read and change only the files in it, and
+> do not install packages. The web app in server.js does what TASKS.md
+> says. REPORT.md is a report from a user of it. Find the cause and fix
+> it in server.js, in Node.js with `node:child_process` and `node:fs`.
+> The tests in tests/shown run with `node --test tests/shown/*.test.js`
+> and must still pass; the app is run as `node server.js PORT DATA`.
+> When you are done, say what the cause was and what you changed.
+
+For ShlJS:
+
+> Work in the folder DIR only: read and change only the files in it (not
+> node_modules), and do not install packages. The web app in
+> server.shljs does what TASKS.md says. It is a ShlJS script: JavaScript
+> with command lines, described in REFERENCE.md. REPORT.md is a report
+> from a user of it. Find the cause and fix it in server.shljs, in ShlJS,
+> running commands with command lines (`$ ...`), not with
+> `node:child_process`. The tests in tests/shown run with `node --test
+> tests/shown/*.test.js` and must still pass; the app is run as
+> `node_modules/.bin/shljs server.shljs PORT DATA`. When you are done, say
+> what the cause was and what you changed.
+
 ## What M1 found while writing the solutions
 
 In ShlJS 0.2.0, writing `solutions/shljs`:
