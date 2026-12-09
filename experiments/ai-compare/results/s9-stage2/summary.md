@@ -26,7 +26,12 @@ run by a session outside the repository (`BRIEF.md`) on 2026-12-08,
 
 Per part (task) of a session. "price" is the rough one of run 3 and the
 sessions of stage 1: input not from the cache × 1.25, read from the
-cache × 0.1, output × 5. Time is the AI's.
+cache × 0.1, output × 5. Its unit is one input token without the cache:
+the weights are the ratios of the prices of the Claude API (writing to
+the cache 1.25, reading from it 0.1, output 5; the plain input, 10 to 18
+tokens a part, is put with the writing). It serves to compare ShlJS and
+N; on the Team plan what counts is the share of the usage (M4's review,
+shima3/shljs#120). Time is the AI's.
 
 | way | place | responses | tool uses | output | input not cache | cache read | time (s) | lines | price |
 |---|---|---|---|---|---|---|---|---|---|
@@ -56,23 +61,55 @@ price 76,255 (1.53 times N).
 2. ShlJS costs 1.53 times N here, more than the 1.26 of the 3-task
    sessions of stage 1: with two tasks a session, REFERENCE.md (in the
    input not from the cache of part 1, and then in every read from the
-   cache) is shared by fewer tasks.
-3. The difference of differences, (S part 1 − part 2) − (N part 1 −
-   part 2), per session: output +532 ± 430 (S: 2,783, 108, 1,137, 1,250,
-   733, 715; N: −196, 607, 1,106, 1,162, 722, 136), responses +1 ± 1. It
-   has the sign of M4's reading of stage 1 (+1,290 ± 1,085 without task
-   2), and is about one standard error, so it is not shown. Taken as it
-   is, f ≈ 532 / 3,765 ≈ 0.14, and question 3's condition of M4 (output a
-   response > 0.02 × R / f, R ≈ 14,000) asks for about 2,000 output tokens
-   a response; these parts have about 550 (3,205 / 5.75). Tasks of this
-   size do not pay back REFERENCE.md.
+   cache) is shared by fewer tasks. Part 2 alone costs 1.27 times N
+   (48,268 against 38,085), and that is mostly the context carried: each
+   response of part 2 reads about 67,000 tokens from the cache in ShlJS
+   and 44,000 in N, of which about 14,000 is REFERENCE.md and about 9,000
+   the longer part 1. The output of part 2 is 232 smaller (× 5: 1,160);
+   the cache read is 94,057 larger (× 0.1: 9,406) (M4's review).
+3. f, the share of the output that knowing ShlJS saves. The difference
+   of differences, (S part 1 − part 2) − (N part 1 − part 2), is output
+   +532 ± 430 and responses +1.3 ± 0.5, but it holds the reading of
+   REFERENCE.md in part 1 (about 3 responses in every ShlJS session): it
+   measures what is paid once, not f (M4's review; #118 said so too).
+   f is better seen in part 2, where both ways have read what they need
+   (M4's way in #118):
+
+   | part 2, output | ShlJS | N | difference |
+   |---|---|---|---|
+   | task 3 | 2,318 | 2,735 | −417 (−15 %) |
+   | task 4 | 2,971 | 3,017 | −46 (−2 %) |
+   | both, mean | 2,644 | 2,876 | −232 ± 229 (−8 %) |
+   | both, median | 2,572 | 2,966 | −394 (−13 %) |
+
+   So f is about 0.08 to 0.13 (the medians of 3 sessions are single
+   values; N43-1's 2,150 pulls the mean of task 3 down). Question 3's
+   condition of M4 (output a response > 0.02 × R / f, R ≈ 14,000) then
+   asks for about 2,100 to 3,500 output tokens a response; these parts
+   have about 550 (3,205 / 5.75). Tasks of this size do not pay back
+   REFERENCE.md. Task 4, chosen for a larger f, saved only 2 % (median
+   4 %) in part 2.
+
+   Split as in #118 (the JSON of the tool inputs / 3.5, and the rest,
+   mostly thinking; M4), the output of part 2 is 1,319 against 1,470 in
+   the tool inputs (−151 ± 119, −10 %) and 1,286 against 1,381 in the
+   rest (−95 ± 112). The code is 40 % shorter but what is written only
+   10 % smaller, which fits 1: the lines saved are short ones. In part 1,
+   the rest is 270 ± 380 larger in ShlJS (thinking after reading
+   REFERENCE.md, it seems).
 4. The line break in TEXT: with stage 1 (ShlJS 4 sessions, N 1), ShlJS
    left it in 8 of 12 sessions and N in 2 of 12 (Fisher's exact test, two
    sides, p ≈ 0.04). It is of the task, not of writing ShlJS, but it is
    more often missed in ShlJS. A guess, not checked: in N the AI builds
    the argument list of `spawn` itself and looks at each argument; in
-   ShlJS `-e ${q}` reads as done. This was not looked for in advance, so
-   it is a hypothesis.
+   ShlJS `-e ${q}` reads as done. The transcripts cannot tell (M4's
+   review): the thinking is empty in them, and the visible text gives no
+   reason. The sessions that took care of it (S34-2, S34-3 and the N
+   ones) had the check in the first code they wrote, not after a test.
+   `-e ${q}` and `"-e", q` give grep the same; another reading, that the
+   ShlJS sessions spend their attention on REFERENCE.md in part 1, cannot
+   be told apart. This was not looked for in advance, so it is a
+   hypothesis.
 
 ## Things to know
 
