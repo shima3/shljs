@@ -61,7 +61,7 @@ All the parts of a way: N 49,991, S 76,255 (1.53 times N), P 65,332
      sessions (stage 2 and S34-4) the `cat` of all of REFERENCE.md was too
      long for the Bash result, which gave a preview of about 2,200
      characters, and the AI then read the harness's file with Read, with
-     line numbers (46,130 characters; S43-1 twice, S43-2 only 18,121). In
+     line numbers (mostly 46,130 characters; S34-2 53,416 with other lines, S43-1 twice, S43-2 only 18,121). In
      the P sessions, the 16,600 characters came whole in the Bash result,
      without line numbers. S carries about 34,000 characters more than P
      on average, about 11,000 tokens at the 3.04 bytes a token of
