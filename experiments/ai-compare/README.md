@@ -378,7 +378,7 @@ the same model and ShlJS 0.3.0.
 Make the folder of the first task with the sections:
 
 ```
-REFERENCE_SECTIONS="1 2 4 5 6 7 8 10 11" MODEL=<the model> ./setup-trial.sh shljs 4 P43-1
+REFERENCE_SECTIONS="1 2 4 5 6 7 8 10 11" SHLJS_VERSION=0.3.0 MODEL=<the model> ./setup-trial.sh shljs 4 P43-1
 ```
 
 `REFERENCE.md` in the folder then has the title, a line that says which
@@ -387,7 +387,9 @@ says them in `reference_sections` (`all` otherwise). The prompt is that
 of ShlJS, and the rest is as in "Stage 2". Run them in the order P34-1,
 P43-1, P43-2, S34-4, P34-2, P34-3, P43-3: S34-4 is one session of stage 2's
 S (all of REFERENCE.md) on the same day, to see how far the days apart
-move the numbers (S5's review, shima3/shljs#122).
+move the numbers (S5's review, shima3/shljs#122). Give
+`SHLJS_VERSION=0.3.0` to all seven, S34-4 too, so that a version published
+meanwhile does not come in (S5).
 
 Compare mainly the input read from the cache: the reference is in it at
 every response, while the input not from the cache of part 1 varies more
