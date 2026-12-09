@@ -385,7 +385,15 @@ REFERENCE_SECTIONS="1 2 4 5 6 7 8 10 11" MODEL=<the model> ./setup-trial.sh shlj
 sections it has, and those sections (about 15 KB of 42.6 KB); the record
 says them in `reference_sections` (`all` otherwise). The prompt is that
 of ShlJS, and the rest is as in "Stage 2". Run them in the order P34-1,
-P43-1, P43-2, P34-2, P34-3, P43-3.
+P43-1, P43-2, S34-4, P34-2, P34-3, P43-3: S34-4 is one session of stage 2's
+S (all of REFERENCE.md) on the same day, to see how far the days apart
+move the numbers (S5's review, shima3/shljs#122).
+
+Compare mainly the input read from the cache: the reference is in it at
+every response, while the input not from the cache of part 1 varies more
+than the reference saves (S5). Count it as a ShlJS-writing failure that
+needed a section left out when an error points to one (`*.txt` and the
+error of glob, which names section 20, say).
 
 ## What M1 found while writing the solutions
 
