@@ -7,8 +7,8 @@
 # command may fail instead when tests/debug/without.test.js passes (the
 # app does without the command: S5's review of shima3/shljs#127). The last
 # line says FIXED (by the probes, or without the command), PARTLY FIXED
-# (the report's symptom is gone, but a probe of another command fails) or
-# NOT FIXED.
+# (the report's symptom is gone, but a probe of another missing command
+# fails) or NOT FIXED.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 case "${1-}" in D1|D2|D3|D4) ;; *) echo "usage: $0 D1|D2|D3|D4 DIR" >&2; exit 2 ;; esac
@@ -65,7 +65,9 @@ if [ -n "$mine" ]; then
   how="without the command"
 fi
 if [ -z "$others" ]; then echo "FIXED ($how)"; exit 0; fi
-# The report's symptom is gone, but a probe of another command fails (D3 of
-# ShlJS: only the search caught; S5's review).
+# The report's symptom is gone, but a probe of another missing command
+# fails (D3 of ShlJS: only the search caught; S5's review). Any other probe
+# that fails is a mistake added or put back: not fixed.
+if echo "$others" | grep -q -v -E "^task[0-9]: probe: no [a-z]+ command:"; then echo "NOT FIXED"; exit 1; fi
 echo "PARTLY FIXED ($how; the symptom of the report only)"
 exit 1
