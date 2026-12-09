@@ -55,8 +55,24 @@ All the parts of a way: N 49,991, S 76,255 (1.53 times N), P 65,332
    carries about 12,600 less a response than S (51,983 against 64,585),
    more than the 9,000 of the sections left out, but it took 5 responses
    to S's 4 and wrote more (3,051 against 2,644), so part 2 cost the same
-   (P 1.01 times S, both 1.27 to 1.29 times N). With 6 sessions a way,
-   the number of responses alone moves a part by that much.
+   (P 1.01 times S, both 1.27 to 1.29 times N).
+   - The 12,600 is more than the sections left out, because of how the
+     reference was read (S5's review, shima3/shljs#123): in all 7 S
+     sessions (stage 2 and S34-4) the `cat` of all of REFERENCE.md was too
+     long for the Bash result, which gave a preview of about 2,200
+     characters, and the AI then read the harness's file with Read, with
+     line numbers (46,130 characters; S43-1 twice, S43-2 only 18,121). In
+     the P sessions, the 16,600 characters came whole in the Bash result,
+     without line numbers. S carries about 34,000 characters more than P
+     on average, about 11,000 tokens at the 3.04 bytes a token of
+     REFERENCE.md. That part comes from the limit of the harness's
+     output, not from R itself; but a user who gives all of the
+     reference meets the same, so it is what is paid.
+   - The extra response of P's part 2 (5.0 against 4.2) is in P34's task
+     4 (6, 5, 6 responses against S34's 4, 5, 4): P34-1 and P34-2 ran the
+     app by hand and the tests twice, and P34-1 so found the problem of
+     `-v -e ''` and fixed its case of a line break (S5). They checked more,
+     and pass all the hidden tests.
 3. The output did not get smaller: P 3,348 a part, S 3,205, N 3,171.
    Knowing less of the reference did not make the AI write or think more
    either. In part 2, P's output is 6 % more than N's, so P gives no f of
@@ -76,9 +92,13 @@ All the parts of a way: N 49,991, S 76,255 (1.53 times N), P 65,332
    read anyway. One thing seen after the fact, not tested: in ShlJS, all
    6 sessions of order 43 (S43-1 to 3, P43-1 to 3) left it, and 1 of the
    7 of order 34 (S34-1 of stage 2; S34-4 and the P34 took care of it).
-   It may matter which task comes first: task 4 first, its follower
-   ends nothing, and a q with a line break only sends nothing for ever,
-   which is easy to pass over. With N, only N34-1 left it.
+   The split was found after looking (S5): by chance alone, the 6
+   sessions of order 43 would all be among the 7 that left it with
+   probability 7/1716 (about 0.4 %), but a split chosen after seeing the
+   results is to be discounted. And a reason in the task alone (task 4
+   first: a q with a line break only sends nothing for ever, easy to pass
+   over) should hold for N too, but no N43 session left it (only N34-1).
+   So it is seen where ShlJS and the order 43 meet, and why is not known.
 
 ## Things to know
 
