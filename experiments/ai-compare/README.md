@@ -41,8 +41,11 @@ It runs on macOS or Linux with Node.js 22.15 or later, ImageMagick 7
   of the solution with the usual mistakes (no `./` or `--` before names, no
   `[0]`, no `-H`, no stopping, a line break given to `grep`) fails 6 hidden
   tests.
-- `setup-trial.sh`, `next-task.sh` and `run-hidden.sh`: below
-  (`tasks.sh` is what they share).
+- `tests/probe/`: probes of PLAN 5.37, stage 1 (9; at least one of each
+  task), put to the apps that 5.35 left in `results/`, not given to the AI
+  ("Probes" below).
+- `setup-trial.sh`, `next-task.sh`, `run-hidden.sh` and `run-probe.sh`:
+  below (`tasks.sh` is what they share).
 
 To check the tests against a solution:
 
@@ -396,6 +399,35 @@ every response, while the input not from the cache of part 1 varies more
 than the reference saves (S5). Count it as a ShlJS-writing failure that
 needed a section left out when an error points to one (`*.txt` and the
 error of glob, which names section 20, say).
+
+## Probes
+
+PLAN 5.37, stage 1 (1): tests of mistakes that the hidden tests do not
+poke, put to the last app of each session in `results/`, with no new
+session. `tests/hidden` stays as 5.35 used it; the probes are in
+`tests/probe`:
+
+- task 1: a name with `%` (ImageMagick reads it as a format of frames);
+  no `magick` on the PATH;
+- task 2: no `zip`;
+- task 3: multibyte lines over many chunks; an output of about 4 MB; no
+  `grep`;
+- task 4: a log of multibyte names over many chunks; no `tail`; no `grep`.
+
+A missing command is a PATH of links to every command of this one but
+those named (`startWithout` in `tests/probe/lib.js`). The task does not
+say what to answer then, so a probe asks only that the client can see the
+failure (a status of 500 or more, or a reply cut short; not a 200 that ends
+as if all went well, nor one that goes on with nothing) and that the app
+answers the next request.
+
+```
+./run-probe.sh TASKS DIR
+```
+
+Run each app with the ShlJS it was written for (its `package.json`), as
+`results/m2-probe/counts.md` says. M1's `solutions/n` and
+`solutions/shljs` fail some probes (the same file).
 
 ## What M1 found while writing the solutions
 

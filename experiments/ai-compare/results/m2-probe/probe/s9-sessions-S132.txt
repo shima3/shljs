@@ -1,0 +1,31 @@
+✔ probe: a name with % (217.904333ms)
+✔ probe: no magick command: the upload is answered, and the app goes on (592.427ms)
+✔ probe: no zip command: the failure is seen, and the app goes on (541.580375ms)
+✔ probe: multibyte lines over many chunks (192.24775ms)
+✔ probe: a large output is all sent (47.950375ms)
+✖ probe: no grep command: the failure is seen, and the app goes on (563.058625ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 973.053084
+
+✖ failing tests:
+
+test at tests/probe/task3.test.js:44:1
+✖ probe: no grep command: the failure is seen, and the app goes on (563.058625ms)
+  AssertionError [ERR_ASSERTION]: the failure is seen (status 200, cut false, hung false)
+      at TestContext.<anonymous> (tests/probe/task3.test.js:50:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
