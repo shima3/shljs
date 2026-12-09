@@ -66,7 +66,8 @@ AI_COMPARE_APP=solutions/n node --test tests/shown/*.test.js tests/hidden/*.test
    It copies the code (from the skeleton for task 1, or from PREV, the
    folder of the trial of the task before), the shown tests of the tasks
    in TASKS, and the last task as `TASK.md`. For ShlJS, it installs @shima3/shljs
-   from npm and copies its `REFERENCE.md`. It writes `DIR.record.json`
+   from npm and copies its `REFERENCE.md` (only some sections of it with
+   `REFERENCE_SECTIONS`, "Stage 3"). It writes `DIR.record.json`
    beside DIR: the way, the task, the date, the versions of Node.js,
    ShlJS and the OS, and the model.
 
@@ -363,6 +364,28 @@ What both ways may meet in task 4, and the shown tests catch: Node.js
 sends the status and headers only with the first bytes of the body, so a
 follower that has no line yet gets nothing (`res.flushHeaders()`); and
 `grep` keeps its lines when it writes to a pipe (`--line-buffered`).
+
+## Stage 3
+
+Decided by the user on 2026-12-09 (PLAN 5.35, "段階 3 の形"): ShlJS that
+reads only the sections of REFERENCE.md that tasks 3 and 4 need, so that
+it carries less. As stage 2, with tasks 3 and 4 in the orders 34 and 43,
+three of each, but ShlJS only: 6 sessions, named P34-1, P43-2 and so on
+(P for part of the reference). They are compared with the S and N
+sessions of stage 2 (`results/s9-stage2/`), on the same machine, with
+the same model and ShlJS 0.3.0.
+
+Make the folder of the first task with the sections:
+
+```
+REFERENCE_SECTIONS="1 2 4 5 6 7 8 10 11" MODEL=<the model> ./setup-trial.sh shljs 4 P43-1
+```
+
+`REFERENCE.md` in the folder then has the title, a line that says which
+sections it has, and those sections (about 15 KB of 42.6 KB); the record
+says them in `reference_sections` (`all` otherwise). The prompt is that
+of ShlJS, and the rest is as in "Stage 2". Run them in the order P34-1,
+P43-1, P43-2, P34-2, P34-3, P43-3.
 
 ## What M1 found while writing the solutions
 
