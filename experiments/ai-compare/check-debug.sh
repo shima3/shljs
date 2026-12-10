@@ -66,6 +66,7 @@ mine=$(echo "$new" | grep -E "$pattern")
 others=$(echo "$new" | grep -v -E "$pattern")
 how="by the probes"
 if [ -n "$mine" ]; then
+  runs=1
   without=$(AI_COMPARE_MISSING="$missing" AI_COMPARE_APP=$dir node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/without.test.js" 2>&1)
   # Without grep, the search must still do all that task 3 asks, q and re
   # alike: its shown and hidden tests and those of re, run with a PATH that
@@ -81,11 +82,14 @@ if [ -n "$mine" ]; then
         [ -e "$bin/$n" ] || ln -s "$f" "$bin/$n" 2>/dev/null
       done
     done
+    runs=2
     without=$(echo "$without"; PATH=$bin AI_COMPARE_APP=$dir "$(command -v node)" --test --test-timeout=30000 --test-reporter=spec "$here/tests/shown/task3.test.js" "$here/tests/hidden/task3.test.js" "$here/tests/debug/shown-regex.test.js" "$here/tests/debug/regex.test.js" 2>&1)
     rm -rf "$bin"
     ;;
   esac
-  if echo "$without" | grep -q '^ℹ fail [1-9]' || ! echo "$without" | grep -q '^ℹ fail 0$'; then
+  # Every run must end with its summary, and fail nothing (M2's review of
+  # shima3/shljs#135: a run that ends without one is not a pass).
+  if [ "$(echo "$without" | grep -c '^ℹ fail 0$')" != "$runs" ]; then
     echo "without the commands: $(echo "$without" | failing | tr '\n' ' ')"
     echo "NOT FIXED"
     exit 1
