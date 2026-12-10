@@ -34,7 +34,11 @@ passed() { sed -n 's/^ℹ pass //p' | tail -1; }
 # decision, 2026-12-10). Its failures count as those of the probes.
 debug() { AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/failing.test.js" 2>&1; }
 
-hidden=$("$here/run-hidden.sh" 1234 "$dir" 2>&1 | failing)
+# GET /search?re=PATTERN of the debugging tasks (PLAN 5.37): its shown and
+# hidden tests count as hidden ones.
+regex() { AI_COMPARE_APP=$1 node --test --test-timeout=30000 --test-reporter=spec "$here/tests/debug/shown-regex.test.js" "$here/tests/debug/regex.test.js" 2>&1; }
+
+hidden=$( ("$here/run-hidden.sh" 1234 "$dir" 2>&1; regex "$dir") | failing)
 probe=$( ("$here/run-probe.sh" 1234 "$dir" 2>&1; debug "$dir") | failing)
 # base, with the package.json and node_modules of DIR, so that it runs with
 # the same ShlJS (S5's review of shima3/shljs#127).
@@ -63,7 +67,25 @@ others=$(echo "$new" | grep -v -E "$pattern")
 how="by the probes"
 if [ -n "$mine" ]; then
   without=$(AI_COMPARE_MISSING="$missing" AI_COMPARE_APP=$dir node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/without.test.js" 2>&1)
-  if ! echo "$without" | grep -q '^ℹ fail 0$'; then
+  # Without grep, the search must still do all that task 3 asks, q and re
+  # alike: its shown and hidden tests and those of re, run with a PATH that
+  # has every command but the missing ones (PLAN 5.37, stage 2).
+  case " $missing " in *" grep "*)
+    bin=$(mktemp -d)
+    IFS=: read -r -a dirs <<< "$PATH"
+    for d in "${dirs[@]}"; do
+      [ -n "$d" ] || continue
+      for f in "$d"/*; do
+        n=${f##*/}
+        case " $missing " in *" $n "*) continue ;; esac
+        [ -e "$bin/$n" ] || ln -s "$f" "$bin/$n" 2>/dev/null
+      done
+    done
+    without=$(echo "$without"; PATH=$bin AI_COMPARE_APP=$dir "$(command -v node)" --test --test-timeout=30000 --test-reporter=spec "$here/tests/shown/task3.test.js" "$here/tests/hidden/task3.test.js" "$here/tests/debug/shown-regex.test.js" "$here/tests/debug/regex.test.js" 2>&1)
+    rm -rf "$bin"
+    ;;
+  esac
+  if echo "$without" | grep -q '^ℹ fail [1-9]' || ! echo "$without" | grep -q '^ℹ fail 0$'; then
     echo "without the commands: $(echo "$without" | failing | tr '\n' ' ')"
     echo "NOT FIXED"
     exit 1
