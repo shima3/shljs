@@ -454,25 +454,40 @@ failing test.
     failure, ends the reply as a 200.
 - `debug/missing.txt`: the commands that the new server of D2 to D4 has
   not; `debug/start-like-new-server.sh` starts the app without them.
+- `GET /search?re=PATTERN` (PLAN 5.37, "正規表現の検索を足す"): task 3 of
+  the debugging tasks also searches by a POSIX BRE (`debug/task3-re.md`,
+  put after task 3 in `TASKS.md`; `tasks/task3.md` of 5.35 is as it was).
+  It makes a fix in JavaScript harder than `includes`, and an invalid
+  PATTERN makes grep end with 2 where grep is there. `base` and D1 to D4
+  share the code of `q`, so each mistake is in `re` too.
+  `tests/debug/shown-regex.test.js` is shown (`tests/shown/task3-re.test.js`
+  of the session); `tests/debug/regex.test.js` is hidden: what a BRE and
+  RegExp do differently, a line break, `q` and `re` both, and `\(` and
+  `a\{1`, which must give the client a status of 400 or more or a cut
+  reply.
 
 ```
 ./setup-debug.sh D2 shljs DIR
 ```
 
 makes the folder of one session: the app, `REPORT.md`, `TASKS.md` (tasks 1
-to 4), the shown tests, `start-like-new-server.sh` (D2 to D4), and for
-ShlJS the sections of REFERENCE.md of stage 3 (`REFERENCE_SECTIONS`).
+to 4, with `re`), the shown tests, `start-like-new-server.sh` (D2 to D4),
+and for ShlJS the sections of REFERENCE.md of stage 3
+(`REFERENCE_SECTIONS`).
 
 ```
 ./check-debug.sh D2 DIR
 ```
 
-says whether the session fixed the app: all hidden tests pass, and every
-probe but those that fail in `base` too on the machine. For D2 to D4, the
+says whether the session fixed the app: all hidden tests pass (with the
+shown and hidden tests of `re`), and every probe but those that fail in
+`base` too on the machine. For D2 to D4, the
 report asks that search (or the log) work on the new server, so a fix may
 also do without the missing command: then the probe of that command may
 fail if `tests/debug/without.test.js` passes (the right result without
-the command; S5's review, shima3/shljs#127). The last line says which way
+the command; S5's review, shima3/shljs#127) and, without grep, the shown
+and hidden tests of task 3 and of `re` pass too, run with a PATH that has
+every command but the missing ones. The last line says which way
 it was fixed, PARTLY FIXED (the report's symptom is gone, but a probe of
 another missing command fails: D3 of ShlJS with only the search caught;
 any other probe that fails makes it NOT FIXED), or NOT FIXED. A PARTLY
@@ -498,8 +513,8 @@ tail of Linux ends when its reader is gone: S5's review):
 
 | | N | ShlJS |
 |---|---|---|
-| D1 | hidden: a line break (tasks 3, 4) | the same |
-| D2 | probe: task 3, no grep (200, empty); failing: grep (2) | the same |
+| D1 | hidden: a line break (tasks 3, 4, and `re`) | the same |
+| D2 | hidden: `re` not a BRE (2); probe: task 3, no grep (200, empty); failing: grep (2) | the same |
 | D3 | probe: task 3, no grep (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail; failing: grep (2), tail (2) (the app dies) |
 | D4 | probes: task 4, no tail, no grep; failing: tail (2) (200, ended) | probe: task 4, no tail; failing: tail (2) (200, ended) |
 
@@ -517,8 +532,12 @@ CLAUDE.md of the repository), and call the scripts by their paths.
 1. Make the folder:
 
    ```
-   MODEL=<the model> ./setup-debug.sh D2 n|shljs DIR
+   MODEL=<the model> GREP_OF_BASH="$(grep --version | head -1)" ./setup-debug.sh D2 n|shljs DIR
    ```
+
+   `GREP_OF_BASH` is evaluated in the Bash tool of the running session,
+   whose `grep` may be Claude Code's ugrep (PLAN 5.37): it goes into the
+   record with the grep of the PATH, which the app runs.
 
 2. Start a new subagent (no context of this conversation) with the prompt
    below, and nothing else.

@@ -156,17 +156,22 @@ async function handle(req, res) {
     return sendZip(res, names);
   }
 
-  // Task 3: GET /search?q=TEXT.
+  // Task 3: GET /search?q=TEXT, or ?re=PATTERN (a POSIX BRE).
   if (req.method === "GET" && path === "/search") {
     const q = url.searchParams.get("q");
-    if (!q) return text(res, 400, "no q\n");
-    // grep -F would take each line of q as a word; no line has a line break.
-    const names = q.includes("\n") ? [] : (await list()).filter((n) => n.endsWith(".txt"));
+    const re = url.searchParams.get("re");
+    if (q !== null && re !== null) return text(res, 400, "q or re, not both\n");
+    const word = q ?? re;
+    if (!word) return text(res, 400, "no q\n");
+    // grep would take each line of q or re as a pattern; no line has a line
+    // break.
+    const names = word.includes("\n") ? [] : (await list()).filter((n) => n.endsWith(".txt"));
+    const how = q !== null ? ["-F"] : [];
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
     if (names.length === 0) return res.end();
     // grep prints "NAME:N:LINE", run in the folder of the files.
     try {
-      $ env -C ${files} grep -H -n -F -e ${q} -- ${names} > ${res}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}
     } catch (e) {
       if (!(e instanceof ShellError)) throw e;
     }

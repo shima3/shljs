@@ -22,12 +22,13 @@ S_GREP_END = '''    // grep prints "NAME:N:LINE", run in the folder of the files
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
     try {
-      $ env -C ${files} grep -H -n -F -e ${q} -- ${names} > ${res}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
     }'''
-N_LINE_BREAK = '''    // grep -F would take each line of q as a word; no line has a line break.
-    const names = q.includes("\\n") ? [] : (await list()).filter((n) => n.endsWith(".txt"));'''
+N_LINE_BREAK = '''    // grep would take each line of q or re as a pattern; no line has a line
+    // break.
+    const names = word.includes("\\n") ? [] : (await list()).filter((n) => n.endsWith(".txt"));'''
 LOG_LINE_BREAK = '''    if (q?.includes("\\n")) return;
 '''
 LOG_COMMENT = '''  // Task 4: GET /log?q=TEXT. When the client goes away, "> ${res}" stops
@@ -58,7 +59,7 @@ versions = {
     child.on("close", () => res.end());''')],
         "shljs": [(S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files.
     try {
-      $ env -C ${files} grep -H -n -F -e ${q} -- ${names} > ${res}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}
     } catch (e) {
       if (!(e instanceof ShellError)) throw e;
     }''')],
@@ -73,7 +74,7 @@ versions = {
             (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found.
     try {
-      $ env -C ${files} grep -H -n -F -e ${q} -- ${names} > ${res}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
     }'''),

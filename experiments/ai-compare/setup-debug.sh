@@ -10,7 +10,10 @@
 # For shljs, as setup-trial.sh: @shima3/shljs from npm (SHLJS_VERSION, or
 # the latest) or, with SHLJS_FROM=checkout, from this clone; REFERENCE.md
 # has only the sections of REFERENCE_SECTIONS ("1 2 4 5 6 7 8 10 11" by
-# default, those of stage 3 of 5.35).
+# default, those of stage 3 of 5.35). GREP_OF_BASH: the first line of
+# "grep --version" in the Bash tool of the session that runs the trials (it
+# may be Claude Code's ugrep, not the grep of the PATH; PLAN 5.37), for the
+# record; this script cannot see it.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -34,7 +37,13 @@ printf '{ "private": true, "type": "module" }\n' > "$dir/package.json"
 mkdir -p "$dir/tests/shown"
 cp "$here/tests/lib.js" "$dir/tests/"
 for i in 1 2 3 4; do cp "$here/tests/shown/task$i.test.js" "$dir/tests/shown/"; done
-for i in 1 2 3 4; do cat "$here/tasks/task$i.md"; echo; done > "$dir/TASKS.md"
+cp "$here/tests/debug/shown-regex.test.js" "$dir/tests/shown/task3-re.test.js"
+# Task 3 gets GET /search?re=PATTERN in the debugging tasks (PLAN 5.37).
+for i in 1 2 3 4; do
+  cat "$here/tasks/task$i.md"
+  [ "$i" = 3 ] && cat "$here/debug/task3-re.md"
+  echo
+done > "$dir/TASKS.md"
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
 if [ -n "$missing" ]; then
   sed "s/^missing=\"MISSING\"$/missing=\"$missing\"/" "$here/debug/start-like-new-server.sh" > "$dir/start-like-new-server.sh"
@@ -76,7 +85,9 @@ cat > "$record" <<JSON
   "os": "$(uname -sr)",
   "model": "${MODEL:-}",
   "reference_sections": "$([ "$way" = shljs ] && echo "$sections" || echo none)",
-  "missing": "$missing"
+  "missing": "$missing",
+  "grep_of_path": "$(command grep --version 2>&1 | head -1 | sed 's/["\\]/ /g')",
+  "grep_of_bash": "$(printf '%s' "${GREP_OF_BASH-}" | sed 's/["\\]/ /g')"
 }
 JSON
 echo "made $dir; the record is $record"

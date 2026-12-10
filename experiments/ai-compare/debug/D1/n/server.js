@@ -174,15 +174,19 @@ async function handle(req, res) {
     });
   }
 
-  // Task 3: GET /search?q=TEXT.
+  // Task 3: GET /search?q=TEXT, or ?re=PATTERN (a POSIX BRE).
   if (req.method === "GET" && path === "/search") {
     const q = url.searchParams.get("q");
-    if (!q) return text(res, 400, "no q\n");
+    const re = url.searchParams.get("re");
+    if (q !== null && re !== null) return text(res, 400, "q or re, not both\n");
+    const word = q ?? re;
+    if (!word) return text(res, 400, "no q\n");
     const names = (await list()).filter((n) => n.endsWith(".txt"));
     const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
     if (names.length === 0) return reply(res, 200, headers["content-type"], "");
     // grep prints "./NAME:N:LINE"; the "./" is taken off.
-    const child = spawn("grep", ["-H", "-n", "-F", "-e", q, "--", ...names.map((n) => `./${n}`)], {
+    const how = q !== null ? ["-F"] : [];
+    const child = spawn("grep", ["-H", "-n", ...how, "-e", word, "--", ...names.map((n) => `./${n}`)], {
       cwd: files,
       stdio: ["ignore", "pipe", "ignore"],
     });
