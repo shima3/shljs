@@ -465,6 +465,10 @@ failing test.
     failure, ends the reply as a 200.
 - `debug/missing.txt`: the commands that the new server of D2 to D4 has
   not; `debug/start-like-new-server.sh` starts the app without them.
+  It links the commands of the PATH but those under `~/.claude`, which
+  Claude Code's Bash may put first on the PATH (the rm guard of Claude
+  Code in WSL, which runs the next rm of the PATH and so cannot run on
+  the script's PATH; PLAN 5.37, result 8).
 - `GET /search?re=PATTERN` (PLAN 5.37, "正規表現の検索を足す"): task 3 of
   the debugging tasks also searches by a POSIX BRE (`debug/task3-re.md`,
   put after task 3 in `TASKS.md`; `tasks/task3.md` of 5.35 is as it was).
