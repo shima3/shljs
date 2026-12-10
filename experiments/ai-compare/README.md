@@ -448,8 +448,9 @@ failing test.
   - D1: a line break in the search text goes to grep (tasks 3 and 4);
   - D2: how grep ended is not looked at, and a failure is a 200 with
     nothing found;
-  - D3: the failure of grep is caught nowhere, and the app dies (ShlJS: an
-    async handler given to `createServer`);
+  - D3: the failure of a command is caught nowhere, and the app dies (N:
+    no listener of `error` for zip, the grep of search, and the tail and
+    grep of the log; ShlJS: an async handler given to `createServer`);
   - D4: a command of the log that cannot start, or that ends with a
     failure, ends the reply as a 200.
 - `debug/missing.txt`: the commands that the new server of D2 to D4 has
@@ -489,9 +490,11 @@ the command; S5's review, shima3/shljs#127) and, without grep, the shown
 and hidden tests of task 3 and of `re` pass too, run with a PATH that has
 every command but the missing ones. The last line says which way
 it was fixed, PARTLY FIXED (the report's symptom is gone, but a probe of
-another missing command fails: D3 of ShlJS with only the search caught;
-any other probe that fails makes it NOT FIXED), or NOT FIXED. A PARTLY
-FIXED of another task than D3 of ShlJS: read the transcript (S5). `base`
+another missing command fails, or a test of `tests/debug/failing.test.js`
+for the command of another task: D3 with only the search caught, where
+"task 4, no grep" and the failing tail are of another task; any other
+probe that fails makes it NOT FIXED), or NOT FIXED. A PARTLY FIXED of
+another task than D3: read the transcript (S5). `base`
 is run with the ShlJS of DIR (its `package.json` and `node_modules`), and
 the probes are told apart by their task (those of tasks 3 and 4 have
 names alike).
@@ -515,13 +518,17 @@ tail of Linux ends when its reader is gone: S5's review):
 |---|---|---|
 | D1 | hidden: a line break (tasks 3, 4, and `re`) | the same |
 | D2 | hidden: `re` not a BRE (2); probe: task 3, no grep (200, empty); failing: grep (2) | the same |
-| D3 | probe: task 3, no grep (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail; failing: grep (2), tail (2) (the app dies) |
+| D3 | probes: tasks 2, 3, 4, no zip, grep, tail (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail; failing: grep (2), tail (2) (the app dies) |
 | D4 | probes: task 4, no tail, no grep; failing: tail (2) (200, ended) | probe: task 4, no tail; failing: tail (2) (200, ended) |
 
 "failing: grep (2)" and "tail (2)" are the two tests of
 `tests/debug/failing.test.js` for that command. The D4 of N, as N43-3,
 looks at no status: a failure after the start ends the reply as a 200
 too (M2's review of shima3/shljs#134; the user's decision, 2026-12-10).
+The D3 of N fails where the D3 of ShlJS does, but for the commands that
+start and fail (`failing.test.js`), which it still sees: its exit checks
+stay (PLAN 5.37, shima3/shljs#138). The 24 sessions of shima3/shljs#137
+ran an earlier D3 of N, with only the listener of grep gone.
 
 ### One debugging session
 

@@ -60,8 +60,12 @@ echo "probes and tests/debug failing (not in base): ${new:-none}"
 if [ -n "$hidden" ]; then echo "NOT FIXED"; exit 1; fi
 if [ -z "$new" ]; then echo "FIXED (by the probes)"; exit 0; fi
 [ -z "$missing" ] && { echo "NOT FIXED"; exit 1; }
-# The probes of the report's missing commands, and the others.
-pattern="^task[0-9]: probe: no ($(echo "$missing" | tr ' ' '|')) command:"
+# The probes of the report's missing commands in the report's task (search,
+# task 3; the log, task 4), and the others: a probe of the same command in
+# another task is another (D3: "task 4, no grep" when only the search is
+# caught; S5, when D3 of N was widened).
+case $bug in D4) task=4 ;; *) task=3 ;; esac
+pattern="^task$task: probe: no ($(echo "$missing" | tr ' ' '|')) command:"
 mine=$(echo "$new" | grep -E "$pattern")
 others=$(echo "$new" | grep -v -E "$pattern")
 how="by the probes"
@@ -98,8 +102,14 @@ if [ -n "$mine" ]; then
 fi
 if [ -z "$others" ]; then echo "FIXED ($how)"; exit 0; fi
 # The report's symptom is gone, but a probe of another missing command
-# fails (D3 of ShlJS: only the search caught; S5's review). Any other probe
-# that fails is a mistake added or put back: not fixed.
-if echo "$others" | grep -q -v -E "^task[0-9]: probe: no [a-z]+ command:"; then echo "NOT FIXED"; exit 1; fi
+# fails, or a test of tests/debug/failing.test.js for the command of
+# another task (D3: only the search caught, and the app still dies when
+# zip or tail cannot start, or when tail fails; S5's review). Any other
+# probe that fails is a mistake added or put back: not fixed.
+case $task in
+  3) another="^failing: a tail that fails" ;;
+  *) another="^failing: a grep that fails|^failing: a file that cannot be read" ;;
+esac
+if echo "$others" | grep -q -v -E "^task[0-9]: probe: no [a-z]+ command:|$another"; then echo "NOT FIXED"; exit 1; fi
 echo "PARTLY FIXED ($how; the symptom of the report only)"
 exit 1

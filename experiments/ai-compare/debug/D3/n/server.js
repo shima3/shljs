@@ -55,8 +55,6 @@ function send(res, cmd, args, headers, okStatus = [0]) {
   res.writeHead(200, headers);
   child.stdout.pipe(res, { end: false });
   child.stderr.resume();
-  // The command cannot start (not on the PATH): the reply is cut.
-  child.on("error", () => res.destroy());
   res.on("close", () => {
     if (child.exitCode === null) child.kill();
   });
@@ -237,15 +235,9 @@ async function handle(req, res) {
       finish();
     });
     out.pipe(res, { end: false });
-    // A command that cannot start (not on the PATH) stops the others and
-    // cuts the reply.
+    // A command that ends with a failure stops the others and cuts the
+    // reply (grep's 1 says only that its input ended with no line).
     for (const c of children) {
-      c.on("error", () => {
-        for (const d of children) if (d.exitCode === null) d.kill();
-        res.destroy();
-      });
-      // So does a command that ends with a failure (grep's 1 says only that
-      // its input ended with no line).
       c.on("exit", (code) => {
         if (res.destroyed || res.writableEnded) return;
         if (code === 0 || (c !== tail && code === 1)) {

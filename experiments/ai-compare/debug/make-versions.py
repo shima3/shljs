@@ -64,12 +64,35 @@ versions = {
       if (!(e instanceof ShellError)) throw e;
     }''')],
     },
-    # D3: the failure of grep is caught nowhere, and the app dies (N: no
-    # listener of "error", as N312; ShlJS: an async handler given to
-    # createServer, as S5 showed in shima3/shljs#126).
+    # D3: the failure of a command is caught nowhere, and the app dies (N: no
+    # listener of "error", as N312 for grep, and for zip and the commands of
+    # the log too, where the ShlJS version dies alike: PLAN 5.37, shima3/
+    # shljs#138; ShlJS: an async handler given to createServer, as S5
+    # showed in shima3/shljs#126). The exit check of the log stays, else it
+    # would be D4.
     "D3": {
-        "n": [(N_GREP_END, '''    // 1: nothing found.
-    child.on("close", (code) => (code === 0 || code === 1 ? res.end() : res.destroy()));''')],
+        "n": [
+            (N_GREP_END, '''    // 1: nothing found.
+    child.on("close", (code) => (code === 0 || code === 1 ? res.end() : res.destroy()));'''),
+            ('''  child.stderr.resume();
+  // The command cannot start (not on the PATH): the reply is cut.
+  child.on("error", () => res.destroy());
+''', '''  child.stderr.resume();
+'''),
+            ('''    // A command that cannot start (not on the PATH) stops the others and
+    // cuts the reply.
+    for (const c of children) {
+      c.on("error", () => {
+        for (const d of children) if (d.exitCode === null) d.kill();
+        res.destroy();
+      });
+      // So does a command that ends with a failure (grep's 1 says only that
+      // its input ended with no line).
+      c.on("exit", (code) => {''', '''    // A command that ends with a failure stops the others and cuts the
+    // reply (grep's 1 says only that its input ended with no line).
+    for (const c of children) {
+      c.on("exit", (code) => {'''),
+        ],
         "shljs": [
             (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found.
