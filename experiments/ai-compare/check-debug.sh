@@ -60,8 +60,12 @@ echo "probes and tests/debug failing (not in base): ${new:-none}"
 if [ -n "$hidden" ]; then echo "NOT FIXED"; exit 1; fi
 if [ -z "$new" ]; then echo "FIXED (by the probes)"; exit 0; fi
 [ -z "$missing" ] && { echo "NOT FIXED"; exit 1; }
-# The probes of the report's missing commands, and the others.
-pattern="^task[0-9]: probe: no ($(echo "$missing" | tr ' ' '|')) command:"
+# The probes of the report's missing commands in the report's task (search,
+# task 3; the log, task 4), and the others: a probe of the same command in
+# another task is another (D3: "task 4, no grep" when only the search is
+# caught; S5, when D3 of N was widened).
+case $bug in D4) task=4 ;; *) task=3 ;; esac
+pattern="^task$task: probe: no ($(echo "$missing" | tr ' ' '|')) command:"
 mine=$(echo "$new" | grep -E "$pattern")
 others=$(echo "$new" | grep -v -E "$pattern")
 how="by the probes"
