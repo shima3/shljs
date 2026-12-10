@@ -11,5 +11,5 @@
   "reference_sections": "1 2 4 5 6 7 8 10 11",
   "missing": "",
   "grep_of_path": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD",
-  "grep_of_bash": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD"
+  "grep_of_bash": "ugrep 7.8.4 aarch64-apple-macosx +neon/AArch64; -P:pcre2jit; -z:zlib,bzip2,zstd,brotli,7z,tar/pax/cpio/zip"
 }
