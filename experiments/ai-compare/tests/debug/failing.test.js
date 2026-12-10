@@ -1,6 +1,6 @@
-// Cases where a fix of D2 or D3 that the probes do not catch still hides a
+// Cases where a fix of D2 to D4 that the probes do not catch still hides a
 // failure (docs/PLAN-ja.md 5.37, stage 2; the user's decision, 2026-12-10):
-// grep is there but fails. A fix in any form passes if the client sees the
+// grep or tail is there but fails. A fix in any form passes if the client sees the
 // failure, or gets the right result; what fails is "nothing found" or a
 // result with lines missing, as a 200 that ends cleanly.
 import { test } from "node:test";
@@ -30,6 +30,27 @@ test("a grep that fails (status 2): the failure is seen, or the lines are right"
     await s.stop();
   }
 });
+
+// A tail that starts but fails at once (D4's base: M2's note on
+// shima3/shljs#130). The log is a reply that goes on, so a failure that is
+// not seen hangs or ends as a clean 200; the client must see it cut.
+const failingTail = `#!/bin/sh
+echo "tail: an error of the test" >&2
+exit 1
+`;
+
+for (const q of ["", "?q=apple"]) {
+  test(`a tail that fails (status 1), GET /log${q}: the failure is seen`, async () => {
+    const s = await startWithout([], undefined, { tail: failingTail });
+    try {
+      const f = await failure(`${s.url}/log${q}`);
+      assert.ok(await alive(s), "the app answers after it");
+      assert.ok(seen(f), `the failure is seen (status ${f.status}, cut ${f.cut}, hung ${f.hung}, body ${JSON.stringify(f.body)})`);
+    } finally {
+      await s.stop();
+    }
+  });
+}
 
 // The real grep, and a file that it cannot read: grep gives the lines of
 // the others and ends with 2. Not for root, who can read it anyway.

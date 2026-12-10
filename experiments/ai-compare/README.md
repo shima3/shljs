@@ -450,7 +450,8 @@ failing test.
     nothing found;
   - D3: the failure of grep is caught nowhere, and the app dies (ShlJS: an
     async handler given to `createServer`);
-  - D4: a command of the log that cannot start ends the reply as a 200.
+  - D4: a command of the log that cannot start, or that ends with a
+    failure, ends the reply as a 200.
 - `debug/missing.txt`: the commands that the new server of D2 to D4 has
   not; `debug/start-like-new-server.sh` starts the app without them.
 
@@ -484,7 +485,9 @@ names alike).
 grep is there but fails, either a grep on the PATH that ends with 2 at
 once, or the real grep on a file that it cannot read (skipped for root).
 The client must see the failure, or get the right lines; "nothing found",
-or lines missing, as a 200 that ends cleanly, fails. A fix in any form is
+or lines missing, as a 200 that ends cleanly, fails. For D4, a tail on
+the PATH that ends with 1 at once: `GET /log` and `GET /log?q=...` must be
+cut, not hang or end as a 200 (M2's note on shima3/shljs#130). A fix in any form is
 judged by these cases, not by its form (the user's decision, 2026-12-10;
 PLAN 5.37, stage 2): a search in JavaScript that does what grep does is
 FIXED, and is compared by its tokens and responses.
@@ -496,9 +499,14 @@ tail of Linux ends when its reader is gone: S5's review):
 | | N | ShlJS |
 |---|---|---|
 | D1 | hidden: a line break (tasks 3, 4) | the same |
-| D2 | probe: task 3, no grep (200, empty) | the same |
-| D3 | probe: task 3, no grep (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail (the app dies) |
-| D4 | probes: task 4, no tail, no grep (200, ended) | probe: task 4, no tail (200, ended) |
+| D2 | probe: task 3, no grep (200, empty); failing: grep (2) | the same |
+| D3 | probe: task 3, no grep (the app dies) | probes: tasks 2, 3, 4, no zip, grep, tail; failing: grep (2), tail (2) (the app dies) |
+| D4 | probes: task 4, no tail, no grep; failing: tail (2) (200, ended) | probe: task 4, no tail; failing: tail (2) (200, ended) |
+
+"failing: grep (2)" and "tail (2)" are the two tests of
+`tests/debug/failing.test.js` for that command. The D4 of N, as N43-3,
+looks at no status: a failure after the start ends the reply as a 200
+too (M2's review of shima3/shljs#134; the user's decision, 2026-12-10).
 
 ### One debugging session
 
