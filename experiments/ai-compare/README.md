@@ -475,9 +475,19 @@ the command; S5's review, shima3/shljs#127). The last line says which way
 it was fixed, PARTLY FIXED (the report's symptom is gone, but a probe of
 another missing command fails: D3 of ShlJS with only the search caught;
 any other probe that fails makes it NOT FIXED), or NOT FIXED. A PARTLY
-FIXED of another task than D3 of ShlJS: read the transcript (S5). `base` is run with the ShlJS of DIR (its `package.json` and
-`node_modules`), and the probes are told apart by their task (those of
-tasks 3 and 4 have names alike).
+FIXED of another task than D3 of ShlJS: read the transcript (S5). `base`
+is run with the ShlJS of DIR (its `package.json` and `node_modules`), and
+the probes are told apart by their task (those of tasks 3 and 4 have
+names alike).
+
+`tests/debug/failing.test.js` is run with the probes, and counts as one:
+grep is there but fails, either a grep on the PATH that ends with 2 at
+once, or the real grep on a file that it cannot read (skipped for root).
+The client must see the failure, or get the right lines; "nothing found",
+or lines missing, as a 200 that ends cleanly, fails. A fix in any form is
+judged by these cases, not by its form (the user's decision, 2026-12-10;
+PLAN 5.37, stage 2): a search in JavaScript that does what grep does is
+FIXED, and is compared by its tokens and responses.
 
 Each version fails the tests of its mistake only (on macOS; on Linux,
 `base` passes all, and D4 of ShlJS fails "task 4, no grep" too, as the

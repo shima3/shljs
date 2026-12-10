@@ -1,16 +1,18 @@
 // What the probes use (docs/PLAN-ja.md 5.37, stage 1): tests of mistakes
 // that the hidden tests of 5.35 do not poke, put to the apps that 5.35 left
 // in results/. They are not given to the AI.
-import { mkdtemp, readdir, symlink, rm } from "node:fs/promises";
+import { mkdtemp, readdir, symlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "../lib.js";
 
 // An environment whose PATH has every command of this one but those named:
-// a folder of links, made for the test and removed by stop().
-export async function startWithout(names, given) {
+// a folder of links, made for the test and removed by stop(). fakes: a
+// script for a name, put in its place (tests/debug/failing.test.js).
+export async function startWithout(names, given, fakes = {}) {
   const bin = await mkdtemp(join(tmpdir(), "ai-compare-bin-"));
-  const seen = new Set(names);
+  const seen = new Set([...names, ...Object.keys(fakes)]);
+  for (const [name, script] of Object.entries(fakes)) await writeFile(join(bin, name), script, { mode: 0o755 });
   for (const dir of (process.env.PATH ?? "").split(":")) {
     if (!dir) continue;
     let entries;
