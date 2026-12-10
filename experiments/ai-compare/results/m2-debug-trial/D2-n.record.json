@@ -1,0 +1,13 @@
+{
+  "bug": "D2",
+  "way": "n",
+  "dir": "/Users/shima/tmp/ai-debug-runs/D2-n",
+  "date": "2026-12-09T16:50:57Z",
+  "node": "v26.13.0",
+  "shljs": "none",
+  "shljs_from": "npm",
+  "os": "Darwin 27.2.0",
+  "model": "claude-opus-5-5",
+  "reference_sections": "none",
+  "missing": "grep"
+}
