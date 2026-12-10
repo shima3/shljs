@@ -1,0 +1,15 @@
+{
+  "bug": "D4",
+  "way": "n",
+  "dir": "/Users/shima/ai-compare-runs/m4-debug/D4-n-1",
+  "date": "2026-12-10T07:57:14Z",
+  "node": "v26.13.0",
+  "shljs": "none",
+  "shljs_from": "npm",
+  "os": "Darwin 25.6.0",
+  "model": "claude-opus-5-5",
+  "reference_sections": "none",
+  "missing": "tail",
+  "grep_of_path": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD",
+  "grep_of_bash": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD"
+}

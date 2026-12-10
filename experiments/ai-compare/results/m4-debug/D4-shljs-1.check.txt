@@ -1,0 +1,5 @@
+hidden failing: none
+probes and tests/debug failing (not in base): failing: a tail that fails (status 1), GET /log: the failure is seen
+failing: a tail that fails (status 1), GET /log?q=apple: the failure is seen
+task4: probe: no tail command: the failure is seen, and the app goes on
+NOT FIXED
