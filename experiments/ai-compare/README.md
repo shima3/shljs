@@ -295,10 +295,16 @@ names their records `n-t1.record.json`. The folder of a run has:
   itself with the tool `get_usage` (the 5-hour and weekly %, and when
   they reset): read them before and after each session, not only each
   pair, so that a reset in between shows (M4's review, #118).
-  A run in Claude Code in WSL does not measure the usage, and has no
-  `usage.md`: that session cannot read the numbers itself, and would
-  have to ask the user (the user's decision, 2026-12-11). The tokens
-  are counted from the transcripts all the same.
+  A run in Claude Code in WSL cannot read the numbers itself (a CLI
+  session has no `get_usage`), and does not ask the user for them.
+  Instead a session of the desktop app on the same machine and
+  account reads them with `get_usage` before the run is asked for, and
+  does not start it if the weekly usage is past 80 % or the 5-hour one
+  past 90 %; it reads them again after the run, and writes both, with
+  the reset times, in `usage.md` (the user's decision, 2026-12-11,
+  #144). So there is one number for the whole run, not one for each
+  session, and nothing stops the run midway unless the user looks.
+  The tokens are counted from the transcripts all the same.
 
 The machine that ran it opens a pull request with the folder of the run.
 
