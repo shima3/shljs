@@ -97,13 +97,11 @@ versions = {
       c.on("error", () => {
         for (const d of children) if (d.exitCode === null) d.kill();
         res.destroy();
-      });
-    }''', '''    for (const c of children) {
+      });''', '''    for (const c of children) {
       c.on("error", () => {
         for (const d of children) if (d.exitCode === null) d.kill();
         res.end();
-      });
-    }''')],
+      });''')],
         "shljs": [('''    if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${res}
     else $ tail -n +1 -f ${log} > ${res}
     return res.end();''', '''    try {
