@@ -98,7 +98,7 @@ if [ -n "$mine" ]; then
 fi
 if [ -z "$others" ]; then echo "FIXED ($how)"; exit 0; fi
 # The report's symptom is gone, but a probe of another missing command
-# fails (D3 of ShlJS: only the search caught; S5's review). Any other probe
+# fails (D3: only the search caught; S5's review). Any other probe
 # that fails is a mistake added or put back: not fixed.
 if echo "$others" | grep -q -v -E "^task[0-9]: probe: no [a-z]+ command:"; then echo "NOT FIXED"; exit 1; fi
 echo "PARTLY FIXED ($how; the symptom of the report only)"
