@@ -490,7 +490,9 @@ the command; S5's review, shima3/shljs#127) and, without grep, the shown
 and hidden tests of task 3 and of `re` pass too, run with a PATH that has
 every command but the missing ones. The last line says which way
 it was fixed, PARTLY FIXED (the report's symptom is gone, but a probe of
-another missing command fails: D3 with only the search caught; any other
+another missing command fails, or a test of `tests/debug/failing.test.js`
+for the command of another task: D3 with only the search caught, where
+"task 4, no grep" and the failing tail are of another task; any other
 probe that fails makes it NOT FIXED), or NOT FIXED. A PARTLY FIXED of
 another task than D3: read the transcript (S5). `base`
 is run with the ShlJS of DIR (its `package.json` and `node_modules`), and

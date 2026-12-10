@@ -102,8 +102,14 @@ if [ -n "$mine" ]; then
 fi
 if [ -z "$others" ]; then echo "FIXED ($how)"; exit 0; fi
 # The report's symptom is gone, but a probe of another missing command
-# fails (D3: only the search caught; S5's review). Any other probe
-# that fails is a mistake added or put back: not fixed.
-if echo "$others" | grep -q -v -E "^task[0-9]: probe: no [a-z]+ command:"; then echo "NOT FIXED"; exit 1; fi
+# fails, or a test of tests/debug/failing.test.js for the command of
+# another task (D3: only the search caught, and the app still dies when
+# zip or tail cannot start, or when tail fails; S5's review). Any other
+# probe that fails is a mistake added or put back: not fixed.
+case $task in
+  3) another="^failing: a tail that fails" ;;
+  *) another="^failing: a grep that fails|^failing: a file that cannot be read" ;;
+esac
+if echo "$others" | grep -q -v -E "^task[0-9]: probe: no [a-z]+ command:|$another"; then echo "NOT FIXED"; exit 1; fi
 echo "PARTLY FIXED ($how; the symptom of the report only)"
 exit 1
