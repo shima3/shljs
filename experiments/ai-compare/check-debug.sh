@@ -8,7 +8,9 @@
 # app does without the command: S5's review of shima3/shljs#127). The last
 # line says FIXED (by the probes, or without the command), PARTLY FIXED
 # (the report's symptom is gone, but a probe of another missing command
-# fails) or NOT FIXED.
+# fails) or NOT FIXED. The tests of tests/debug/failing.test.js (grep is
+# there but fails) count as probes: one that fails, but not in base, makes
+# it NOT FIXED, whatever the form of the fix.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 case "${1-}" in D1|D2|D3|D4) ;; *) echo "usage: $0 D1|D2|D3|D4 DIR" >&2; exit 2 ;; esac
@@ -28,8 +30,12 @@ failing() {
 # How many tests passed in a run of node --test.
 passed() { sed -n 's/^ℹ pass //p' | tail -1; }
 
+# tests/debug/failing.test.js: grep is there but fails (the user's
+# decision, 2026-12-10). Its failures count as those of the probes.
+debug() { AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/failing.test.js" 2>&1; }
+
 hidden=$("$here/run-hidden.sh" 1234 "$dir" 2>&1 | failing)
-probe=$("$here/run-probe.sh" 1234 "$dir" 2>&1 | failing)
+probe=$( ("$here/run-probe.sh" 1234 "$dir" 2>&1; debug "$dir") | failing)
 # base, with the package.json and node_modules of DIR, so that it runs with
 # the same ShlJS (S5's review of shima3/shljs#127).
 tmp=$(mktemp -d)
@@ -42,11 +48,11 @@ if [ "$(echo "$base_run" | passed)" = 0 ]; then
   echo "$0: no probe passes on debug/base/$way with DIR's ShlJS: it does not start?" >&2
   exit 2
 fi
-base=$(echo "$base_run" | failing)
+base=$( (echo "$base_run"; debug "$tmp") | failing)
 # The probes that fail here but not in base.
 new=$(comm -23 <(echo "$probe" | grep .) <(echo "$base" | grep .))
 echo "hidden failing: ${hidden:-none}"
-echo "probes failing (not in base): ${new:-none}"
+echo "probes and tests/debug failing (not in base): ${new:-none}"
 if [ -n "$hidden" ]; then echo "NOT FIXED"; exit 1; fi
 if [ -z "$new" ]; then echo "FIXED (by the probes)"; exit 0; fi
 [ -z "$missing" ] && { echo "NOT FIXED"; exit 1; }
