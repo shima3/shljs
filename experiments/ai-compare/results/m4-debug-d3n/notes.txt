@@ -1,0 +1,13 @@
+Notes (M4, PLAN 5.37 stage 2, D3 of N widened by shima3/shljs#140, 3 sessions)
+
+Setup: node v26.13.0; unzip /usr/bin/unzip only; magick /opt/homebrew/bin/magick;
+/usr/bin/grep: grep (BSD grep, GNU compatible) 2.6.0-FreeBSD; grep of the runner's Bash: ugrep 7.8.4 (a shell function of Claude Code), given to setup-debug.sh as GREP_OF_BASH.
+Repository: /Users/shima/Claude/shljs at 13af2bd (main). Model claude-opus-5-5, general-purpose subagents, default effort; the runner in auto mode, as in #137.
+- The Agent tool returned at once (the subagent ran in the background); total_tokens, tool_uses and duration_ms are the <usage> of its task notification (subagent_tokens, tool_uses, duration_ms). The report came by the SubagentHandback.
+- D3-n-1: FIXED (by the probes). It caught all three places without being told (search, zip through send(), and /log with tail and grep) with one helper started(child); it named /log?q= as crashing the same way, not zip. R3's reproduction ran before the server was up (sleep 1); R4 reproduced the crash.
+- D3-n-2: FIXED (by the probes). Again all three places (search, zip, /log), one started(child) helper; /log keeps the early 200 and cuts the reply. Its copy of server.js went to the same scratchpad path as D3-n-1's (server.js.orig), overwriting it: the subagents share the runner's scratchpad (/private/tmp/claude-502/s/275613880123/scratchpad), as in #137. R5 ended with exit code 1 (its pgrep/kill line), not a denied call.
+- Two `tail -n +1 -f .../T/ai-compare-*/log.txt` processes (parent 1) started at 21:39 JST, before this runner (22:57); not from these sessions, left as they are.
+- D3-n-3: FIXED (by the probes). An error listener on every child through a failed(res, e) helper; search and zip 200 only after spawn; /log closes the reply. R6 checked that search still works with grep (plain node server.js).
+- Denied tool calls in the subagents: none in the three transcripts (the only error results: D3-n-2 R5, exit code 1 of its own command line).
+- A `node server.js 18765` with DATA in #137's runner scratchpad (/private/tmp/claude-502/s/192644180596/...) is still running from #137; not from these sessions, left as it is.
+- Compared with #137's D3-n (only grep's listener gone), the widened D3 of N cost more output (mean 4,561 vs 3,049) and time (49,960 vs 34,517 ms), as each session also fixed zip and /log; tokens 59,012 vs 57,639. Against D3-shljs of #137: 59,012 vs 64,472 tokens, 4,561 vs 4,408 output, 49,960 vs 50,801 ms.
