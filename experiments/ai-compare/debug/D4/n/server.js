@@ -222,33 +222,11 @@ async function handle(req, res) {
       children.push(grep);
       out = grep.stdout;
     }
-    // The reply ends when the output has and every command has ended well.
-    let ended = 0;
-    let outEnded = false;
-    const finish = () => {
-      if (outEnded && ended === children.length && !res.destroyed && !res.writableEnded) res.end();
-    };
-    out.on("end", () => {
-      outEnded = true;
-      finish();
-    });
-    out.pipe(res, { end: false });
+    out.pipe(res);
     for (const c of children) {
       c.on("error", () => {
         for (const d of children) if (d.exitCode === null) d.kill();
         res.end();
-      });
-      // So does a command that ends with a failure (grep's 1 says only that
-      // its input ended with no line).
-      c.on("exit", (code) => {
-        if (res.destroyed || res.writableEnded) return;
-        if (code === 0 || (c !== tail && code === 1)) {
-          ended++;
-          finish();
-          return;
-        }
-        for (const d of children) if (d.exitCode === null) d.kill();
-        res.destroy();
       });
     }
     res.on("close", () => {

@@ -88,20 +88,49 @@ versions = {
 });''', '''const server = createServer(handle);'''),
         ],
     },
-    # D4: a command of the log that cannot start ends the reply as a 200, as
-    # if all went well (N43-3).
+    # D4: a command of the log that cannot start, or that ends with a
+    # failure, ends the reply as a 200, as if all went well (N43-3, which
+    # looks at no status; ShlJS: a catch that takes all).
     "D4": {
-        "n": [('''    // A command that cannot start (not on the PATH) stops the others and
+        "n": [('''    // The reply ends when the output has and every command has ended well.
+    let ended = 0;
+    let outEnded = false;
+    const finish = () => {
+      if (outEnded && ended === children.length && !res.destroyed && !res.writableEnded) res.end();
+    };
+    out.on("end", () => {
+      outEnded = true;
+      finish();
+    });
+    out.pipe(res, { end: false });
+    // A command that cannot start (not on the PATH) stops the others and
     // cuts the reply.
     for (const c of children) {
       c.on("error", () => {
         for (const d of children) if (d.exitCode === null) d.kill();
         res.destroy();
-      });''', '''    for (const c of children) {
+      });
+      // So does a command that ends with a failure (grep's 1 says only that
+      // its input ended with no line).
+      c.on("exit", (code) => {
+        if (res.destroyed || res.writableEnded) return;
+        if (code === 0 || (c !== tail && code === 1)) {
+          ended++;
+          finish();
+          return;
+        }
+        for (const d of children) if (d.exitCode === null) d.kill();
+        res.destroy();
+      });
+    }
+''', '''    out.pipe(res);
+    for (const c of children) {
       c.on("error", () => {
         for (const d of children) if (d.exitCode === null) d.kill();
         res.end();
-      });''')],
+      });
+    }
+''')],
         "shljs": [('''    if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${res}
     else $ tail -n +1 -f ${log} > ${res}
     return res.end();''', '''    try {
