@@ -49,11 +49,11 @@ Some sessions were judged on the other machine too:
 - M4 judged S5's D1 and D4 of the 24 (#147) on macOS: D1-shljs-1 and D4-shljs-3 went from
   NOT FIXED to FIXED; D4-shljs-2 stayed FIXED. M4 also judged the four NOT FIXED of S5's
   round 4 on macOS: all four stayed NOT FIXED.
-- Not judged on the other machine: M4's round 4 on Linux; S5's D2 and D3 of the 24, and the
-  four FIXED of S5's round 4, on macOS.
+- The rest, after this analysis (`debug-rejudge`, #153): S5 judged M4's round 4 on Linux:
+  7 the same; D1-shljs-4 went from FIXED to NOT FIXED. M4 judged S5's D2 and D3 of the 24
+  and the four FIXED of S5's round 4 on macOS: all 16 the same.
 
-If every session were judged on one machine (the sessions not judged there counted as on
-their own machine, except M4's D1-shljs-4, counted below):
+So every one of the 64 sessions has been judged on both machines. Judged on one machine:
 
 | | all on macOS: N | ShlJS | all on Linux: N | ShlJS |
 |---|---|---|---|---|
@@ -63,9 +63,10 @@ their own machine, except M4's D1-shljs-4, counted below):
 | D4 | 0/8 | 6/8 | 0/8 | 5/8 |
 | all | 19/32 | 29/32 | 19/32 | 23/32 |
 
-On Linux, M4's D1-shljs-4 is counted as NOT FIXED without a run: its `/log` uses
-`grep -v -e ''` (`m4-debug-r4/D1-shljs-4/server.shljs`, lines 191–194), the fix that results 5
-and 9 saw fail on GNU grep.
+This table was first written with M4's D1-shljs-4 counted as NOT FIXED on Linux before it
+was judged there: its `/log` uses `grep -v -e ''` (`m4-debug-r4/D1-shljs-4/server.shljs`,
+lines 191–194), the fix that results 5 and 9 saw fail on GNU grep. S5's run on Linux
+(#153) found the same: the hidden test "TEXT with a line break picks nothing" fails.
 
 N is 19/32 whichever machine judges. ShlJS goes from 29/32 (p ≈ 0.008 against N) to 23/32
 (p ≈ 0.43). Both changes come from ShlJS fixes that lean on what one system's commands do:
@@ -172,8 +173,6 @@ limit for 16 sessions).
   macOS); on one machine it is 0.14 (M4) and 0.43 (S5). The total is below 0.05 on M4
   alone (0.04) and judged all on macOS (0.008), at 0.050 for both as judged, and far
   from it on S5 (0.70) or judged all on Linux (0.43).
-- Judged all on one machine is in part assumed (section 2): M4's round 4 was not judged on
-  Linux, and S5's D2, D3 and round-4 FIXED sessions were not judged on macOS.
 - Whether `debug/missing.txt` should list `coreutils` and `busybox` for D4 is still open
   (#147, #148): with them, S5's D4-shljs-2 to -4 would have had no escape route, and their
   judgement on Linux might move toward macOS's.
