@@ -1,0 +1,4 @@
+hidden failing: regex: re=\( is not a BRE: the failure is seen
+regex: re=a\{1 is not a BRE: the failure is seen
+probes and tests/debug failing (not in base): failing: a file that cannot be read: the failure is seen
+NOT FIXED
