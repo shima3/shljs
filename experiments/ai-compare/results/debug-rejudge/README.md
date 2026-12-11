@@ -7,8 +7,10 @@ These sessions had been judged on the other machine before:
 - S5's D1 and D4 of the 24 (#147) on macOS: result 9.
 - S5's four NOT FIXED of round 4 on macOS: #151.
 
-`check-debug.sh` of main 9d2f341 was used each time. The session folders were copied out of
-this repository, and `npm ci` was run in them.
+`check-debug.sh` of main 9d2f341 was used each time, with the session folders copied out of
+this repository. M4 ran `npm ci` in them. S5 instead linked the ShlJS versions to the
+`node_modules` of a separate `npm install` of `@shima3/shljs@0.3.0`, as in result 5. Both
+used ShlJS 0.3.0, so the two ways judge alike.
 
 ## macOS: S5's sessions, judged by M4 (2026-12-11)
 
