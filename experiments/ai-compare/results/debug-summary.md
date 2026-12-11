@@ -64,7 +64,7 @@ their own machine, except M4's D1-shljs-4, counted below):
 | all | 19/32 | 29/32 | 19/32 | 23/32 |
 
 On Linux, M4's D1-shljs-4 is counted as NOT FIXED without a run: its `/log` uses
-`grep -v -e ''` (`m4-debug-r4/D1-shljs-4/server.shljs`, line 191), the fix that results 5
+`grep -v -e ''` (`m4-debug-r4/D1-shljs-4/server.shljs`, lines 191–194), the fix that results 5
 and 9 saw fail on GNU grep.
 
 N is 19/32 whichever machine judges. ShlJS goes from 29/32 (p ≈ 0.008 against N) to 23/32
