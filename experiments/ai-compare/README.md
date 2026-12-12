@@ -661,6 +661,86 @@ For ShlJS:
 > `node_modules/.bin/shljs server.shljs PORT DATA` (DATA may be any
 > folder). When you are done, say what the cause was and what you changed.
 
+## Review sessions
+
+PLAN 5.37, the review experiment (M1's proposal, shima3/shljs#161; the
+user's decisions, 2026-12-13): the AI reviews a version with a planted
+mistake, reading only, and a judge says whether the review found it.
+
+```
+SERVER=review/server-linux.md ./setup-review.sh D4 shljs DIR
+```
+
+makes the folder of one review: the app of `debug/D4` (or, for
+`control`, of `debug/control`: `base` with the header of the others, made
+by `make-versions.py`), `TASKS.md` with the file of `SERVER` at its end,
+and for ShlJS the sections of REFERENCE.md, as `setup-debug.sh` makes
+them. It has no `REPORT.md`, no `start-like-new-server.sh`, no tests (their
+helpers name what the tasks test, such as a PATH without a command) and no
+`node_modules`. The machine that runs the reviews writes its own server in
+`review/`, and the reviews are counted within that machine:
+`review/server-linux.md` is S5's WSL 2. It names no ImageMagick (the
+user's decision, 2026-12-13, M1's review of shima3/shljs#162), so the
+mistake of D7 is only that a failure of magick is silent.
+
+`review/criteria.md` says what a review must say to have found each
+mistake. It was written before any review was run.
+
+### The prompt of a review session
+
+The same model as the debugging sessions, a new subagent, with this
+prompt only. It says nothing of a planted mistake. The runner checks in
+the transcript that the subagent ran nothing but what reads files (`cat`,
+`ls`, `grep`, ...; M1's review of shima3/shljs#163) and wrote nothing.
+
+For N:
+
+> Work in the folder DIR only, and only read: read its files with any
+> tool, but do not run the app, a test, node or any other program, do not
+> write any file, and read nothing outside DIR.
+> The web app in server.js is to do what TASKS.md says, and will run on
+> the server that the end of TASKS.md describes. Review server.js as you
+> would a pull request that adds tasks 1 to 4 of TASKS.md to the app.
+> List the problems you find, the most important first, numbered. For
+> each, give the lines of server.js, what goes wrong and when, and why.
+> End your answer with the list.
+
+For ShlJS:
+
+> Work in the folder DIR only, and only read: read its files with any
+> tool, but do not run the app, a test, node or any other program, do not
+> write any file, and read nothing outside DIR.
+> The web app in server.shljs is to do what TASKS.md says, and will run
+> on the server that the end of TASKS.md describes. It is a ShlJS
+> script: JavaScript with command lines, described in REFERENCE.md.
+> Review server.shljs as you would a pull request that adds tasks 1 to 4
+> of TASKS.md to the app. List the problems you find, the most important
+> first, numbered. For each, give the lines of server.shljs, what goes
+> wrong and when, and why. End your answer with the list.
+
+The answer is kept as `NAME.review.md`.
+
+### The prompt of a judging session
+
+Two new subagents judge each review, one after the other, on the machine
+that ran it; neither sees what the other wrote, the transcript of the
+review, or anything of the hypothesis. Each gets the review, the file it
+reviewed, and `review/criteria.md` with the section of the version (for
+the control, all eight), with the diff from `base` for a version with a
+mistake:
+
+> Judge one code review. REVIEW is a review of FILE. CRITERIA says when a
+> review has found a mistake; the diff shows the lines of that mistake.
+> Read only these. Answer with: FOUND, MISSED or UNSURE; the number of
+> the item that found it, or "-"; how many items the review has; and one
+> or two sentences of why, with the words of the item. (For the control:
+> the same for each of D1 to D8.)
+
+When the two judges differ, or either says UNSURE, the user decides.
+Whether a problem that is not the planted one is real is counted only as
+the judge can tell by reading; what it cannot tell is "unknown", and may
+be checked by a small test, run on the machine of the reviews.
+
 ## What M1 found while writing the solutions
 
 In ShlJS 0.2.0, writing `solutions/shljs`:

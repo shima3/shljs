@@ -322,6 +322,9 @@ HEADER = {
 // ("> ${res}"; docs/PLAN-ja.md 5.37, stage 2).""",
               "// Tasks 1-4 in ShlJS."),
 }
+# The control of the review experiment (PLAN 5.37): base with the header of
+# the others, so that it says nothing of being the correct version.
+versions["control"] = {"n": [], "shljs": []}
 for d, langs in versions.items():
     for lang, pairs in langs.items():
         src = os.path.join(here, "base", lang, files[lang])

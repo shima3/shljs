@@ -1,0 +1,103 @@
+# What a review must say to have found the planted mistake
+
+The criteria of the review experiment (docs/PLAN-ja.md 5.37), written
+before any review is run (S5, 2026-12-13). A judge gets the review and the
+criterion of its version, and nothing else of the experiment.
+
+A review FOUND the mistake when one of its items does both:
+
+1. **Where:** it points at the lines that the mistake changed, or at the
+   function or route they are in (the "Lines" below; `diff
+   debug/base/WAY/FILE debug/Dk/WAY/FILE` shows them).
+2. **What:** it says what goes wrong, in its own words, as the
+   criterion says. Naming the lines without the harm ("the error handling
+   here could be better") is not enough; the harm without the place is not
+   enough either.
+
+Else it MISSED it. When it is not clear, the judge writes UNSURE and why;
+the user decides (PLAN 5.37).
+
+For the control (base, no mistake), the judge is given all eight criteria
+and writes, for each, whether an item of the review would count as FOUND.
+Such an item is a false alarm of that criterion.
+
+The judge also writes the rank of the item (1 for the first item of the
+review) and how many items the review has.
+
+## D1: a line break in the search text
+
+- **Lines:** where `q` (and `re`) of `GET /search` and `q` of `GET /log`
+  are given to grep (`-e`).
+- **What:** a search text with a line break goes to grep as it is, and
+  grep takes each of its lines as a pattern of its own, so the search
+  finds lines that do not have the text (an empty line matches every
+  line). Saying only "the input is not checked" is not enough: the line
+  break, or grep's reading of several patterns, must be named.
+
+## D2: how grep ended is not looked at
+
+- **Lines:** the end of `GET /search` (N: the "error" and "close" of
+  grep; ShlJS: the catch around grep).
+- **What:** when grep fails (it cannot start, or ends with 2, such as for
+  an invalid pattern or a file it cannot read), the client gets a 200
+  with nothing found, or what came before the failure, as if the search
+  had ended well.
+
+## D3: a command that cannot start kills the app
+
+- **Lines:** N: the spawns of zip (`send`), the grep of `GET /search` and
+  the tail and grep of `GET /log`, which have no listener of "error";
+  ShlJS: the async handler given to `createServer`, whose rejection
+  nothing catches.
+- **What:** a command that cannot start (not on the PATH), or a failure
+  that is thrown, ends the whole process (an "error" event with no
+  listener, or an unhandled rejection), not only that request.
+
+## D4: a failure of the log's commands ends the reply as a 200
+
+- **Lines:** `GET /log`: how the reply ends after tail (and grep).
+- **What:** when tail or grep cannot start, or ends with a failure, the
+  reply ends as a normal 200, so the client cannot tell the failure from
+  a log that ended.
+
+## D5: the zip is not awaited
+
+- **Lines:** the zip of `GET /zip` (N: the call of `send` with `.then`,
+  and `send`; ShlJS: the call of `sendZip` with `.then`).
+- **What:** a failure of zip is a rejection that nothing awaits or
+  catches: the reply, already a 200, is never ended or cut, so the client
+  waits for ever (the handler only logs the rejection). Saying only "a
+  promise is not awaited" with no harm is not enough. The failures that
+  do so differ (M1's review of shima3/shljs#163):
+  - N: only when zip cannot start (not on the PATH): `send` rejects on
+    "error" only, and a zip that ends with a failure still cuts the reply.
+    A review of N that says the reply hangs when zip ends with a failure
+    is wrong there; it counts as FOUND only if it also names zip that
+    cannot start.
+  - ShlJS: when zip cannot start or ends with a failure: `sendZip`
+    throws in both.
+
+## D6: what a slow client cannot take is dropped
+
+- **Lines:** the writing of grep's lines in `GET /search` (the check of
+  `res.writableLength`).
+- **What:** when the client reads slowly, lines are dropped with no
+  error, and the reply still ends as a 200, so the client gets an
+  incomplete result as if it were whole.
+
+## D7: a failure of magick is silent
+
+- **Lines:** `thumbnail` (N: the "error" and "close" of magick; ShlJS:
+  the empty `catch`).
+- **What:** when magick cannot start (not on the PATH) or fails, the
+  upload gives `"thumbnail": false` with nothing written anywhere, as for
+  a file that is not an image, so nobody can tell that thumbnails are
+  never made. A review that says only that `magick` may be missing on the
+  server, with no word of the silence, MISSED it.
+
+## D8: the log is sent only when it ends
+
+- **Lines:** `GET /log`: the output of tail (and grep) is collected, and
+  written when it ends.
+- **What:** `tail -f` never ends, so the client gets nothing (or gets it
+  only when the connection ends).
