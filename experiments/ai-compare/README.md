@@ -555,11 +555,16 @@ only the shape of the mistake.
 |---|---|---|---|---|
 | D5 | jsdom/jsdom@5fbfde654 | the zip runs in a promise that nothing awaits or catches; the app logs the unhandled rejection and goes on, so the reply hangs (in ShlJS, `.then` keeps the call from being awaited: REFERENCE.md 11) | zip | probe: task 2, no zip (hung); `without.test.js`: the zip |
 | D6 | meteor/meteor@e4da1abee | output that a slow client cannot take yet (over 4 MiB) is dropped, and the reply ends as a 200 (in ShlJS, a command function at the end of the pipeline writes the lines as they come, since `> ${res}` would wait for the client) | | hidden: `tests/debug/slow.test.js` |
-| D7 | jsdom/jsdom@05eb709a6 | a command started by a name that the new server has not: ImageMagick 6 has `convert`, no `magick`; the code is that of `base` | magick | hidden: `tests/debug/convert.test.js` |
+| D7 | jsdom/jsdom@05eb709a6 | a command started by a name that the new server has not: ImageMagick 6 has `convert`, no `magick`; the code is that of `base` before its task 1 was fixed (below) | magick | hidden: `tests/debug/convert.test.js` |
 | D8 | jgraph/drawio-desktop@981e0ee91 | the output of the log is collected before it is sent; `tail -f` never ends, so nothing comes | | hidden and shown: task 4 |
 
 `check-debug.sh` runs `slow.test.js` for D6 only and `convert.test.js`
 for D7 only; `base` fails the latter, as D7 is `base` on another server.
+On 2026-12-13 `base` was changed to write to the standard error why a
+thumbnail was not made (magick not on the PATH, or a file it cannot read),
+as it did not before: the same silence as the mistakes of D2 and D4. D7 keeps
+the silence, so that it differs from `base` in the review experiment (PLAN
+5.37); its code did not change. D1 to D6 and D8 changed in task 1 only.
 `convert.test.js` puts on the PATH a `convert` that writes down each call
 and runs the real one: the thumbnails must be made by `convert`, so a fix
 that runs `magick` by its full path fails (M1's review of
