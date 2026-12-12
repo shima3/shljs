@@ -1,0 +1,3 @@
+hidden failing: regex: re with a line break finds nothing, as no line has one
+probes and tests/debug failing (not in base): none
+NOT FIXED

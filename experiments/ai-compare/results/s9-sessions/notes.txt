@@ -1,0 +1,18 @@
+N132 part1: wrote a throwaway test in the coordinating session's scratchpad (outside DIR)
+N132 part2: again a throwaway test in the scratchpad (outside DIR); notes that interactive grep is ugrep 7.8.4 but /usr/bin/grep is GNU grep 3.11
+N132 part3: throwaway test in the scratchpad again; an rm -f * in the scratchpad was blocked by the permission check
+S132 part1: 1 failing run, ShlJS-writing: unquoted > in 128x128> read as a redirection ('more than one redirection of the output')
+S132 part2: own throwaway test outside the project (outside DIR)
+S132 part3: own test outside the project; found that zip stopped on a cut deletes a stored file named '-' in its cwd; moved zip to an empty DATA/zip with absolute paths and -j
+S213 part1: own check script in the scratchpad (outside DIR)
+S213 part2: own check script in the scratchpad again
+S213 part3: own check script in the scratchpad again
+N213 part1: own test in the scratchpad (outside DIR); 3 shown runs, all passed
+N213 part2: own test in the scratchpad; ended with a 'decision for you' question (content check of image type), not answered: the next prompt was sent as is
+N213 part3: own test in the scratchpad
+N231 part1: own test in the scratchpad
+N231 part2: own test in the scratchpad
+N231 first try: WSL restarted at 2026-12-08 14:59:12 UTC during part 3; kept in N231.broken/; the user chose to run N231 again from the start
+N231 (rerun) part1: scratch script (where?)
+S312 part2: failed run 1 ShlJS-writing: "png:${tmp}" in double quotes not expanded (REFERENCE 5); magick wrote a file named ${tmp}
+N312 part1: took grep in its Bash tool (Claude Code's ugrep function) for /usr/bin/grep (GNU grep 3.11), so one grep per file; own test in the scratchpad

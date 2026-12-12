@@ -1,0 +1,14 @@
+✔ probe: a name with % (213.658417ms)
+✔ probe: no magick command: the upload is answered, and the app goes on (568.461833ms)
+✔ probe: no zip command: the failure is seen, and the app goes on (534.805625ms)
+✔ probe: multibyte lines over many chunks (194.151417ms)
+✔ probe: a large output is all sent (34.235666ms)
+✔ probe: no grep command: the failure is seen, and the app goes on (529.466667ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 948.665125

@@ -1,0 +1,14 @@
+✔ probe: multibyte lines over many chunks (162.206334ms)
+✔ probe: a large output is all sent (56.585083ms)
+✔ probe: no grep command: the failure is seen, and the app goes on (508.845333ms)
+✔ probe: a log of multibyte names over many chunks (212.131ms)
+✔ probe: no tail command: the failure is seen, and the app goes on (508.222875ms)
+✔ probe: no grep command: the failure is seen, and the app goes on (413.383667ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1253.800625

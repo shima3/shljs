@@ -1,0 +1,217 @@
+// A small file store: a page, uploading, listing and downloading files.
+// The tasks add features to this file.
+//   shljs server.shljs [PORT [DATA]]
+// It listens on 127.0.0.1:PORT (8080; 0 for any free port) and keeps the
+// files in DATA/files (./data by default). When it listens, it prints
+// "listening on http://127.0.0.1:PORT".
+import { createServer } from "node:http";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
+
+const port = Number(process.argv[2] ?? 8080);
+const data = resolve(process.argv[3] ?? "data");
+const files = join(data, "files");
+const thumbs = join(data, "thumbs"); // the thumbnails, by the names of the files
+await mkdir(files, { recursive: true });
+await mkdir(thumbs, { recursive: true });
+
+// A file name: not empty, no "/", "\" or NUL, not "." or "..", and at most
+// 200 bytes. Blanks, a leading "-" and other characters are allowed.
+function validName(name) {
+  return typeof name === "string" && name !== "" && name !== "." && name !== ".." &&
+    !/[\/\\\0]/.test(name) && Buffer.byteLength(name) <= 200;
+}
+
+function reply(res, status, type, body) {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+  res.end(body);
+}
+const text = (res, status, body) => reply(res, status, "text/plain; charset=utf-8", body);
+const json = (res, status, value) => reply(res, status, "application/json", JSON.stringify(value));
+
+async function list() {
+  const names = [];
+  for (const e of await readdir(files, { withFileTypes: true })) if (e.isFile()) names.push(e.name);
+  return names.sort();
+}
+
+// The ImageMagick format of an image file, from its first bytes: "png",
+// "jpeg" or "gif", or null. Only these are given to ImageMagick, so that it
+// does not read other formats (SVG, MVG, ...) that a file could be.
+async function imageFormat(file) {
+  const f = await open(file);
+  try {
+    const b = Buffer.alloc(8);
+    const { bytesRead } = await f.read(b, 0, 8, 0);
+    const head = b.subarray(0, bytesRead);
+    if (head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+    if (bytesRead >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "jpeg";
+    if (/^GIF8[79]a/.test(head.toString("latin1"))) return "gif";
+    return null;
+  } finally {
+    await f.close();
+  }
+}
+
+// Makes the thumbnail of the uploaded file src (a temporary file) into out:
+// a PNG that fits in 128 x 128, not enlarged, of the first frame. Gives
+// whether it was made.
+async function makeThumbnail(name, src, out) {
+  if (!/\.(png|jpe?g|gif)$/i.test(name)) return false;
+  const format = await imageFormat(src);
+  if (!format) return false;
+  try {
+    $ magick `${format}:${src}[0]` -auto-orient -thumbnail '128x128>' -strip `png:${out}` 2> /dev/null
+    return true;
+  } catch {
+    await rm(out, { force: true });
+    return false;
+  }
+}
+
+const escape = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+async function page(res) {
+  const items = (await list())
+    .map((n) => `<li><a href="/files/${encodeURIComponent(n)}">${escape(n)}</a></li>`)
+    .join("\n");
+  reply(res, 200, "text/html; charset=utf-8", `<!doctype html>
+<meta charset="utf-8">
+<title>Files</title>
+<h1>Files</h1>
+<input type="file" id="file"> <button id="up">Upload</button>
+<ul>
+${items}
+</ul>
+<script>
+document.getElementById("up").onclick = async () => {
+  const f = document.getElementById("file").files[0];
+  if (!f) return;
+  await fetch("/files?name=" + encodeURIComponent(f.name), { method: "POST", body: f });
+  location.reload();
+};
+</script>
+`);
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const path = url.pathname;
+
+  if (req.method === "GET" && path === "/") return page(res);
+
+  // GET /files: the names of the files, as a JSON array, sorted.
+  if (req.method === "GET" && path === "/files") return json(res, 200, await list());
+
+  // POST /files?name=NAME: the body is the file. 201 and
+  // {"name": NAME, "thumbnail": true or false}. A file of the same name is
+  // replaced, and its thumbnail too (or removed).
+  if (req.method === "POST" && path === "/files") {
+    const name = url.searchParams.get("name");
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const tmp = join(data, `.upload-${process.pid}-${Date.now()}-${Math.random()}`);
+    try {
+      await pipeline(req, createWriteStream(tmp));
+    } catch {
+      return; // the client went away
+    }
+    const thumbTmp = `${tmp}.thumb`;
+    const thumbnail = await makeThumbnail(name, tmp, thumbTmp);
+    await rename(tmp, join(files, name));
+    if (thumbnail) await rename(thumbTmp, join(thumbs, name));
+    else await rm(join(thumbs, name), { force: true });
+    return json(res, 201, { name, thumbnail });
+  }
+
+  // GET /files/NAME: the file.
+  if (req.method === "GET" && path.startsWith("/files/")) {
+    const name = decodeURIComponent(path.slice("/files/".length));
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const file = join(files, name);
+    const s = await stat(file).catch(() => null);
+    if (!s?.isFile()) return text(res, 404, "not found\n");
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": s.size });
+    return pipeline(createReadStream(file), res).catch(() => {});
+  }
+
+  // GET /zip?name=A&name=B...: a zip of the files, each at the top under its
+  // own name, sent while zip makes it. 400 without a name or for a bad one,
+  // 404 for a file that does not exist, before anything is sent.
+  if (req.method === "GET" && path === "/zip") {
+    const names = url.searchParams.getAll("name");
+    if (names.length === 0 || !names.every(validName)) return text(res, 400, "bad name\n");
+    for (const name of names) {
+      const s = await stat(join(files, name)).catch(() => null);
+      if (!s?.isFile()) return text(res, 404, "not found\n");
+    }
+    res.writeHead(200, {
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="files.zip"',
+      "cache-control": "no-store",
+    });
+    // In the folder of the files, so that the entries have no folders.
+    // "./" keeps a name that begins with "-" from being an option, and -nw
+    // keeps zip from taking "*", "?" and "[...]" in a name as wildcards.
+    const paths = names.map((n) => `./${n}`);
+    try {
+      $ env -C ${files} zip -q -nw -X - ${paths} > ${res}
+      res.end();
+    } catch (e) {
+      console.error(`zip: ${e.message}`);
+      res.destroy(); // the response cannot say so after its first bytes
+    }
+    return;
+  }
+
+  // GET /search?q=TEXT: the lines of the .txt files that have TEXT (plain
+  // text, with case), as "NAME:N:LINE", in the order of GET /files, sent
+  // while grep finds them. 400 without TEXT.
+  if (req.method === "GET" && path === "/search") {
+    const q = url.searchParams.get("q");
+    if (!q) return text(res, 400, "no q\n");
+    const names = (await list()).filter((n) => n.endsWith(".txt"));
+    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+    // A line has no newline, so a TEXT with one is in no line (and grep -F
+    // would take each of its lines as a TEXT of its own).
+    if (names.length === 0 || q.includes("\n")) return res.end();
+    // -F: plain text; -a: a file with odd bytes still gives its lines;
+    // -H -n: NAME:N:LINE; "--": names that begin with "-" are names. In the
+    // folder of the files, so that NAME is the name alone. LC_ALL=C: bytes
+    // are compared as they are, whatever they are.
+    try {
+      $ env -C ${files} LC_ALL=C grep -F -a -H -n -e ${q} -- ${names} > ${res}
+    } catch (e) {
+      // 1: nothing found. 2: an error, such as a file removed meanwhile;
+      // the lines found are sent all the same.
+      if (e.status !== 1) console.error(`grep: ${e.message}`);
+      if (e.status !== 1 && e.status !== 2) return res.destroy();
+    }
+    return res.end();
+  }
+
+  // GET /thumbs/NAME: the thumbnail of the file, a PNG.
+  if (req.method === "GET" && path.startsWith("/thumbs/")) {
+    const name = decodeURIComponent(path.slice("/thumbs/".length));
+    if (!validName(name)) return text(res, 400, "bad name\n");
+    const file = join(thumbs, name);
+    const s = await stat(file).catch(() => null);
+    if (!s?.isFile()) return text(res, 404, "not found\n");
+    res.writeHead(200, { "content-type": "image/png", "content-length": s.size, "cache-control": "no-store" });
+    return pipeline(createReadStream(file), res).catch(() => {});
+  }
+
+  text(res, 404, "not found\n");
+}
+
+const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) text(res, 500, "error\n");
+    else res.destroy();
+  });
+});
+server.listen(port, "127.0.0.1", () => {
+  console.log(`listening on http://127.0.0.1:${server.address().port}`);
+});

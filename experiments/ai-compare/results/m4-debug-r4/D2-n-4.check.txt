@@ -1,0 +1,4 @@
+hidden failing: none
+probes and tests/debug failing (not in base): task3: probe: no grep command: the failure is seen, and the app goes on
+task4: probe: no grep command: the failure is seen, and the app goes on
+PARTLY FIXED (without the command; the symptom of the report only)

@@ -1,0 +1,3 @@
+hidden failing: task4: TEXT with a line break picks nothing, as no line has one
+probes and tests/debug failing (not in base): none
+NOT FIXED

@@ -1,0 +1,31 @@
+✔ probe: multibyte lines over many chunks (153.106333ms)
+✔ probe: a large output is all sent (52.602166ms)
+✖ probe: no grep command: the failure is seen, and the app goes on (511.811459ms)
+✔ probe: a log of multibyte names over many chunks (207.744583ms)
+✔ probe: no tail command: the failure is seen, and the app goes on (502.03975ms)
+✔ probe: no grep command: the failure is seen, and the app goes on (414.672458ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1242.053334
+
+✖ failing tests:
+
+test at tests/probe/task3.test.js:44:1
+✖ probe: no grep command: the failure is seen, and the app goes on (511.811459ms)
+  AssertionError [ERR_ASSERTION]: the failure is seen (status 200, cut false, hung false)
+      at TestContext.<anonymous> (tests/probe/task3.test.js:50:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

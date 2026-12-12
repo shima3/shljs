@@ -1,0 +1,82 @@
+✔ no text files yet (530.113801ms)
+✔ one text file: its name is in the lines (75.118339ms)
+✔ names with blanks and a leading - (46.270862ms)
+✔ TEXT that looks like an option (50.21669ms)
+✔ TEXT is not a pattern (41.42305ms)
+✖ TEXT with a line break finds nothing, as no line has one (18.186071ms)
+✔ TEXT is not run (29.807858ms)
+✔ the search stops when the client goes away (1555.030064ms)
+✔ names with blanks, a leading -, a line break and quotes are one line each (512.150626ms)
+✔ a log that is there when the app starts is kept (683.896967ms)
+✔ an empty q is as no q (22.189996ms)
+✔ TEXT that looks like an option (3049.352836ms)
+✔ TEXT is not a pattern (4553.402694ms)
+✖ TEXT with a line break picks nothing, as no line has one (1522.309749ms)
+✔ TEXT is not run (912.486594ms)
+✔ two clients follow at once (20.697206ms)
+✔ following stops when the client goes away (112.718845ms)
+✔ the lines found, in order (567.097131ms)
+✔ nothing found (24.663954ms)
+✔ no q, or an empty one (20.278732ms)
+✔ the log is made when the app starts, and has a line for each upload (476.345574ms)
+✔ GET /log sends the lines there, then the new ones (55.292198ms)
+✔ GET /log?q=TEXT sends only the lines that have TEXT (108.921728ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 21
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11566.126284
+
+✖ failing tests:
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task3.test.js:50:1
+✖ TEXT with a line break finds nothing, as no line has one (18.186071ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   body: '-e.txt:1:dash apple\n' +
+  +     'fruit.txt:1:apple\n' +
+  +     'fruit.txt:2:cherry\n' +
+  +     'my notes.txt:1:blank apple\n' +
+  +     'only.txt:1:apple\n',
+  -   body: '',
+      status: 200
+    }
+  
+      at TestContext.<anonymous> (file:///home/shima/shljs/experiments/ai-compare/tests/hidden/task3.test.js:52:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { status: 200, body: '-e.txt:1:dash apple\nfruit.txt:1:apple\nfruit.txt:2:cherry\nmy notes.txt:1:blank apple\nonly.txt:1:apple\n' },
+    expected: { status: 200, body: '' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task4.test.js:73:1
+✖ TEXT with a line break picks nothing, as no line has one (1522.309749ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   't16cfc1cd4872apple',
+  +   't16cfc1cd4872cherry'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///home/shima/shljs/experiments/ai-compare/tests/hidden/task4.test.js:75:10)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 't16cfc1cd4872apple', 't16cfc1cd4872cherry' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

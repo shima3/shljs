@@ -1,0 +1,55 @@
+✔ no text files yet (418.016151ms)
+✔ one text file: its name is in the lines (67.806181ms)
+✔ names with blanks and a leading - (43.234478ms)
+✔ TEXT that looks like an option (93.508771ms)
+✔ TEXT is not a pattern (91.647693ms)
+✔ TEXT with a line break finds nothing, as no line has one (12.217552ms)
+✔ TEXT is not run (28.897851ms)
+✔ the search stops when the client goes away (1563.66095ms)
+✔ names with blanks, a leading -, a line break and quotes are one line each (435.531939ms)
+✔ a log that is there when the app starts is kept (676.133222ms)
+✔ an empty q is as no q (21.51864ms)
+✔ TEXT that looks like an option (3083.965733ms)
+✔ TEXT is not a pattern (5678.503921ms)
+✖ TEXT with a line break picks nothing, as no line has one (71.448703ms)
+✔ TEXT is not run (953.311762ms)
+✔ two clients follow at once (67.850941ms)
+✔ following stops when the client goes away (162.855378ms)
+✔ the lines found, in order (440.965073ms)
+✔ nothing found (16.169905ms)
+✔ no q, or an empty one (17.770285ms)
+✔ the log is made when the app starts, and has a line for each upload (408.08717ms)
+✔ GET /log sends the lines there, then the new ones (47.106631ms)
+✔ GET /log?q=TEXT sends only the lines that have TEXT (90.644405ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 22
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11683.743554
+
+✖ failing tests:
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task4.test.js:73:1
+✖ TEXT with a line break picks nothing, as no line has one (71.448703ms)
+  TypeError [Error]: terminated
+      at Fetch.onAborted (node:internal/deps/undici/undici:13966:53)
+      at Fetch.emit (node:events:514:28)
+      at Fetch.terminate (node:internal/deps/undici/undici:13096:14)
+      at Object.onError (node:internal/deps/undici/undici:14100:38)
+      at Request.onError (node:internal/deps/undici/undici:3165:31)
+      at Object.errorRequest (node:internal/deps/undici/undici:1957:17)
+      at Socket.onHttpSocketClose (node:internal/deps/undici/undici:7921:14)
+      at Socket.emit (node:events:526:24)
+      at TCP.<anonymous> (node:net:362:12) {
+    [cause]: Error [SocketError]: other side closed
+        at Socket.onHttpSocketEnd (node:internal/deps/undici/undici:7894:26)
+        at Socket.emit (node:events:526:24)
+        at endReadableNT (node:internal/streams/readable:1965:12)
+        at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+      code: 'UND_ERR_SOCKET',
+      socket: { localAddress: '127.0.0.1', localPort: 48356, remoteAddress: '127.0.0.1', remotePort: 45479, remoteFamily: 'IPv4', timeout: undefined, bytesWritten: 478, bytesRead: 428 }
+    }
+  }

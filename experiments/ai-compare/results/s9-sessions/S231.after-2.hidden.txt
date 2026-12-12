@@ -1,0 +1,16 @@
+✔ names with blanks and a leading - (403.493551ms)
+✔ a name with * is not a pattern (22.315965ms)
+✔ a refused name (7.56482ms)
+✔ a missing file among others gives 404 and no zip (6.298133ms)
+✔ the zip stops when the client goes away (923.173747ms)
+✔ a zip of two files (381.70388ms)
+✔ no name (3.608462ms)
+✔ a file that does not exist (3.84286ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1567.412897

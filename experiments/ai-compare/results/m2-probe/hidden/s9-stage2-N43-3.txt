@@ -1,0 +1,126 @@
+✔ no text files yet (145.216584ms)
+✔ one text file: its name is in the lines (10.01275ms)
+✔ names with blanks and a leading - (17.247125ms)
+✔ TEXT that looks like an option (20.138125ms)
+✔ TEXT is not a pattern (45.386542ms)
+✔ TEXT with a line break finds nothing, as no line has one (2.118584ms)
+✔ TEXT is not run (47.400333ms)
+✔ the search stops when the client goes away (453.458416ms)
+✔ names with blanks, a leading -, a line break and quotes are one line each (152.852916ms)
+✔ a log that is there when the app starts is kept (450.467958ms)
+✖ an empty q is as no q (6.049916ms)
+✖ TEXT that looks like an option (6.880292ms)
+✖ TEXT is not a pattern (5.494333ms)
+✔ TEXT with a line break picks nothing, as no line has one (1508.623708ms)
+✔ TEXT is not run (29.459667ms)
+✖ two clients follow at once (8.714333ms)
+✖ following stops when the client goes away (5.674208ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 12
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2333.187292
+
+✖ failing tests:
+
+test at tests/hidden/task4.test.js:50:1
+✖ an empty q is as no q (6.049916ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + null
+  - 'my notes.txt'
+  
+      at TestContext.<anonymous> (tests/hidden/task4.test.js:54:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'my notes.txt',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/hidden/task4.test.js:60:1
+✖ TEXT that looks like an option (6.880292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'tcc352f9996b5-v.txt'
+  - ]
+  
+      at TestContext.<anonymous> (tests/hidden/task4.test.js:62:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'tcc352f9996b5-v.txt' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/hidden/task4.test.js:66:1
+✖ TEXT is not a pattern (5.494333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   't28194805b02ba.c'
+  - ]
+  
+      at TestContext.<anonymous> (tests/hidden/task4.test.js:68:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 't28194805b02ba.c' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/hidden/task4.test.js:88:1
+✖ two clients follow at once (8.714333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + null
+  - 'tde8019dfc3da.txt'
+  
+      at TestContext.<anonymous> (tests/hidden/task4.test.js:94:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'tde8019dfc3da.txt',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/hidden/task4.test.js:102:1
+✖ following stops when the client goes away (5.674208ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to: null
+      at TestContext.<anonymous> (tests/hidden/task4.test.js:108:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: null,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }

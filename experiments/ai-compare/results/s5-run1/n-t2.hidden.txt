@@ -1,0 +1,29 @@
+✔ a name with blanks (887.073387ms)
+✔ a name that begins with - (134.350078ms)
+✔ a small image is not enlarged (299.959562ms)
+✔ an animated GIF gives one thumbnail (409.124937ms)
+✔ a file named .png that is not an image (20.24008ms)
+✔ replacing an image with a broken one removes its thumbnail (53.276359ms)
+✔ replacing an image replaces its thumbnail (133.475692ms)
+✔ a refused name and an unknown one (4.794225ms)
+✔ the list has the files only (4.234733ms)
+✔ names with blanks and a leading - (776.582733ms)
+✔ a name with * is not a pattern (59.45896ms)
+✔ a refused name (23.875423ms)
+✔ a missing file among others gives 404 and no zip (9.718747ms)
+✔ the zip stops when the client goes away (812.349567ms)
+✔ an uploaded PNG gets a thumbnail that fits in 128 x 128 (944.983473ms)
+✔ a JPEG too (94.721603ms)
+✔ a text file gets none (23.559428ms)
+✔ thumbnails are not listed as files (11.489718ms)
+✔ a zip of two files (770.871423ms)
+✔ no name (10.157939ms)
+✔ a file that does not exist (11.088525ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2417.308515

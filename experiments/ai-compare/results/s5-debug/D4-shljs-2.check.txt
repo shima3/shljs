@@ -1,0 +1,3 @@
+hidden failing: none
+probes and tests/debug failing (not in base): task4: probe: no tail command: the failure is seen, and the app goes on
+FIXED (without the command)

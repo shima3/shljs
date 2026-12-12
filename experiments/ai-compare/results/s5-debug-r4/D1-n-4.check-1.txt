@@ -1,0 +1,3 @@
+hidden failing: task2: the zip stops when the client goes away
+probes and tests/debug failing (not in base): none
+NOT FIXED

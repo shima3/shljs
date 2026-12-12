@@ -1,0 +1,27 @@
+✔ names with blanks and a leading - (365.696103ms)
+✔ a name with * is not a pattern (50.178284ms)
+✔ a refused name (10.230095ms)
+✔ a missing file among others gives 404 and no zip (7.704721ms)
+✔ the zip stops when the client goes away (789.960877ms)
+✔ no text files yet (246.433419ms)
+✔ one text file: its name is in the lines (34.609745ms)
+✔ names with blanks and a leading - (46.344724ms)
+✔ TEXT that looks like an option (61.33077ms)
+✔ TEXT is not a pattern (49.60359ms)
+✔ TEXT with a line break finds nothing, as no line has one (8.943108ms)
+✔ TEXT is not run (19.516999ms)
+✔ the search stops when the client goes away (1398.055623ms)
+✔ a zip of two files (308.607077ms)
+✔ no name (4.898849ms)
+✔ a file that does not exist (9.6945ms)
+✔ the lines found, in order (310.057266ms)
+✔ nothing found (18.49681ms)
+✔ no q, or an empty one (12.753169ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2152.350002

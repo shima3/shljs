@@ -1,0 +1,14 @@
+{
+  "way": "shljs",
+  "task": 3,
+  "tasks": "3",
+  "dir": "/home/shima/ai-compare-runs/s9-stage3/S34-4",
+  "prev": "",
+  "date": "2026-12-09T02:47:57Z",
+  "node": "v24.23.0",
+  "shljs": "0.3.0",
+  "shljs_from": "npm",
+  "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+  "model": "claude-opus-5-5",
+  "reference_sections": "all"
+}

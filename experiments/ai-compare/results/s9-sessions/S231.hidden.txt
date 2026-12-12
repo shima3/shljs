@@ -1,0 +1,69 @@
+✔ a name with blanks (797.160471ms)
+✔ a name that begins with - (97.565705ms)
+✔ a small image is not enlarged (66.080526ms)
+✔ an animated GIF gives one thumbnail (139.141081ms)
+✔ a file named .png that is not an image (48.944701ms)
+✔ replacing an image with a broken one removes its thumbnail (96.98541ms)
+✔ replacing an image replaces its thumbnail (156.902ms)
+✔ a refused name and an unknown one (5.021549ms)
+✔ the list has the files only (7.671622ms)
+✔ names with blanks and a leading - (716.950188ms)
+✔ a name with * is not a pattern (35.790235ms)
+✔ a refused name (19.6285ms)
+✔ a missing file among others gives 404 and no zip (15.999337ms)
+✔ the zip stops when the client goes away (944.123169ms)
+✔ no text files yet (598.955892ms)
+✔ one text file: its name is in the lines (53.155658ms)
+✔ names with blanks and a leading - (68.6359ms)
+✔ TEXT that looks like an option (87.852304ms)
+✔ TEXT is not a pattern (74.940535ms)
+✖ TEXT with a line break finds nothing, as no line has one (33.166461ms)
+✔ TEXT is not run (37.049822ms)
+✔ the search stops when the client goes away (1479.345508ms)
+✔ an uploaded PNG gets a thumbnail that fits in 128 x 128 (877.251953ms)
+✔ a JPEG too (87.361109ms)
+✔ a text file gets none (24.771748ms)
+✔ thumbnails are not listed as files (8.106118ms)
+✔ a zip of two files (691.346049ms)
+✔ no name (13.593661ms)
+✔ a file that does not exist (9.631102ms)
+✔ the lines found, in order (657.960789ms)
+✔ nothing found (29.099303ms)
+✔ no q, or an empty one (8.953209ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 31
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2758.192464
+
+✖ failing tests:
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task3.test.js:50:1
+✖ TEXT with a line break finds nothing, as no line has one (33.166461ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   body: '-e.txt:1:dash apple\n' +
+  +     'fruit.txt:1:apple\n' +
+  +     'fruit.txt:2:cherry\n' +
+  +     'my notes.txt:1:blank apple\n' +
+  +     'only.txt:1:apple\n',
+  -   body: '',
+      status: 200
+    }
+  
+      at TestContext.<anonymous> (file:///home/shima/shljs/experiments/ai-compare/tests/hidden/task3.test.js:52:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { status: 200, body: '-e.txt:1:dash apple\nfruit.txt:1:apple\nfruit.txt:2:cherry\nmy notes.txt:1:blank apple\nonly.txt:1:apple\n' },
+    expected: { status: 200, body: '' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

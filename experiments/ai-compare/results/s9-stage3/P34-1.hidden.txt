@@ -1,0 +1,31 @@
+✔ no text files yet (467.778001ms)
+✔ one text file: its name is in the lines (32.368085ms)
+✔ names with blanks and a leading - (34.022863ms)
+✔ TEXT that looks like an option (71.391085ms)
+✔ TEXT is not a pattern (74.020347ms)
+✔ TEXT with a line break finds nothing, as no line has one (19.511649ms)
+✔ TEXT is not run (23.424298ms)
+✔ the search stops when the client goes away (1471.601231ms)
+✔ names with blanks, a leading -, a line break and quotes are one line each (544.025723ms)
+✔ a log that is there when the app starts is kept (538.584469ms)
+✔ an empty q is as no q (23.378999ms)
+✔ TEXT that looks like an option (3096.560917ms)
+✔ TEXT is not a pattern (4631.845885ms)
+✔ TEXT with a line break picks nothing, as no line has one (1563.036238ms)
+✔ TEXT is not run (931.867167ms)
+✔ two clients follow at once (71.005552ms)
+✔ following stops when the client goes away (273.493744ms)
+✔ the lines found, in order (515.170793ms)
+✔ nothing found (26.233964ms)
+✔ no q, or an empty one (13.577126ms)
+✔ the log is made when the app starts, and has a line for each upload (493.59337ms)
+✔ GET /log sends the lines there, then the new ones (74.494745ms)
+✔ GET /log?q=TEXT sends only the lines that have TEXT (99.238524ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11904.634892

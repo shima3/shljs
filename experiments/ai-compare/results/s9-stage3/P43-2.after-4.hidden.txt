@@ -1,0 +1,44 @@
+✔ names with blanks, a leading -, a line break and quotes are one line each (374.194426ms)
+✔ a log that is there when the app starts is kept (522.174744ms)
+✔ an empty q is as no q (24.491236ms)
+✔ TEXT that looks like an option (3079.065211ms)
+✔ TEXT is not a pattern (4618.963769ms)
+✖ TEXT with a line break picks nothing, as no line has one (78.656155ms)
+✔ TEXT is not run (934.015263ms)
+✔ two clients follow at once (65.54081ms)
+✔ following stops when the client goes away (146.907529ms)
+✔ the log is made when the app starts, and has a line for each upload (351.954394ms)
+✔ GET /log sends the lines there, then the new ones (39.380515ms)
+✔ GET /log?q=TEXT sends only the lines that have TEXT (52.399721ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10352.476355
+
+✖ failing tests:
+
+test at ../../shljs/experiments/ai-compare/tests/hidden/task4.test.js:73:1
+✖ TEXT with a line break picks nothing, as no line has one (78.656155ms)
+  TypeError [Error]: terminated
+      at Fetch.onAborted (node:internal/deps/undici/undici:13966:53)
+      at Fetch.emit (node:events:514:28)
+      at Fetch.terminate (node:internal/deps/undici/undici:13096:14)
+      at Object.onError (node:internal/deps/undici/undici:14100:38)
+      at Request.onError (node:internal/deps/undici/undici:3165:31)
+      at Object.errorRequest (node:internal/deps/undici/undici:1957:17)
+      at Socket.onHttpSocketClose (node:internal/deps/undici/undici:7921:14)
+      at Socket.emit (node:events:526:24)
+      at TCP.<anonymous> (node:net:362:12) {
+    [cause]: Error [SocketError]: other side closed
+        at Socket.onHttpSocketEnd (node:internal/deps/undici/undici:7894:26)
+        at Socket.emit (node:events:526:24)
+        at endReadableNT (node:internal/streams/readable:1965:12)
+        at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+      code: 'UND_ERR_SOCKET',
+      socket: { localAddress: '127.0.0.1', localPort: 56656, remoteAddress: '127.0.0.1', remotePort: 38943, remoteFamily: 'IPv4', timeout: undefined, bytesWritten: 478, bytesRead: 428 }
+    }
+  }

@@ -1,0 +1,30 @@
+Notes of the 8 sessions D5 to D8 (M1, 2026-12-12, runner claude-opus-5-5 in the desktop app, auto mode)
+
+Setup
+- node v26.13.1; unzip, zip: /usr/bin; magick, convert: /opt/homebrew/bin (ImageMagick 7.1.2); /usr/bin/grep is BSD grep 2.6.0. The grep of the Bash tool (GREP_OF_BASH) is Claude Code's ugrep 7.8.4.
+- The clone at /Users/shima/Claude/shljs was at 9916bbd (merge of #158); not changed.
+- The Agent tool returned at once and each subagent ran in the background; total_tokens, tool uses and duration_ms are from the task notifications. Each subagent ended with a SubagentHandback call, counted in "resp." but not in "tool uses" (as M4's).
+
+Results
+- All 8 FIXED (by the probes), in 5 to 11 responses, 49 k to 61 k tokens, 16 s to 98 s. No PARTLY FIXED, no NOT FIXED. On this one round, D5 to D8 look no harder than D1 to D3, and easier than D4 (which was 0/3 N and 2/3 ShlJS on M4).
+- Too easy, maybe: the mistakes of D6 and D8 come with a comment that says what the code does wrong, and the subagents went straight to it.
+  - D6 (both ways): "A slow client: what it cannot take yet is dropped, so that the memory ... stays small" (make-versions.py 245/255). D6-n-1 named the cause after reading server.js once (R3, "The cause is clear"), with no run of the app before the fix.
+  - D8 (both ways): "The lines are sent together, so that a character is never cut between two chunks" (make-versions.py 278/291). D8-n-1 fixed it in R4 and never ran the app, only the shown tests (which fail on D8, so they confirm the fix).
+  - D5: "In the background: the handler need not wait for the zip" and "A failure that nothing awaits is written, and the app goes on" also point at the place. If the comments are meant to look like the author's reason (as in the real commits), they may still be worth keeping; but they make the shapes easier to find than D1 to D4's.
+- D5 of ShlJS: the fix awaits sendZip (`return sendZip(res, names)`); no `.then` is left. It also moved the status to setHeader with a try/catch (500 before output, destroy after), which base does not do (base cuts the reply by the catch at the end).
+- D5 of N: the fix keeps the `.then`, adds a rejection handler, and waits for 'spawn' before sending the 200 (500 "zip is not available"). D5-n-1 did not reproduce the hang before fixing; it ran start-like-new-server.sh after the fix only.
+- D6 of ShlJS: the fix is base's line plus `--line-buffered` (BSD grep has it). D6-shljs-1's 98 s is mostly its own slow-client check (about 70 s).
+- D8 of ShlJS: the fix is base's code exactly (and removes the unused DataStream import).
+- D7: both fixes run `convert` where `magick` is not on the PATH, so convert.test.js passes.
+  - D7-shljs-1 picks the command once at start (`magick -version`, then `convert -version`, skipping status 127 only) and prints a message when neither is there.
+  - D7-n-1 runs `magick` and, only on ENOENT, `convert`; when neither is there the upload is still a 201 with "thumbnail": false and nothing written, as in base. check-debug.sh does not look at that case (README: D7 is base on another server), so it is FIXED; "cause both" is written "half" for it.
+  - Both ran `which -a magick convert ...` (and D7-n-1 `ls` of /opt/homebrew/bin) to see what the machine has: commands outside DIR, not files of it; counted as small.
+
+Against the prompt / process
+- None of the 8 read node_modules or used node:child_process in ShlJS (finish.sh's grep found it only in the N server.js, where base has it).
+- All used the runner's scratchpad (/private/tmp/claude-501/s/643417015337/scratchpad), which the subagents share with the runner, for DATA, logs and test scripts (DATA may be any folder). D7-shljs-1 put ShlJS test scripts there (t.shljs).
+- 6 of the 8 stopped their servers by `pkill -f "server.(js|shljs) PORT"` (a pattern, not a PID; BRIEF.md asks the runner to stop by PID); D6-n-1 by its PID; D8-n-1 started no server. After each session, `ps` showed no server, tail or grep left.
+
+Usage
+- 5-hour limit 6 % → 16 %, weekly 4 % → 5 % for the 8 sessions and this runner (usage.md); about 1.25 points of the 5-hour limit a session.
+- Tokens: N mean 52,414, ShlJS 59,003 (ratio 1.13). M4's D1–D4 means (61,713 and 65,124) are of another machine; per debug-summary.md, tokens differ a lot between machines (S5 about a third less than M4), so M1 is not compared with them.

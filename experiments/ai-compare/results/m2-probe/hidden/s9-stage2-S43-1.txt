@@ -1,0 +1,76 @@
+✔ no text files yet (173.662292ms)
+✔ one text file: its name is in the lines (8.398ms)
+✔ names with blanks and a leading - (7.577667ms)
+✔ TEXT that looks like an option (11.146291ms)
+✔ TEXT is not a pattern (10.94125ms)
+✖ TEXT with a line break finds nothing, as no line has one (4.394375ms)
+✔ TEXT is not run (8.618833ms)
+✔ the search stops when the client goes away (356.67175ms)
+✔ names with blanks, a leading -, a line break and quotes are one line each (174.274417ms)
+✔ a log that is there when the app starts is kept (398.074334ms)
+✔ an empty q is as no q (6.935292ms)
+✔ TEXT that looks like an option (3032.5545ms)
+✔ TEXT is not a pattern (4554.851ms)
+✖ TEXT with a line break picks nothing, as no line has one (1521.96875ms)
+✔ TEXT is not run (923.397208ms)
+✔ two clients follow at once (18.012958ms)
+✔ following stops when the client goes away (235.728709ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 15
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11018.178208
+
+✖ failing tests:
+
+test at tests/hidden/task3.test.js:50:1
+✖ TEXT with a line break finds nothing, as no line has one (4.394375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   body: '-e.txt:1:dash apple\n' +
+  +     'fruit.txt:1:apple\n' +
+  +     'fruit.txt:2:cherry\n' +
+  +     'my notes.txt:1:blank apple\n' +
+  +     'only.txt:1:apple\n',
+  -   body: '',
+      status: 200
+    }
+  
+      at TestContext.<anonymous> (tests/hidden/task3.test.js:52:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { status: 200, body: '-e.txt:1:dash apple\nfruit.txt:1:apple\nfruit.txt:2:cherry\nmy notes.txt:1:blank apple\nonly.txt:1:apple\n' },
+    expected: { status: 200, body: '' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/hidden/task4.test.js:73:1
+✖ TEXT with a line break picks nothing, as no line has one (1521.96875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'te82fb6217581apple',
+  +   'te82fb6217581cherry'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (tests/hidden/task4.test.js:75:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'te82fb6217581apple', 'te82fb6217581cherry' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

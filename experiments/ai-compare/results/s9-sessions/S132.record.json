@@ -1,0 +1,13 @@
+{
+  "way": "shljs",
+  "task": 1,
+  "tasks": "1",
+  "dir": "/home/shima/ai-compare-runs/s9-sessions/S132",
+  "prev": "",
+  "date": "2026-12-08T14:43:48Z",
+  "node": "v24.23.0",
+  "shljs": "0.3.0",
+  "shljs_from": "npm",
+  "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+  "model": "claude-opus-5-5"
+}

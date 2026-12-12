@@ -1,0 +1,62 @@
+✔ probe: a name with % (204.738542ms)
+✔ probe: no magick command: the upload is answered, and the app goes on (489.123041ms)
+✖ probe: no zip command: the failure is seen, and the app goes on (3521.378208ms)
+✖ probe: multibyte lines over many chunks (30184.401167ms)
+✖ probe: a large output is all sent (30020.623792ms)
+✖ probe: no grep command: the failure is seen, and the app goes on (3521.250125ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 2
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 63883.26975
+
+✖ failing tests:
+
+test at tests/probe/task2.test.js:10:1
+✖ probe: no zip command: the failure is seen, and the app goes on (3521.378208ms)
+  AssertionError [ERR_ASSERTION]: the failure is seen (status 200, cut false, hung true)
+      at TestContext.<anonymous> (tests/probe/task2.test.js:16:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/probe/task3.test.js:19:1
+✖ probe: multibyte lines over many chunks (30184.401167ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/probe/task3.test.js:31:1
+✖ probe: a large output is all sent (30020.623792ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/probe/task3.test.js:44:1
+✖ probe: no grep command: the failure is seen, and the app goes on (3521.250125ms)
+  AssertionError [ERR_ASSERTION]: the failure is seen (status 200, cut false, hung true)
+      at TestContext.<anonymous> (tests/probe/task3.test.js:50:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

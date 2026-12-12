@@ -1,0 +1,7 @@
+hidden failing: regex: re=\( is not a BRE: the failure is seen
+regex: re=a\{1 is not a BRE: the failure is seen
+probes and tests/debug failing (not in base): failing: a file that cannot be read: the failure is seen
+failing: a grep that fails (status 2): the failure is seen, or the lines are right
+task3: probe: no grep command: the failure is seen, and the app goes on
+task4: probe: no grep command: the failure is seen, and the app goes on
+NOT FIXED

@@ -1,0 +1,11 @@
+{
+  "way": "shljs",
+  "task": 2,
+  "dir": "/home/shima/ai-trials/s5-run1/shljs-t2",
+  "prev": "/home/shima/ai-trials/s5-run1/shljs-t1",
+  "date": "2026-12-08T00:04:53Z",
+  "node": "v22.22.1",
+  "shljs": "0.2.0",
+  "os": "Linux 6.18.58.1-microsoft-standard-WSL2",
+  "model": "claude-opus-5-5"
+}

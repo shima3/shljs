@@ -1,0 +1,59 @@
+✔ a name with blanks (213.354917ms)
+✔ a name that begins with - (26.528875ms)
+✔ a small image is not enlarged (21.35ms)
+✔ an animated GIF gives one thumbnail (40.087292ms)
+✔ a file named .png that is not an image (13.668666ms)
+✔ replacing an image with a broken one removes its thumbnail (31.988ms)
+✔ replacing an image replaces its thumbnail (63.948042ms)
+✔ a refused name and an unknown one (1.063709ms)
+✔ the list has the files only (0.805708ms)
+✔ names with blanks and a leading - (205.963792ms)
+✔ a name with * is not a pattern (8.671166ms)
+✔ a refused name (1.901ms)
+✔ a missing file among others gives 404 and no zip (4.315792ms)
+✔ the zip stops when the client goes away (181.579208ms)
+✔ no text files yet (181.85825ms)
+✔ one text file: its name is in the lines (13.605375ms)
+✔ names with blanks and a leading - (11.093ms)
+✔ TEXT that looks like an option (12.723875ms)
+✔ TEXT is not a pattern (18.6485ms)
+✖ TEXT with a line break finds nothing, as no line has one (6.714583ms)
+✔ TEXT is not run (12.491417ms)
+✔ the search stops when the client goes away (363.054792ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 21
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 790.637458
+
+✖ failing tests:
+
+test at tests/hidden/task3.test.js:50:1
+✖ TEXT with a line break finds nothing, as no line has one (6.714583ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   body: '-e.txt:1:dash apple\n' +
+  +     'fruit.txt:1:apple\n' +
+  +     'fruit.txt:2:cherry\n' +
+  +     'my notes.txt:1:blank apple\n' +
+  +     'only.txt:1:apple\n',
+  -   body: '',
+      status: 200
+    }
+  
+      at TestContext.<anonymous> (tests/hidden/task3.test.js:52:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { status: 200, body: '-e.txt:1:dash apple\nfruit.txt:1:apple\nfruit.txt:2:cherry\nmy notes.txt:1:blank apple\nonly.txt:1:apple\n' },
+    expected: { status: 200, body: '' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,30 @@
+✔ a name with blanks (182.692042ms)
+✔ a name that begins with - (25.1545ms)
+✔ a small image is not enlarged (21.193916ms)
+✔ an animated GIF gives one thumbnail (33.245667ms)
+✔ a file named .png that is not an image (4.678209ms)
+✔ replacing an image with a broken one removes its thumbnail (20.610833ms)
+✔ replacing an image replaces its thumbnail (43.200333ms)
+✔ a refused name and an unknown one (1.075625ms)
+✔ the list has the files only (0.772541ms)
+✔ names with blanks and a leading - (176.438666ms)
+✔ a name with * is not a pattern (7.127333ms)
+✔ a refused name (1.346166ms)
+✔ a missing file among others gives 404 and no zip (1.295125ms)
+✔ the zip stops when the client goes away (157.015792ms)
+✔ no text files yet (151.674458ms)
+✔ one text file: its name is in the lines (10.80625ms)
+✔ names with blanks and a leading - (19.067667ms)
+✔ TEXT that looks like an option (31.579542ms)
+✔ TEXT is not a pattern (63.272958ms)
+✔ TEXT with a line break finds nothing, as no line has one (2.279917ms)
+✔ TEXT is not run (45.2445ms)
+✔ the search stops when the client goes away (341.360084ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 823.562583

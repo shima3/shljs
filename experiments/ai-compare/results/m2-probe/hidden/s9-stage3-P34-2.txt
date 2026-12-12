@@ -1,0 +1,25 @@
+✔ no text files yet (174.907542ms)
+✔ one text file: its name is in the lines (8.157ms)
+✔ names with blanks and a leading - (7.868042ms)
+✔ TEXT that looks like an option (10.053708ms)
+✔ TEXT is not a pattern (14.947625ms)
+✔ TEXT with a line break finds nothing, as no line has one (2.077833ms)
+✔ TEXT is not run (11.438583ms)
+✔ the search stops when the client goes away (377.883708ms)
+✔ names with blanks, a leading -, a line break and quotes are one line each (179.210083ms)
+✔ a log that is there when the app starts is kept (420.184583ms)
+✔ an empty q is as no q (7.995875ms)
+✔ TEXT that looks like an option (3031.807ms)
+✔ TEXT is not a pattern (4547.893292ms)
+✔ TEXT with a line break picks nothing, as no line has one (1515.782875ms)
+✔ TEXT is not run (920.8785ms)
+✔ two clients follow at once (16.985ms)
+✔ following stops when the client goes away (231.653542ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11021.842958

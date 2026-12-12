@@ -1,0 +1,92 @@
+✔ a name with blanks (213.6245ms)
+✔ a name that begins with - (23.119459ms)
+✔ a small image is not enlarged (16.707875ms)
+✔ an animated GIF gives one thumbnail (28.43625ms)
+✔ a file named .png that is not an image (8.468375ms)
+✔ replacing an image with a broken one removes its thumbnail (24.686792ms)
+✔ replacing an image replaces its thumbnail (39.410708ms)
+✔ a refused name and an unknown one (0.888625ms)
+✔ the list has the files only (0.690417ms)
+✖ names with blanks and a leading - (60191.486667ms)
+✖ a name with * is not a pattern (60002.996375ms)
+✔ a refused name (10.633708ms)
+✔ a missing file among others gives 404 and no zip (3.659625ms)
+✖ the zip stops when the client goes away (60001.998125ms)
+✔ no text files yet (178.6935ms)
+✖ one text file: its name is in the lines (5008.166333ms)
+✖ names with blanks and a leading - (5016.090334ms)
+✖ TEXT that looks like an option (5012.253875ms)
+✖ TEXT is not a pattern (5011.757875ms)
+✔ TEXT with a line break finds nothing, as no line has one (11.015833ms)
+✖ TEXT is not run (5003.385166ms)
+✖ the search stops when the client goes away (5317.920167ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 13
+ℹ fail 6
+ℹ cancelled 3
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 180420.809166
+
+✖ failing tests:
+
+test at tests/hidden/task2.test.js:22:1
+✖ names with blanks and a leading - (60191.486667ms)
+  'test timed out after 60000ms'
+
+test at tests/hidden/task2.test.js:29:1
+✖ a name with * is not a pattern (60002.996375ms)
+  'test timed out after 60000ms'
+
+test at tests/hidden/task2.test.js:44:1
+✖ the zip stops when the client goes away (60001.998125ms)
+  'test timed out after 60000ms'
+
+test at tests/hidden/task3.test.js:22:1
+✖ one text file: its name is in the lines (5008.166333ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/hidden/task3.test.js:27:1
+✖ names with blanks and a leading - (5016.090334ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/hidden/task3.test.js:36:1
+✖ TEXT that looks like an option (5012.253875ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/hidden/task3.test.js:42:1
+✖ TEXT is not a pattern (5011.757875ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/hidden/task3.test.js:56:1
+✖ TEXT is not run (5003.385166ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests/hidden/task3.test.js:66:1
+✖ the search stops when the client goes away (5317.920167ms)
+  TimeoutError: The operation was aborted due to timeout
+      at new DOMException (node:internal/per_context/domexception:79:18)
+      at Timeout._onTimeout (node:internal/abort_controller:212:9)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
