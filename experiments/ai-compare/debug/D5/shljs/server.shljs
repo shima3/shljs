@@ -33,7 +33,10 @@ async function thumbnail(name) {
   // the first frame of a GIF.
   try {
     $ magick '-[0]' -thumbnail '128x128>' `png:${tmp}` < ${join(files, name)} 2> /dev/null
-  } catch {
+  } catch (e) {
+    // A failure (magick not on the PATH, or a file it cannot read) is
+    // written; the upload still succeeds.
+    console.error(`thumbnail of ${JSON.stringify(name)}: ${e.message}`);
     $ rm -f ${tmp}
     return false;
   }

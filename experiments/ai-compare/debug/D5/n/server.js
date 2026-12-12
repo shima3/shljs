@@ -37,8 +37,17 @@ async function thumbnail(name) {
     const child = spawn("magick", ["-[0]", "-thumbnail", "128x128>", `png:${tmp}`], {
       stdio: [input.fd, "ignore", "ignore"],
     });
-    child.on("error", () => done(false));
-    child.on("close", (code) => done(code === 0));
+    // A failure (magick not on the PATH, or a file it cannot read) is
+    // written; the upload still succeeds.
+    child.on("error", (e) => {
+      console.error(`thumbnail of ${JSON.stringify(name)}: ${e.message}`);
+      done(false);
+    });
+    // After "error", "close" comes too, with a code below 0.
+    child.on("close", (code, signal) => {
+      if (code > 0 || signal) console.error(`thumbnail of ${JSON.stringify(name)}: magick: ${signal ?? `status ${code}`}`);
+      done(code === 0);
+    });
   }).finally(() => input.close());
   if (!ok) {
     await rm(tmp, { force: true });

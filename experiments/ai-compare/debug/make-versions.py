@@ -260,8 +260,29 @@ versions = {
     },
     # D7 (jsdom/jsdom@05eb709a6): a command started by a name that the new
     # server does not have (npm, not npm.cmd, on Windows). The new server has
-    # ImageMagick 6: "convert", no "magick". The code is that of base.
-    "D7": {"n": [], "shljs": []},
+    # ImageMagick 6: "convert", no "magick". The code is that of base before
+    # its task 1 was fixed (PLAN 5.37, the review experiment, 2026-12-13): a
+    # failure of magick is not written, as for a file it cannot read.
+    "D7": {
+        "n": [('''    // A failure (magick not on the PATH, or a file it cannot read) is
+    // written; the upload still succeeds.
+    child.on("error", (e) => {
+      console.error(`thumbnail of ${JSON.stringify(name)}: ${e.message}`);
+      done(false);
+    });
+    // After "error", "close" comes too, with a code below 0.
+    child.on("close", (code, signal) => {
+      if (code > 0 || signal) console.error(`thumbnail of ${JSON.stringify(name)}: magick: ${signal ?? `status ${code}`}`);
+      done(code === 0);
+    });''', '''    child.on("error", () => done(false));
+    child.on("close", (code) => done(code === 0));''')],
+        "shljs": [('''  } catch (e) {
+    // A failure (magick not on the PATH, or a file it cannot read) is
+    // written; the upload still succeeds.
+    console.error(`thumbnail of ${JSON.stringify(name)}: ${e.message}`);
+    $ rm -f ${tmp}''', '''  } catch {
+    $ rm -f ${tmp}''')],
+    },
     # D8 (jgraph/drawio-desktop@981e0ee91): the whole output is collected
     # before it is sent; "tail -f" never ends, so nothing comes.
     "D8": {
