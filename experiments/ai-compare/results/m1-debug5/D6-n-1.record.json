@@ -1,0 +1,15 @@
+{
+  "bug": "D6",
+  "way": "n",
+  "dir": "/Users/shima/ai-compare-runs/m1-debug5/D6-n-1",
+  "date": "2026-12-12T13:05:19Z",
+  "node": "v26.13.1",
+  "shljs": "none",
+  "shljs_from": "npm",
+  "os": "Darwin 25.5.0",
+  "model": "claude-opus-5-5",
+  "reference_sections": "none",
+  "missing": "",
+  "grep_of_path": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD",
+  "grep_of_bash": "ugrep 7.8.4 aarch64-apple-macosx +neon/AArch64; -P:pcre2jit; -z:zlib,bzip2,zstd,brotli,7z,tar/pax/cpio/zip"
+}
