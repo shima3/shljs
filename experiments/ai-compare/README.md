@@ -566,6 +566,11 @@ that runs `magick` by its full path fails (M1's review of
 shima3/shljs#158). It is skipped where the machine has no `convert`. Checked
 on Linux (WSL 2, Ubuntu; S5): each of D5 to D8 is NOT FIXED in N and in
 ShlJS, and `base` is FIXED but for D7; and on macOS (M1).
+The first sessions of D5 to D8, once each in N and ShlJS on M1, are in
+`results/m1-debug5` (2026-12-12): all 8 FIXED (PLAN 5.37). D5, D6 and
+D8 once each again, without the comments next to the mistakes
+(shima3/shljs#160), are in `results/m1-debug5-nohint`: all 6 FIXED, about
+as fast as with the comments.
 
 ### One debugging session
 
