@@ -187,8 +187,6 @@ async function handle(req, res) {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
     res.flushHeaders(); // the status now, though no line may come for long
     if (q?.includes("\n")) return;
-    // The lines are sent together, so that a character is never cut
-    // between two chunks.
     const lines = new DataStream();
     if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${lines}
     else $ tail -n +1 -f ${log} > ${lines}

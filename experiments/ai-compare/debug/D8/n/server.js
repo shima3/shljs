@@ -233,8 +233,6 @@ async function handle(req, res) {
     const finish = () => {
       if (outEnded && ended === children.length && !res.destroyed && !res.writableEnded) res.end();
     };
-    // The lines are sent together, so that a character is never cut
-    // between two chunks.
     const chunks = [];
     out.on("data", (c) => chunks.push(c));
     out.on("end", () => {

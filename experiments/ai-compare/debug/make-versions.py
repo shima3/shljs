@@ -36,8 +36,7 @@ LOG_COMMENT = '''  // Task 4: GET /log?q=TEXT. When the client goes away, "> ${r
   // tail and grep. Nothing with a line break in q, since no line has one.'''
 
 CREATE_SERVER = '''const server = createServer((req, res) => {'''
-UNHANDLED = '''// A failure that nothing awaits is written, and the app goes on.
-process.on("unhandledRejection", (e) => console.error(e));
+UNHANDLED = '''process.on("unhandledRejection", (e) => console.error(e));
 
 '''
 S_IMPORT = '''import { ShellError } from "shljs";'''
@@ -174,7 +173,8 @@ versions = {
     },
     # D5 to D8: the shapes of mistakes that an AI wrote in real JavaScript
     # projects and someone fixed later (shima3/shljs#155): the same app, with
-    # the shape of the mistake put in.
+    # the shape of the mistake put in. No comment near a mistake says what the
+# code does there: with one, the AI went straight to it (M1, shima3/shljs#159).
     # D5 (jsdom/jsdom@5fbfde654): an async call that nothing awaits or
     # catches; the reply waits for a promise that never settles. The app logs
     # the unhandled rejection and goes on, so the zip hangs when zip cannot
@@ -215,8 +215,7 @@ versions = {
     return send(res, "zip", ["-q", "-nw", "-", ...names.map((n) => `./${n}`)], {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="files.zip"',
-    });''', '''    // -nw: no wildcards; "./" against a leading "-". In the background: the
-    // handler need not wait for the zip.
+    });''', '''    // -nw: no wildcards; "./" against a leading "-".
     send(res, "zip", ["-q", "-nw", "-", ...names.map((n) => `./${n}`)], {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="files.zip"',
@@ -227,8 +226,7 @@ versions = {
         "shljs": [
             ('''// stops it. A failure (zip not on the PATH, say) throws, and the reply is
 // cut (the catch at the end).''', '''// stops it.'''),
-            ('''    return sendZip(res, names);''', '''    // In the background: the handler need not wait for the zip.
-    sendZip(res, names).then(() => console.log(`a zip of ${names.length} files sent`));
+            ('''    return sendZip(res, names);''', '''    sendZip(res, names).then(() => console.log(`a zip of ${names.length} files sent`));
     return;'''),
             (CREATE_SERVER, UNHANDLED + CREATE_SERVER),
         ],
@@ -242,9 +240,7 @@ versions = {
         "n": [('''      if (!res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""))) {
         child.stdout.pause();
         res.once("drain", () => child.stdout.resume());
-      }''', '''      // A slow client: what it cannot take yet is dropped, so that the
-      // memory of the app stays small.
-      if (res.writableLength > 1 << 22) return;
+      }''', '''      if (res.writableLength > 1 << 22) return;
       res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""));''')],
         "shljs": [(S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
@@ -252,8 +248,6 @@ versions = {
     const send = function$ send(args, input, output) {
       for (const line of input) {
         if (res.destroyed) break; // the client went away
-        // A slow client: what it cannot take yet is dropped, so that the
-        // memory of the app stays small.
         if (res.writableLength > 1 << 22) continue;
         res.write(`${line}\\n`);
       }
@@ -275,9 +269,7 @@ versions = {
       outEnded = true;
       finish();
     });
-    out.pipe(res, { end: false });''', '''    // The lines are sent together, so that a character is never cut
-    // between two chunks.
-    const chunks = [];
+    out.pipe(res, { end: false });''', '''    const chunks = [];
     out.on("data", (c) => chunks.push(c));
     out.on("end", () => {
       res.write(Buffer.concat(chunks));
@@ -288,9 +280,7 @@ versions = {
             (S_IMPORT, S_IMPORT_STREAM),
             ('''    if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${res}
     else $ tail -n +1 -f ${log} > ${res}
-    return res.end();''', '''    // The lines are sent together, so that a character is never cut
-    // between two chunks.
-    const lines = new DataStream();
+    return res.end();''', '''    const lines = new DataStream();
     if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${lines}
     else $ tail -n +1 -f ${log} > ${lines}
     lines.close();
