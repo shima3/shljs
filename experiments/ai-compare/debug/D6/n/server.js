@@ -200,7 +200,7 @@ async function handle(req, res) {
       rest = lines.pop();
       // A slow client: what it cannot take yet is dropped, so that the
       // memory of the app stays small.
-      if (res.writableLength > 1 << 20) return;
+      if (res.writableLength > 1 << 22) return;
       res.write(lines.map((l) => `${l.slice(2)}\n`).join(""));
     });
     res.on("close", () => {

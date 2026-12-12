@@ -10,7 +10,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { DataStream, ShellError } from "shljs";
+import { ShellError } from "shljs";
 
 const port = Number(process.argv[2] ?? 8080);
 const data = resolve(process.argv[3] ?? "data");
@@ -172,18 +172,19 @@ async function handle(req, res) {
     // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    const lines = new DataStream();
+    const send = function$ send(args, input, output) {
+      for (const line of input) {
+        if (res.destroyed) break; // the client went away
+        // A slow client: what it cannot take yet is dropped, so that the
+        // memory of the app stays small.
+        if (res.writableLength > 1 << 22) continue;
+        res.write(`${line}\n`);
+      }
+    };
     try {
-      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} | ${send}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
-    }
-    lines.close();
-    for await (const line of lines) {
-      // A slow client: what it cannot take yet is dropped, so that the
-      // memory of the app stays small.
-      if (res.writableLength > 1 << 20) continue;
-      res.write(`${line}\n`);
     }
     return res.end();
   }

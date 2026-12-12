@@ -15,18 +15,20 @@ after(() => s.stop());
 // cut }.
 function readSlowly(url, ms) {
   return new Promise((done, fail) => {
-    const req = request(url, (res) => {
-      res.pause();
+    const req = request(url, async (res) => {
       const chunks = [];
-      res.on("data", (c) => {
-        chunks.push(c);
-        res.pause();
-        setTimeout(() => res.resume(), 5);
-      });
-      res.on("end", () => done({ status: res.statusCode, body: Buffer.concat(chunks).toString(), cut: false }));
-      res.on("aborted", () => done({ status: res.statusCode, body: Buffer.concat(chunks).toString(), cut: true }));
-      res.on("error", () => done({ status: res.statusCode, body: Buffer.concat(chunks).toString(), cut: true }));
-      sleep(ms).then(() => res.resume());
+      let cut = false;
+      await sleep(ms);
+      try {
+        for await (const c of res) {
+          chunks.push(c);
+          await sleep(5);
+        }
+      } catch {
+        cut = true;
+      }
+      if (!res.complete) cut = true;
+      done({ status: res.statusCode, body: Buffer.concat(chunks).toString(), cut });
     });
     req.on("error", fail);
     req.end();
@@ -35,7 +37,7 @@ function readSlowly(url, ms) {
 
 test("a slow client gets every line found", async () => {
   const line = "y".repeat(79);
-  const n = 60000;
+  const n = 100000;
   await upload(s, "big.txt", `${line}\n`.repeat(n));
   const got = await readSlowly(`${s.url}/search?q=yyyy`, 2000);
   assert.equal(got.status, 200);

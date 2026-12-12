@@ -1164,11 +1164,12 @@ PARTLY FIXED は出なかった。
 
 - 何を：実用の JavaScript のプロジェクトで AI が書き、後で直された間違い（#155 で集めた AI-BUG 28 件）から、D1〜D4 に近い形の 4 件を選び、同じアプリ（`debug/base`）に仕込む。元のコードは写さず、間違いの形だけを借りる。ユーザーの頼み（2026-12-12、「その 4 件を元に課題を作ってみて」）。
   - D5（jsdom/jsdom@5fbfde654）：zip を、`await` も `.catch` もしない Promise の中で走らせる。アプリは `unhandledRejection` を書くだけで続くので、新しいサーバーに zip がないと、返事が 200 のまま止まる。ShlJS は同じファイルの関数の呼び出しに `await` を付けるので（REFERENCE.md 11）、この形は `.then(...)` を付けたときにしか書けない。これは「ShlJS では書きにくい間違い」の例として数える。
-  - D6（meteor/meteor@e4da1abee）：遅いクライアントが受け取りきれない出力を、黙って捨てる。返事は 200 で終わる。ShlJS では `> ${res}` が相手を待つので、この形はデータストリームで行を受けたときにしか書けない。その版では grep が終わってから書くので、速いクライアントでも行が落ちうる。また、見せないテストの課題 3 が時間切れ（60 秒）で落ちる。
+  - D6（meteor/meteor@e4da1abee）：遅いクライアントが受け取りきれない出力を、黙って捨てる。返事は 200 で終わる。捨てるのは、送りきれない分が 4 MiB を超えたとき。ShlJS では `> ${res}` が相手を待つので、この形は、パイプラインの最後のコマンド関数で行を受けて書くときにしか書けない（M1 のレビュー、#158。初めはデータストリームに溜めて grep の後に書いたので、N にない間違いが二つ増えていた）。
   - D7（jsdom/jsdom@05eb709a6）：新しいサーバーにない名前でコマンドを起動する。新しいサーバーの ImageMagick は 6 で、`convert` はあるが `magick` はない。コードは base のままで、base が間違いになる。
   - D8（jgraph/drawio-desktop@981e0ee91）：ログの出力を全部溜めてから送る。`tail -f` は終わらないので、何も届かない。D1〜D4 と違い、見せるテスト（課題 4）も落ちる。
-- 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルができるか）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
-- まだしていないこと：macOS での確かめ（D7 の `convert` が macOS にあるか）、セッションを走らせること（使用量がかかるので、ユーザーが決める）。
+- 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
+- 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。
+- まだしていないこと：セッションを走らせること（使用量がかかるので、ユーザーが決める）。
 
 #### 段階（案）
 

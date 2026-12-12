@@ -554,15 +554,18 @@ only the shape of the mistake.
 | | From | The mistake | Missing on the new server | Fails |
 |---|---|---|---|---|
 | D5 | jsdom/jsdom@5fbfde654 | the zip runs in a promise that nothing awaits or catches; the app logs the unhandled rejection and goes on, so the reply hangs (in ShlJS, `.then` keeps the call from being awaited: REFERENCE.md 11) | zip | probe: task 2, no zip (hung); `without.test.js`: the zip |
-| D6 | meteor/meteor@e4da1abee | output that a slow client cannot take yet is dropped, and the reply ends as a 200 (in ShlJS, the lines go through a data stream, since `> ${res}` would wait for the client) | | hidden: `tests/debug/slow.test.js` (ShlJS: and task 3, by a time-out) |
+| D6 | meteor/meteor@e4da1abee | output that a slow client cannot take yet (over 4 MiB) is dropped, and the reply ends as a 200 (in ShlJS, a command function at the end of the pipeline writes the lines as they come, since `> ${res}` would wait for the client) | | hidden: `tests/debug/slow.test.js` |
 | D7 | jsdom/jsdom@05eb709a6 | a command started by a name that the new server has not: ImageMagick 6 has `convert`, no `magick`; the code is that of `base` | magick | hidden: `tests/debug/convert.test.js` |
 | D8 | jgraph/drawio-desktop@981e0ee91 | the output of the log is collected before it is sent; `tail -f` never ends, so nothing comes | | hidden and shown: task 4 |
 
 `check-debug.sh` runs `slow.test.js` for D6 only and `convert.test.js`
 for D7 only; `base` fails the latter, as D7 is `base` on another server.
-`convert.test.js` is skipped where the machine has no `convert`. Checked
+`convert.test.js` puts on the PATH a `convert` that writes down each call
+and runs the real one: the thumbnails must be made by `convert`, so a fix
+that runs `magick` by its full path fails (M1's review of
+shima3/shljs#158). It is skipped where the machine has no `convert`. Checked
 on Linux (WSL 2, Ubuntu; S5): each of D5 to D8 is NOT FIXED in N and in
-ShlJS, and `base` is FIXED but for D7. Not yet checked on macOS.
+ShlJS, and `base` is FIXED but for D7; and on macOS (M1).
 
 ### One debugging session
 

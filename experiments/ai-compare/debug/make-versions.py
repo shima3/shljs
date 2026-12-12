@@ -235,35 +235,34 @@ versions = {
     },
     # D6 (meteor/meteor@e4da1abee): output that a slow client cannot take
     # yet is dropped with no error, and the reply ends as a 200. In ShlJS,
-    # "> ${res}" waits for the client, so the lines come through a data
-    # stream; they are written after grep ends.
+    # "> ${res}" waits for the client, so the lines go to a command function
+    # at the end of the pipeline, which writes them as they come (M1's review
+    # of shima3/shljs#158).
     "D6": {
         "n": [('''      if (!res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""))) {
         child.stdout.pause();
         res.once("drain", () => child.stdout.resume());
       }''', '''      // A slow client: what it cannot take yet is dropped, so that the
       // memory of the app stays small.
-      if (res.writableLength > 1 << 20) return;
+      if (res.writableLength > 1 << 22) return;
       res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""));''')],
-        "shljs": [
-            (S_IMPORT, S_IMPORT_STREAM),
-            (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+        "shljs": [(S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    const lines = new DataStream();
+    const send = function$ send(args, input, output) {
+      for (const line of input) {
+        if (res.destroyed) break; // the client went away
+        // A slow client: what it cannot take yet is dropped, so that the
+        // memory of the app stays small.
+        if (res.writableLength > 1 << 22) continue;
+        res.write(`${line}\\n`);
+      }
+    };
     try {
-      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} | ${send}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
-    }
-    lines.close();
-    for await (const line of lines) {
-      // A slow client: what it cannot take yet is dropped, so that the
-      // memory of the app stays small.
-      if (res.writableLength > 1 << 20) continue;
-      res.write(`${line}\\n`);
-    }'''),
-        ],
+    }''')],
     },
     # D7 (jsdom/jsdom@05eb709a6): a command started by a name that the new
     # server does not have (npm, not npm.cmd, on Windows). The new server has
