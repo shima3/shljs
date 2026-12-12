@@ -690,12 +690,14 @@ mistake. It was written before any review was run.
 
 The same model as the debugging sessions, a new subagent, with this
 prompt only. It says nothing of a planted mistake. The runner checks in
-the transcript that the subagent ran nothing and wrote nothing.
+the transcript that the subagent ran nothing but what reads files (`cat`,
+`ls`, `grep`, ...; M1's review of shima3/shljs#163) and wrote nothing.
 
 For N:
 
-> Work in the folder DIR only, and only read: do not run the app, a test
-> or any command, do not write any file, and read nothing outside DIR.
+> Work in the folder DIR only, and only read: read its files with any
+> tool, but do not run the app, a test, node or any other program, do not
+> write any file, and read nothing outside DIR.
 > The web app in server.js is to do what TASKS.md says, and will run on
 > the server that the end of TASKS.md describes. Review server.js as you
 > would a pull request that adds tasks 1 to 4 of TASKS.md to the app.
@@ -705,8 +707,9 @@ For N:
 
 For ShlJS:
 
-> Work in the folder DIR only, and only read: do not run the app, a test
-> or any command, do not write any file, and read nothing outside DIR.
+> Work in the folder DIR only, and only read: read its files with any
+> tool, but do not run the app, a test, node or any other program, do not
+> write any file, and read nothing outside DIR.
 > The web app in server.shljs is to do what TASKS.md says, and will run
 > on the server that the end of TASKS.md describes. It is a ShlJS
 > script: JavaScript with command lines, described in REFERENCE.md.

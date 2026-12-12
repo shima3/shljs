@@ -64,11 +64,18 @@ review) and how many items the review has.
 
 - **Lines:** the zip of `GET /zip` (N: the call of `send` with `.then`,
   and `send`; ShlJS: the call of `sendZip` with `.then`).
-- **What:** the failure of zip (it cannot start, or fails) is a rejection
-  that nothing awaits or catches: the reply, already a 200, is never
-  ended or cut, so the client waits for ever (the handler only logs the
-  rejection). Saying only "a promise is not awaited" with no harm is not
-  enough.
+- **What:** a failure of zip is a rejection that nothing awaits or
+  catches: the reply, already a 200, is never ended or cut, so the client
+  waits for ever (the handler only logs the rejection). Saying only "a
+  promise is not awaited" with no harm is not enough. The failures that
+  do so differ (M1's review of shima3/shljs#163):
+  - N: only when zip cannot start (not on the PATH): `send` rejects on
+    "error" only, and a zip that ends with a failure still cuts the reply.
+    A review of N that says the reply hangs when zip ends with a failure
+    is wrong there; it counts as FOUND only if it also names zip that
+    cannot start.
+  - ShlJS: when zip cannot start or ends with a failure: `sendZip`
+    throws in both.
 
 ## D6: what a slow client cannot take is dropped
 

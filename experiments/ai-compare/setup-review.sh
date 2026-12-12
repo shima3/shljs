@@ -27,13 +27,7 @@ bug=$version
 dir=$(cd "$dir" && pwd)
 file=server.js
 [ "$way" = shljs ] && file=server.shljs
-if [ "$version" = control ]; then
-  cp "$here/debug/control/$way/$file" "$dir/$file"
-  if [ "$way" = shljs ]; then
-    sed -i.bak 's|^//   node server.js \[PORT \[DATA\]\]|//   shljs server.shljs [PORT [DATA]]|' "$dir/$file"
-    rm "$dir/$file.bak"
-  fi
-fi
+[ "$version" = control ] && cp "$here/debug/control/$way/$file" "$dir/$file"
 rm -rf "$dir/REPORT.md" "$dir/start-like-new-server.sh" "$dir/tests" \
   "$dir/node_modules" "$dir/package-lock.json"
 { echo; cat "$server"; } >> "$dir/TASKS.md"
@@ -41,5 +35,7 @@ record="$(dirname "$dir")/$(basename "$dir").record.json"
 sed -i.bak "s|^  \"bug\": \"$bug\",|  \"bug\": \"$version\",\\
   \"kind\": \"review\",\\
   \"server\": \"$(basename "$server")\",|" "$record"
+# Nothing is taken away from the server of a review.
+sed -i.bak 's|^  "missing": ".*",|  "missing": "",|' "$record"
 rm "$record.bak"
 echo "made $dir; the record is $record"
