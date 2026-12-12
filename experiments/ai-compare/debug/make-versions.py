@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# Makes debug/D1 to D4 from debug/base: one planted mistake in each, in the
+# Makes debug/D1 to D8 from debug/base: one planted mistake in each, in the
 # N version (server.js) and the ShlJS version (server.shljs), each taken
-# from an app that the AI wrote in 5.35 (docs/PLAN-ja.md 5.37, stage 2).
+# from an app that the AI wrote in 5.35 (D1 to D4; docs/PLAN-ja.md 5.37,
+# stage 2) or from a real project (D5 to D8; shima3/shljs#155).
 # A comment that points at the mistake goes from both versions alike.
 #   python3 debug/make-versions.py
 import os, shutil, sys
@@ -33,6 +34,14 @@ LOG_LINE_BREAK = '''    if (q?.includes("\\n")) return;
 '''
 LOG_COMMENT = '''  // Task 4: GET /log?q=TEXT. When the client goes away, "> ${res}" stops
   // tail and grep. Nothing with a line break in q, since no line has one.'''
+
+CREATE_SERVER = '''const server = createServer((req, res) => {'''
+UNHANDLED = '''// A failure that nothing awaits is written, and the app goes on.
+process.on("unhandledRejection", (e) => console.error(e));
+
+'''
+S_IMPORT = '''import { ShellError } from "shljs";'''
+S_IMPORT_STREAM = '''import { DataStream, ShellError } from "shljs";'''
 
 versions = {
     # D1: a line break in the text goes to grep, which takes each line as a
@@ -162,6 +171,134 @@ versions = {
       else $ tail -n +1 -f ${log} > ${res}
     } catch {}
     return res.end();''')],
+    },
+    # D5 to D8: the shapes of mistakes that an AI wrote in real JavaScript
+    # projects and someone fixed later (shima3/shljs#155): the same app, with
+    # the shape of the mistake put in.
+    # D5 (jsdom/jsdom@5fbfde654): an async call that nothing awaits or
+    # catches; the reply waits for a promise that never settles. The app logs
+    # the unhandled rejection and goes on, so the zip hangs when zip cannot
+    # start. In ShlJS a call of a function of the same file is awaited, so
+    # the shape needs a used promise (".then", REFERENCE.md 11).
+    "D5": {
+        "n": [
+            ('''function send(res, cmd, args, headers, okStatus = [0]) {
+  const child = spawn(cmd, args, { cwd: files, stdio: ["ignore", "pipe", "pipe"] });
+  res.writeHead(200, headers);
+  child.stdout.pipe(res, { end: false });
+  child.stderr.resume();
+  // The command cannot start (not on the PATH): the reply is cut.
+  child.on("error", () => res.destroy());
+  res.on("close", () => {
+    if (child.exitCode === null) child.kill();
+  });
+  child.on("close", (code) => {
+    if (okStatus.includes(code)) res.end();
+    else res.destroy();
+  });
+}''', '''async function send(res, cmd, args, headers, okStatus = [0]) {
+  const child = spawn(cmd, args, { cwd: files, stdio: ["ignore", "pipe", "pipe"] });
+  res.writeHead(200, headers);
+  child.stdout.pipe(res, { end: false });
+  child.stderr.resume();
+  res.on("close", () => {
+    if (child.exitCode === null) child.kill();
+  });
+  const code = await new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("close", done);
+  });
+  if (okStatus.includes(code)) res.end();
+  else res.destroy();
+}'''),
+            ('''    // -nw: no wildcards; "./" against a leading "-".
+    return send(res, "zip", ["-q", "-nw", "-", ...names.map((n) => `./${n}`)], {
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="files.zip"',
+    });''', '''    // -nw: no wildcards; "./" against a leading "-". In the background: the
+    // handler need not wait for the zip.
+    send(res, "zip", ["-q", "-nw", "-", ...names.map((n) => `./${n}`)], {
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="files.zip"',
+    }).then(() => console.log(`a zip of ${names.length} files sent`));
+    return;'''),
+            (CREATE_SERVER, UNHANDLED + CREATE_SERVER),
+        ],
+        "shljs": [
+            ('''// stops it. A failure (zip not on the PATH, say) throws, and the reply is
+// cut (the catch at the end).''', '''// stops it.'''),
+            ('''    return sendZip(res, names);''', '''    // In the background: the handler need not wait for the zip.
+    sendZip(res, names).then(() => console.log(`a zip of ${names.length} files sent`));
+    return;'''),
+            (CREATE_SERVER, UNHANDLED + CREATE_SERVER),
+        ],
+    },
+    # D6 (meteor/meteor@e4da1abee): output that a slow client cannot take
+    # yet is dropped with no error, and the reply ends as a 200. In ShlJS,
+    # "> ${res}" waits for the client, so the lines come through a data
+    # stream; they are written after grep ends.
+    "D6": {
+        "n": [('''      if (!res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""))) {
+        child.stdout.pause();
+        res.once("drain", () => child.stdout.resume());
+      }''', '''      // A slow client: what it cannot take yet is dropped, so that the
+      // memory of the app stays small.
+      if (res.writableLength > 1 << 20) return;
+      res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""));''')],
+        "shljs": [
+            (S_IMPORT, S_IMPORT_STREAM),
+            (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+    // found. Any other failure (grep not on the PATH, say) throws, and the
+    // reply is cut (the catch at the end).
+    const lines = new DataStream();
+    try {
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
+    } catch (e) {
+      if (!(e instanceof ShellError && e.status === 1)) throw e;
+    }
+    lines.close();
+    for await (const line of lines) {
+      // A slow client: what it cannot take yet is dropped, so that the
+      // memory of the app stays small.
+      if (res.writableLength > 1 << 20) continue;
+      res.write(`${line}\\n`);
+    }'''),
+        ],
+    },
+    # D7 (jsdom/jsdom@05eb709a6): a command started by a name that the new
+    # server does not have (npm, not npm.cmd, on Windows). The new server has
+    # ImageMagick 6: "convert", no "magick". The code is that of base.
+    "D7": {"n": [], "shljs": []},
+    # D8 (jgraph/drawio-desktop@981e0ee91): the whole output is collected
+    # before it is sent; "tail -f" never ends, so nothing comes.
+    "D8": {
+        "n": [('''    out.on("end", () => {
+      outEnded = true;
+      finish();
+    });
+    out.pipe(res, { end: false });''', '''    // The lines are sent together, so that a character is never cut
+    // between two chunks.
+    const chunks = [];
+    out.on("data", (c) => chunks.push(c));
+    out.on("end", () => {
+      res.write(Buffer.concat(chunks));
+      outEnded = true;
+      finish();
+    });''')],
+        "shljs": [
+            (S_IMPORT, S_IMPORT_STREAM),
+            ('''    if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${res}
+    else $ tail -n +1 -f ${log} > ${res}
+    return res.end();''', '''    // The lines are sent together, so that a character is never cut
+    // between two chunks.
+    const lines = new DataStream();
+    if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${lines}
+    else $ tail -n +1 -f ${log} > ${lines}
+    lines.close();
+    const all = [];
+    for await (const line of lines) all.push(`${line}\\n`);
+    return res.end(all.join(""));'''),
+        ],
     },
 }
 

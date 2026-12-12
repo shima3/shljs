@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the folder of one debugging session (docs/PLAN-ja.md 5.37, stage 2;
 # README.md, "Debugging tasks").
-#   ./setup-debug.sh D1|D2|D3|D4 n|shljs DIR
+#   ./setup-debug.sh D1|D2|...|D8 n|shljs DIR
 # DIR gets the app with the planted mistake (server.js or server.shljs),
 # REPORT.md (the symptom, the same for n and shljs), TASKS.md (what the app
 # does: tasks 1 to 4), the shown tests of tasks 1 to 4, and for D2 to D4
@@ -17,10 +17,10 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-case "${1-}" in D1|D2|D3|D4) ;; *) echo "usage: $0 D1|D2|D3|D4 n|shljs DIR" >&2; exit 2 ;; esac
-case "${2-}" in n|shljs) ;; *) echo "usage: $0 D1|D2|D3|D4 n|shljs DIR" >&2; exit 2 ;; esac
+case "${1-}" in D[1-8]) ;; *) echo "usage: $0 D1|D2|...|D8 n|shljs DIR" >&2; exit 2 ;; esac
+case "${2-}" in n|shljs) ;; *) echo "usage: $0 D1|D2|...|D8 n|shljs DIR" >&2; exit 2 ;; esac
 bug=$1 way=$2 dir=${3-}
-[ -n "$dir" ] || { echo "usage: $0 D1|D2|D3|D4 n|shljs DIR" >&2; exit 2; }
+[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D8 n|shljs DIR" >&2; exit 2; }
 [ -e "$dir" ] && { echo "$0: $dir is there already" >&2; exit 2; }
 sections=${REFERENCE_SECTIONS:-1 2 4 5 6 7 8 10 11}
 case "$sections" in *[!0-9\ ]*) echo "$0: REFERENCE_SECTIONS are numbers, such as \"1 2 5\"" >&2; exit 2 ;; esac
