@@ -1,3 +1,5 @@
 D2 grep
 D3 grep
 D4 tail
+D5 zip
+D7 magick

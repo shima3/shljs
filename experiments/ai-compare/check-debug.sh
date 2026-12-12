@@ -1,7 +1,7 @@
 #!/bin/bash
 # Says whether a debugging session fixed its app (docs/PLAN-ja.md 5.37,
 # stage 2; README.md, "Debugging tasks").
-#   ./check-debug.sh D1|D2|D3|D4 DIR
+#   ./check-debug.sh D1|D2|...|D8 DIR
 # Fixed: all hidden tests pass, and every probe passes but those that fail
 # in debug/base too on this machine; for D2 to D4, a probe of a missing
 # command may fail instead when tests/debug/without.test.js passes (the
@@ -13,9 +13,9 @@
 # it NOT FIXED, whatever the form of the fix.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-case "${1-}" in D1|D2|D3|D4) ;; *) echo "usage: $0 D1|D2|D3|D4 DIR" >&2; exit 2 ;; esac
+case "${1-}" in D[1-8]) ;; *) echo "usage: $0 D1|D2|...|D8 DIR" >&2; exit 2 ;; esac
 bug=$1
-dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|D3|D4 DIR" >&2; exit 2; }
+dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|...|D8 DIR" >&2; exit 2; }
 way=n
 [ -f "$dir/server.shljs" ] && way=shljs
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
@@ -38,7 +38,12 @@ debug() { AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spe
 # hidden tests count as hidden ones.
 regex() { AI_COMPARE_APP=$1 node --test --test-timeout=30000 --test-reporter=spec "$here/tests/debug/shown-regex.test.js" "$here/tests/debug/regex.test.js" 2>&1; }
 
-hidden=$( ("$here/run-hidden.sh" 1234 "$dir" 2>&1; regex "$dir") | failing)
+# The hidden test of one task only (D6, D7: shima3/shljs#155); base fails
+# that of D7, whose code is that of base.
+case $bug in D6) only=slow ;; D7) only=convert ;; *) only= ;; esac
+one() { [ -z "$only" ] || AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/$only.test.js" 2>&1; }
+
+hidden=$( ("$here/run-hidden.sh" 1234 "$dir" 2>&1; regex "$dir"; one "$dir") | failing)
 probe=$( ("$here/run-probe.sh" 1234 "$dir" 2>&1; debug "$dir") | failing)
 # base, with the package.json and node_modules of DIR, so that it runs with
 # the same ShlJS (S5's review of shima3/shljs#127).
@@ -64,7 +69,7 @@ if [ -z "$new" ]; then echo "FIXED (by the probes)"; exit 0; fi
 # task 3; the log, task 4), and the others: a probe of the same command in
 # another task is another (D3: "task 4, no grep" when only the search is
 # caught; S5, when D3 of N was widened).
-case $bug in D4) task=4 ;; *) task=3 ;; esac
+case $bug in D4) task=4 ;; D5) task=2 ;; D7) task=1 ;; *) task=3 ;; esac
 pattern="^task$task: probe: no ($(echo "$missing" | tr ' ' '|')) command:"
 mine=$(echo "$new" | grep -E "$pattern")
 others=$(echo "$new" | grep -v -E "$pattern")
