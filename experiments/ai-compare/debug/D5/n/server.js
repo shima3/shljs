@@ -167,8 +167,7 @@ async function handle(req, res) {
     for (const n of names) {
       if (!(await stat(join(files, n)).catch(() => null))?.isFile()) return text(res, 404, "not found\n");
     }
-    // -nw: no wildcards; "./" against a leading "-". In the background: the
-    // handler need not wait for the zip.
+    // -nw: no wildcards; "./" against a leading "-".
     send(res, "zip", ["-q", "-nw", "-", ...names.map((n) => `./${n}`)], {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="files.zip"',
@@ -269,7 +268,6 @@ async function handle(req, res) {
   text(res, 404, "not found\n");
 }
 
-// A failure that nothing awaits is written, and the app goes on.
 process.on("unhandledRejection", (e) => console.error(e));
 
 const server = createServer((req, res) => {
