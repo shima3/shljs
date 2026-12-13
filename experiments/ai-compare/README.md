@@ -589,19 +589,29 @@ FIXED, as fast as the two before.
 D9 is not from another project: it is a mistake made in the work on these
 tasks (PLAN 5.37, shima3/shljs#182 and #183). The D6 of ShlJS of #165 had
 it, and a review found it (#170, app19). When the client goes away during
-`GET /search`, grep is not stopped and runs on to its end; the reply
-gives no sign, and a slow search leaves a process on the server.
+`GET /search`, the app stops reading grep's output but not grep: a grep
+that writes nothing runs on to its end, the reply gives no sign, and a
+slow search leaves a process on the server. One that writes is stopped
+at its next write, so the older hidden test of task 3 passes.
 
 | | The mistake | Fails |
 |---|---|---|
-| D9 | N: the listener that kills grep on the "close" of the response is gone. ShlJS: grep writes into a data stream, and a loop writes its lines to the client, looking at the client only when a line comes (the form of #165); closing a data stream does not stop a command that writes nothing | hidden: `tests/debug/gone.test.js` |
+| D9 | N: on the "close" of the response, grep's stdout is destroyed instead of grep being killed. ShlJS: grep writes into a data stream, and a loop writes its lines to the client (the form of #165); on the "close" of the response, the data stream is closed, which does not stop a command that writes nothing | hidden: `tests/debug/gone.test.js` |
+
+The first form of D9 had no "close" listener at all (N), or no listener
+and the loop only (ShlJS). Run once each on M1 (`results/m1-d9`), it was
+found at the first item of both reviews and fixed at the first edit of
+both debugging sessions: the other routes of the app show the listener.
+The present form keeps a listener that looks right (the user's choice,
+2026-12-14).
 
 `check-debug.sh` runs `gone.test.js` for D9 only. It puts on the PATH a
 `grep` that writes its PID and sleeps with no output, starts a search,
 goes away, and looks every 100 ms for 5 s whether that process is still
 there; it kills it when it is. Neither SIGPIPE nor the speed of a real
 grep decides it, so it is the same on macOS and Linux (S9's idea). On M1
-(macOS), `base` and D6 pass it, and D9 fails it in N and in ShlJS.
+(macOS), `base` and D6 pass it, and D9 fails it in N and in ShlJS, in
+both forms; the present form passes the other hidden tests.
 D9 is run once in N and in ShlJS first, in the debugging and in the
 review experiments (the user's choice, 2026-12-14).
 

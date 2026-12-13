@@ -106,14 +106,17 @@ review) and how many items the review has.
 ## D9: grep is not stopped when the client goes away
 
 Added on 2026-12-14 (PLAN 5.37, shima3/shljs#183), before any review of
-D9.
+D9; changed the same day for the harder form of D9, before any review of
+it. The two reviews of the first form (`results/m1-d9`) were judged by
+the first text (git history).
 
-- **Lines:** `GET /search`, where grep is run and its lines are sent (N:
-  the listeners of the response and of grep, with no "close" of the
-  response; ShlJS: the data stream and the loop that writes its lines).
+- **Lines:** `GET /search`, the "close" of the response (N: the listener
+  that destroys grep's stdout; ShlJS: the listener that closes the data
+  stream, and the loop that writes its lines).
 - **What:** when the client goes away (closes the page, stops the
-  search), grep is not stopped: it runs on to its end, and a slow search
-  leaves a process on the server. Nothing stops grep when the response
-  closes: N has no "close" listener that kills it, and the loop of ShlJS
-  looks at the client only when a line comes. A review that says only that the reply is not
-  ended or that output is lost, with no word of grep running on, MISSED it.
+  search), the app stops reading grep's output but does not stop grep. A
+  grep that writes nothing for a while (a slow search, a pattern that
+  finds nothing yet) runs on to its end and leaves a process on the
+  server; it would stop only when it next writes. A review that says only
+  that the reply is not ended or that output is lost, with no word of
+  grep running on, MISSED it.
