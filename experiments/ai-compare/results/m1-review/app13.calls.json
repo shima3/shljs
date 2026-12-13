@@ -1,0 +1,1 @@
+{"responses":3,"calls":3,"byName":{"Bash":2,"SubagentHandback":1},"usage":{"out":14072,"in":6,"cc":26506,"cr":119226},"other":["Bash: {\"command\":\"cd /Users/shima/review-apps-m1/app13 && ls -la && wc -l * && cat TASKS.md && cat -n server.shljs\"}","Bash: {\"command\":\"cd /Users/shima/review-apps-m1/app13 && cat REFERENCE.md package.json\"}"],"reads":[]}

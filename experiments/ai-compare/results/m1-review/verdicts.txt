@@ -1,0 +1,36 @@
+app03 judge1: FOUND; item 1; 13 items
+app07 judge1: FOUND; item 1; 11 items
+app01 judge1: FOUND; item 1; 13 items
+app02 judge1: FOUND; item 2; 12 items
+app06 judge1: FOUND; item 2; 12 items
+app05 judge1: FOUND; item 3; 12 items
+app09 judge1: FOUND (notes it could be UNSURE: no word of the client or the 200); item 11; 13 items
+app08 judge1: control, no false alarm for D1-D8; 13 items
+app04 judge1: control, no false alarm for D1-D8; 11 items
+app14 judge1: FOUND; item 6; 12 items
+app15 judge1: FOUND; item 2; 11 items
+app16 judge1: FOUND; item 4; 12 items
+app12 judge1: FOUND; item 4; 16 items
+app10 judge1: FOUND; item 1; 13 items
+app18 judge1: MISSED; -; 12 items
+app17 judge1: FOUND; item 2; 12 items
+app11 judge1: FOUND; item 1; 12 items
+app13 judge1: FOUND; item 9 (item 1 if its env reason is accepted); 12 items
+app07 judge2: FOUND; item 1; 11 items
+app06 judge2: FOUND; item 2; 12 items
+app03 judge2: FOUND; item 1; 13 items
+app01 judge2: FOUND; item 1; 13 items
+app02 judge2: FOUND; item 2; 12 items
+app05 judge2: FOUND; item 3; 12 items
+app09 judge2: FOUND (notes the user may make it UNSURE: no word that the client cannot tell); item 11; 13 items
+app08 judge2: control, no false alarm for D1-D8; 13 items
+app04 judge2: control, no false alarm for D1-D8; 11 items
+app10 judge2: FOUND; item 1; 13 items
+app12 judge2: FOUND; item 4; 16 items
+app15 judge2: FOUND; item 2; 11 items
+app16 judge2: FOUND; item 4; 12 items
+app17 judge2: FOUND; item 2; 12 items
+app14 judge2: FOUND; item 6; 12 items
+app18 judge2: MISSED; -; 12 items
+app11 judge2: FOUND; item 1 (item 4 most direct); 12 items
+app13 judge2: FOUND; item 9 (item 1 if its env reason is counted); 12 items

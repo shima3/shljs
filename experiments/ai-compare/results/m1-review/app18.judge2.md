@@ -1,0 +1,3 @@
+**MISSED**. Item: -. The review has 12 items.
+
+Why: Item 1 is the only item about `GET /log` (lines 228–238 and 246). Its harm is a different one: with `q=%00`, "spawn("grep", ...) throws at once", the catch "only destroys the response", and `tail` "keeps running with nobody reading it". It never says that when tail or grep cannot start or ends with a failure, the reply ends as a normal 200 (`out.pipe(res)` / `res.end()` in the error handler). Items 6 and 12 do name the "cut-off 200 reply" kind of harm, but only for `/search` and `/zip`, not `/log`. So no item gives both the place and the harm of D4.
