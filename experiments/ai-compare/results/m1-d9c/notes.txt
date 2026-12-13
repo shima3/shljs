@@ -1,0 +1,39 @@
+Notes of M1's D9 on base13 runs (#189, 2026-12-14; worktree shljs-46994f9, ShlJS 0.3.2)
+
+Part 1 (reviews)
+- Deviation decided by M1's main session (asked by this runner, 2026-12-14): README's review
+  prompt says "a pull request that adds tasks 1 to 4 of TASKS.md"; base13's TASKS.md has Task 1
+  and Task 3 only, so the prompt said "tasks 1 and 3" instead, nothing else changed.
+- The judge input's diff is from debug/base13, as criteria.md's D9 section now says (results/m1-d9
+  and m1-d9b used debug/control). base13 and D9 differ also in their header comments ("The correct
+  version of D9 ... base with tasks 1 and 3 only" vs "Tasks 1 and 3 in ..."), and for ShlJS in the
+  import of DataStream; those lines are in the diff the judges saw. No judge was misled by them.
+- The random order gave the same mapping as both earlier forms (app01 = D9-shljs, app02 = D9-n).
+- N's review put D9 at item 2 (item 1: no --line-buffered, on the same route); ShlJS's at item 1.
+  All four judges agreed; no UNSURE.
+- The ShlJS reviewer said in its answer that its one `ls && wc && cat` "did run programs, which you
+  asked me not to do"; as in m1-d9b, readers are counted as reads (README), so nothing against the
+  prompt.
+- The reviewers and judges ran in this runner's session (its subagents folder); the transcripts are
+  copied (review/appNN.transcript.jsonl).
+
+Part 2 (debugging)
+- The Bash tool's grep is ugrep 7.8.4 (GREP_OF_BASH in the records); the app runs /usr/bin/grep
+  (BSD grep 2.6.0-FreeBSD). Both sessions timed a slow pattern with the Bash tool's grep: D9-n-1
+  found it too fast (ugrep, 0.2 s) and took a slower one; D9-shljs-1's pattern with `\1` was
+  rejected by ugrep, then it found /usr/bin/grep with `which -a` and timed it there. Neither ran the
+  unfixed app: both fixed at R3 from reading, then checked the fix with a cut search and pgrep.
+- D9-n-1 also added a check right after the spawn for a client that left during `await list()` (a
+  real gap of the base too; check-debug.sh passes).
+- Servers: D9-n-1 started them with `&`, saved the PID in a file and stopped them by `kill $(cat
+  pid)`; D9-shljs-1 stopped them with `pkill -f 'server.shljs 18555'` (a pattern, which could hit
+  another process of that name), twice, and its direct grep by `kill $P`. After each session the
+  runner looked with ps: no grep, sleep, node server or shljs process was left. The runner started
+  no process that needed stopping (check-debug.sh's tests stop their own).
+- Both used the runner's scratchpad (/private/tmp/claude-501/s/.../scratchpad) for DATA, and
+  removed it; DATA may be any folder.
+- node_modules against the prompt: none. D9-shljs-1 only ran `node_modules/.bin/shljs` as the
+  prompt says; no ls or read there. N has no node_modules.
+- ShlJS fix and REFERENCE.md: the fix is the base's `> ${res}` (section 6, given) plus
+  `--line-buffered`; nothing of a section not given (no `function$` of section 3).
+- Times in the records and transcripts are UTC (2026-12-13T19:4xZ = 2026-12-14 04:4x in Japan).
