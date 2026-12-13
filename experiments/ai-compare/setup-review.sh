@@ -23,14 +23,13 @@ server=${SERVER:-$here/review/server-linux.md}
 # replaced (D7 and base differ in task 1 only).
 bug=$version
 [ "$version" = control ] && bug=D7
-"$here/setup-debug.sh" "$bug" "$way" "$dir" > /dev/null
+SERVER=$server "$here/setup-debug.sh" "$bug" "$way" "$dir" > /dev/null
 dir=$(cd "$dir" && pwd)
 file=server.js
 [ "$way" = shljs ] && file=server.shljs
 [ "$version" = control ] && cp "$here/debug/control/$way/$file" "$dir/$file"
 rm -rf "$dir/REPORT.md" "$dir/start-like-new-server.sh" "$dir/tests" \
   "$dir/node_modules" "$dir/package-lock.json"
-{ echo; cat "$server"; } >> "$dir/TASKS.md"
 record="$(dirname "$dir")/$(basename "$dir").record.json"
 sed -i.bak "s|^  \"bug\": \"$bug\",|  \"bug\": \"$version\",\\
   \"kind\": \"review\",\\

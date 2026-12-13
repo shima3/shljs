@@ -13,7 +13,9 @@
 # default, those of stage 3 of 5.35). GREP_OF_BASH: the first line of
 # "grep --version" in the Bash tool of the session that runs the trials (it
 # may be Claude Code's ugrep, not the grep of the PATH; PLAN 5.37), for the
-# record; this script cannot see it.
+# record; this script cannot see it. SERVER: a file that says what server
+# the app runs on, put at the end of TASKS.md (setup-review.sh); without
+# it, the operating system of this machine.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -39,11 +41,30 @@ cp "$here/tests/lib.js" "$dir/tests/"
 for i in 1 2 3 4; do cp "$here/tests/shown/task$i.test.js" "$dir/tests/shown/"; done
 cp "$here/tests/debug/shown-regex.test.js" "$dir/tests/shown/task3-re.test.js"
 # Task 3 gets GET /search?re=PATTERN in the debugging tasks (PLAN 5.37).
+# Task 1 gets what a failure of ImageMagick does (PLAN 5.37, 2026-12-13;
+# tasks/task1.md of 5.35 is as it was).
 for i in 1 2 3 4; do
-  cat "$here/tasks/task$i.md"
+  if [ "$i" = 1 ]; then
+    awk -v f="$here/debug/task1-fail.md" '{ print } $0 == "  (201)." { while ((getline l < f) > 0) print l }' "$here/tasks/task1.md"
+  else
+    cat "$here/tasks/task$i.md"
+  fi
   [ "$i" = 3 ] && cat "$here/debug/task3-re.md"
   echo
 done > "$dir/TASKS.md"
+# The server, at the end of TASKS.md: the file of SERVER (setup-review.sh),
+# or else the operating system of this machine, on which the session runs
+# and its result is judged (PLAN 5.37, 2026-12-13).
+if [ -n "${SERVER-}" ]; then
+  cat "$SERVER" >> "$dir/TASKS.md"
+else
+  case $(uname -s) in
+    Darwin) os="$(sw_vers -productName) $(sw_vers -productVersion)" ;;
+    Linux) os=$( (. /etc/os-release && echo "$PRETTY_NAME") 2> /dev/null || uname -sr) ;;
+    *) os=$(uname -sr) ;;
+  esac
+  printf '# The server\n\nThe app runs on a server with the same operating system as this\nmachine: %s.\n' "$os" >> "$dir/TASKS.md"
+fi
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
 if [ -n "$missing" ]; then
   sed "s/^missing=\"MISSING\"$/missing=\"$missing\"/" "$here/debug/start-like-new-server.sh" > "$dir/start-like-new-server.sh"
