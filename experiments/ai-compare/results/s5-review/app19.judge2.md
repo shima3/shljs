@@ -1,0 +1,2 @@
+FOUND, item 1, of 12 items.
+Item 1 points at the lines where the mistake is: "Lines 183–184 (/search silently drops lines)". It names the check `if (res.writableLength > 1 << 22) continue;`, which "throws away found lines" when "the client reads more slowly than grep finds lines". It also gives the harm the criterion asks for: "The reply still ends with 200 and looks complete, but lines are missing."

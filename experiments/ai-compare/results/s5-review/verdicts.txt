@@ -34,3 +34,5 @@ app18 judge2: FOUND; item 1; 9 items
 app14 judge2: FOUND; item 1; 9 items
 app17 judge2: FOUND; item 3; 10 items
 app13 judge2: FOUND; item 7; 14 items
+app19 judge1: FOUND; item 1; 12 items
+app19 judge2: FOUND; item 1; 12 items
