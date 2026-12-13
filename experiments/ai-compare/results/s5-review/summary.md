@@ -1,6 +1,8 @@
 # Review experiment on S5: summary (2026-12-13)
 
-- 18 reviews (D1-D8 and control, N and ShlJS), read only, on Windows (S5) with the Linux server note in TASKS.md.
+- 18 reviews (D1-D8 and control, N and ShlJS), read only, with the Linux server note in TASKS.md.
+  The folders were made in WSL 2 (Ubuntu 26.04) by setup-review.sh, hence the "os" of the records;
+  the reviewers and judges were subagents of Claude Code on Windows (S5), which read the folders there.
 - FOUND: N 6 of 8, ShlJS 7 of 8. The only difference is D4 (/log failure ending as a normal 200):
   the N review spoke of /log (lines lost between tail and grep, tail buffering) but not of the failure;
   the ShlJS review named the `catch {}` that swallows tail/grep failures.
@@ -14,4 +16,5 @@
 - Note: REFERENCE.md given to the ShlJS reviewers lacks section 3 (command functions), which D6 ShlJS uses
   (noted by the D6-shljs review).
 
-For the user: the near call in control-shljs (counts.md) — confirm MISSED.
+The near call in control-shljs (counts.md): MISSED (M1's review of #164: not the harm of D8).
+D7: the task does not say what happens when magick cannot start, so its miss is weak evidence (PLAN 5.37).
