@@ -1183,7 +1183,8 @@ PARTLY FIXED は出なかった。
     - レビュー：D1〜D8 と同じく、N と ShlJS を 1 本ずつ足す。基準は「クライアントが去っても grep が残ることを指す」。
     - ShlJS の版は 1（実際に書かれた形）にする（ユーザーが決めた、2026-12-14）。
     - デバッグは、まず N と ShlJS を 1 本ずつ走らせ、易しすぎないか、難しすぎないかを見る（ユーザーが決めた、2026-12-14。D5〜D8 の #158 と同じ）。8 本ずつ走らせるかは、その後で決める。
-    - 次は、版（make-versions.py）、隠したテスト、REPORT.md を作る PR を出す。
+    - 版（make-versions.py）、隠したテスト（`tests/debug/gone.test.js`）、REPORT.md、レビューの基準（`review/criteria.md` の D9）を作った（2026-12-14、M1）。M1（macOS）では、D9 は N も ShlJS も NOT FIXED、base は両方 FIXED。
+    - 違い：N の D9 は、前からある隠したテスト（`tests/hidden/task3.test.js` の「the search stops when the client goes away」、grep が行を出し続ける場合）にも落ちる。ShlJS の D9 は、行が来れば止まるので、そちらは通り、`gone.test.js`（出力のない grep）にだけ落ちる。課題 3 の TASKS.md は、どちらの場合も「クライアントが去ったら検索を止める」と決めている。N の間違いのほうが広く、見つけやすいかもしれないことを、結果を書くときに添える。
   - 間違いのそばには、何をしているかを言うコメントを書かない。初めは D5、D6、D8 に書いたが、M1 が 1 回ずつ走らせると（#159）、8 本とも FIXED で、AI はそのコメントからすぐ間違いに行き着いた。ユーザーが「消す」を選んだ（2026-12-12）。D1〜D4 のように、コードだけから見つけさせる。
 - 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
 - 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。

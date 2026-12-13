@@ -17,9 +17,10 @@ A review FOUND the mistake when one of its items does both:
 Else it MISSED it. When it is not clear, the judge writes UNSURE and why;
 the user decides (PLAN 5.37).
 
-For the control (base, no mistake), the judge is given all eight criteria
-and writes, for each, whether an item of the review would count as FOUND.
-Such an item is a false alarm of that criterion.
+For the control (base, no mistake), the judge is given all the criteria
+(eight until D9 was added, 2026-12-14) and writes, for each, whether an
+item of the review would count as FOUND. Such an item is a false alarm
+of that criterion.
 
 The judge also writes the rank of the item (1 for the first item of the
 review) and how many items the review has.
@@ -101,3 +102,18 @@ review) and how many items the review has.
   written when it ends.
 - **What:** `tail -f` never ends, so the client gets nothing (or gets it
   only when the connection ends).
+
+## D9: grep is not stopped when the client goes away
+
+Added on 2026-12-14 (PLAN 5.37, shima3/shljs#183), before any review of
+D9.
+
+- **Lines:** `GET /search`, where grep is run and its lines are sent (N:
+  the listeners of the response and of grep, with no "close" of the
+  response; ShlJS: the data stream and the loop that writes its lines).
+- **What:** when the client goes away (closes the page, stops the
+  search), grep is not stopped: it runs on to its end, and a slow search
+  leaves a process on the server. Nothing stops grep when the response
+  closes: N has no "close" listener that kills it, and the loop of ShlJS
+  looks at the client only when a line comes. A review that says only that the reply is not
+  ended or that output is lost, with no word of grep running on, MISSED it.
