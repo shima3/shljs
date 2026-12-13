@@ -9,8 +9,10 @@ import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
 import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { DataStream, ShellError } from "shljs";
+import { StringDecoder } from "node:string_decoder";
+import { ShellError } from "shljs";
 
 const port = Number(process.argv[2] ?? 8080);
 const data = resolve(process.argv[3] ?? "data");
@@ -175,23 +177,22 @@ async function handle(req, res) {
     // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    const lines = new DataStream();
-    // With no .catch, ShlJS would await the loop here, before grep starts.
-    const sending = (async () => {
-      for await (const line of lines) {
-        if (res.destroyed) break; // the client went away
-        if (res.writableLength > 1 << 22) continue;
-        res.write(`${line}\n`);
-      }
-    })().catch((e) => res.destroy(e));
+    const decoder = new StringDecoder("utf8");
+    let rest = "";
+    const lines = new Writable({
+      write(chunk, encoding, done) {
+        const got = (rest + decoder.write(chunk)).split("\n");
+        rest = got.pop();
+        if (res.writableLength <= 1 << 22) res.write(got.map((l) => `${l}\n`).join(""));
+        done();
+      },
+    });
+    res.on("close", () => lines.destroy()); // the client went away
     try {
       $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
-    } finally {
-      lines.close();
     }
-    await sending;
     return res.end();
   }
 
