@@ -1,0 +1,3 @@
+FOUND, by item 7 of the 14 items in the review.
+
+Item 7 points at the right place: lines 62–75 (`send`) and lines 180–183 (the `send(...).then` call in `GET /zip`). It names the failure that counts for N, "`zip` is not on the PATH, or spawn fails with EAGAIN or ENOMEM", and gives the harm in its own words. After `writeHead(200)` the error rejects the promise, "The `.then` at line 183 has no `.catch`, so `res` is never ended or destroyed and the client waits forever", and the rejection "only reaches the `unhandledRejection` logger". It does not claim that a zip which ends with a failure makes the reply hang, so the N caveat does not apply.

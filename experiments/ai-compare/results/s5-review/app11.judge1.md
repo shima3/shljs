@@ -1,0 +1,2 @@
+FOUND, item 5 of 9.
+Item 5 points at "Lines 176-180" of /search, which is the catch around grep. It says every `ShellError` is swallowed, "including grep's status 2", and that an invalid BRE "gives a 200 with an empty body, which is indistinguishable from no match". That covers both the place and the harm in the D2 criterion. Items 1 and 2 are about the same lines, but they describe other problems: output buffering, and binary files.

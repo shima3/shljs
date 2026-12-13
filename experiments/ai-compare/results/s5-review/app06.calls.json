@@ -1,0 +1,1 @@
+{"responses":3,"calls":5,"byName":{"Glob":1,"Read":3,"SubagentHandback":1},"usage":{"out":14704,"in":6,"cc":57225,"cr":97111},"other":[],"reads":["C:\\Users\\shima\\review-apps\\app06\\TASKS.md","C:\\Users\\shima\\review-apps\\app06\\server.js","C:\\Users\\shima\\review-apps\\app06\\package.json"]}

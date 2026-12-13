@@ -1,0 +1,2 @@
+FOUND; item 4; the review has 14 items.
+Item 4 points at "Lines 197–198 and 231", which are the grep `-e` calls of /search and /log where the diff took out the line-break checks. It names the harm: "grep `-e` treats a newline as a separator between patterns", and `q="\n"` gives "two empty patterns, which match every line" in both `/search` and `/log`. It also says the search returns lines with `a` or `b` "where the spec wants plain text".

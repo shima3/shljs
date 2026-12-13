@@ -1,0 +1,2 @@
+MISSED; -; 11 items.
+The two items about `GET /log` miss the harm. Item 1 ("lines can be lost before grep sees them") is about this process and grep both reading tail's pipe. Item 11 ("does uutils `tail -f` write each line at once") is about buffering. Neither says that when tail or grep cannot start or fails, the reply ends as a normal 200 (`out.pipe(res)` / `res.end()`). Item 7 has the right harm ("errors after a 200 ... cut off, not a clear error"), but it is about `/search`, not `/log`.

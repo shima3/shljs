@@ -1,0 +1,2 @@
+FOUND, item 8, out of 9 items.
+Item 8 points at "lines 194–196" in /log and says: "`catch {}` at line 196 swallows every error. If `tail` or `grep` is missing or fails, the reply ends as an empty 200 and nothing is written to the server log." That gives both the place (GET /log, how the reply ends after tail and grep) and the harm (a failure looks like a normal 200), so it meets both parts of the criterion. Item 8 also covers upload problems, but the /log point stands on its own.

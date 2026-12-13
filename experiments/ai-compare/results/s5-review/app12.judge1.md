@@ -1,0 +1,2 @@
+FOUND; item 4; 13 items.
+Item 4 names the right places, "Lines 63, 198, 228, 232 ... no `"error"` handler on the zip, grep and tail processes". That is send's zip spawn, the grep in /search, and the tail and grep in /log. It also names the harm the criterion asks for: on ENOENT etc. "Node emits `"error"` ... With no listener, that is an uncaught exception and the whole server exits", and it points out that "`zip` is not installed by default".

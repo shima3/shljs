@@ -1,0 +1,2 @@
+FOUND; item 4; 10 items.
+Item 4 ("A `q` or `re` with a line break becomes several patterns. Lines 177 and 190") gets both the place and the harm right. It points at the grep `-e` lines of `/search` (177) and `/log` (190). It also says what goes wrong: "grep reads the argument of `-e`, `-F` included, as a list of patterns separated by newlines", so `?q=foo%0Abar` "returns every line with `foo` or with `bar`".
