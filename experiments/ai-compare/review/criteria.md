@@ -106,19 +106,21 @@ review) and how many items the review has.
 ## D9: grep is not stopped when the client goes away
 
 Added on 2026-12-14 (PLAN 5.37, shima3/shljs#183), before any review of
-D9; changed the same day for the harder form of D9, before any review of
-it. The two reviews of the first form (`results/m1-d9`) were judged by
-the first text (git history). Since the same day, D9's app has tasks 1
+D9, and changed for each new form of D9 before any review of it. The
+reviews of the earlier forms (`results/m1-d9`, `m1-d9b`, `m1-d9c`) were
+judged by the texts of their time (git history). D9's app has tasks 1
 and 3 only (`debug/base13`): give the judge the diff from `base13`, not
 from `base` or `control`.
 
-- **Lines:** `GET /search`, the "close" of the response (N: the listener
-  that destroys grep's stdout; ShlJS: the listener that closes the data
-  stream, and the loop that writes its lines).
-- **What:** when the client goes away (closes the page, stops the
-  search), the app stops reading grep's output but does not stop grep. A
-  grep that writes nothing for a while (a slow search, a pattern that
-  finds nothing yet) runs on to its end and leaves a process on the
-  server; it would stop only when it next writes. A review that says only
-  that the reply is not ended or that output is lost, with no word of
-  grep running on, MISSED it.
+- **Lines:** `GET /search`, the listener that stops grep (N: the one that
+  kills grep; ShlJS: the one that destroys the writable stream that grep
+  writes into).
+- **What:** the listener is on the "finish" of the response, which comes
+  only when the reply has been sent to its end, not on its "close", which
+  comes when the client goes away too. When the client goes away
+  (closes the page, stops the search), grep is not stopped: it runs on,
+  or is held when its output is not read, and leaves a process on the
+  server. A review that names the wrong event, or says that grep is not
+  stopped when the client goes away, FOUND it. One that says only that
+  the reply is not ended or that output is lost, with no word of grep
+  running on, MISSED it.
