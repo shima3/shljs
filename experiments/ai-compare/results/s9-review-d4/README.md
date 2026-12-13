@@ -23,3 +23,5 @@
   of the runner's session. make-judge-input.sh was given with the run, and changed by the runner to
   take lines 1-27 of criteria.md (1-26 before; see notes.txt).
 - usage.md: the plan usage, read by S9's main session before and after the run.
+- Against rule 4: the diff in the judge input is from `debug/control`, not `debug/base`, through
+  S9's brief (counts.md, the end).

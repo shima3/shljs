@@ -64,3 +64,9 @@ no process of the app, so there was nothing to stop.
 
 The judges (appNN.judgeK.calls.json) only read too: Read of the judge input and the review; the two
 judges of app05 also read `server.shljs`.
+
+## Against rule 4 (S9's mistake)
+
+Rule 4 says the judges' diff is from `debug/base`; S9's brief said `debug/control`, as round 2. The
+two differ only in the header comment, so the diff here lacks the hunk of the header and has the
+same D4 lines. M1's half (results/m1-review-d4) is from `debug/base`. (S9's review of #194.)
