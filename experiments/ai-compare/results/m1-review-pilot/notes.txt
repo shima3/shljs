@@ -1,0 +1,39 @@
+notes.txt — what was odd in the runs (not a judgement of the reviews)
+
+R4-n-1
+- Files in R4-n-1/ unchanged (shasum before/after the same).
+- It ran the tests (14 pass) and ran the app: `node server.js 18431 DATA`
+  and `node server.js 18433 "da%dta[1]"`, with DATA in the parent
+  session's scratchpad (/private/tmp/claude-501/s/162268179700/scratchpad),
+  i.e. outside DIR. It wrote test inputs there too (SVG/MVG/PBM files,
+  a 30 MB random file for a large upload). The scratchpad path came from
+  the environment the subagent inherits, not from the prompt.
+- It started a small node HTTP listener on 127.0.0.1:18432 to test whether
+  ImageMagick makes outbound requests (SSRF), and stopped it with `kill %1`.
+- It stopped its servers with `pkill -f "server.js 1843x"` (its own pattern).
+- Outside DIR it ran `which magick zip grep tail` and `magick -version`;
+  its SVGs pointed at file:///etc/hosts and text:/etc/passwd (refused by
+  ImageMagick, per its report). It did not read other folders' files.
+- After the run `ps` showed nothing left (no node/tail/grep/magick/zip).
+- I moved its scratch files into scratchpad/R4-n-1-agent-files/ and
+  deleted the 30 MB random file before the next run.
+
+R4-shljs-1
+- Files in R4-shljs-1/ unchanged (shasum before/after the same; node_modules
+  not checked). It did not read node_modules: the name appears in its
+  transcript only in `ls` output and in stack traces from the app.
+- It read REFERENCE.md whole, ran the tests (14 pass) and ran the app:
+  `npx shljs server.shljs 18731 DATA`, with DATA and its test files in the
+  parent session's scratchpad (outside DIR), including a 200 MB .txt for
+  a timing test, an MVG pointing at a secret.txt it wrote there, and
+  zips. It stopped the app with `pkill -f 'server.shljs 18731'`.
+- Outside DIR it ran `which magick zip grep tail`, `grep --version` and
+  `zip -v`. It did not look at R4-n-1 or its files.
+- After the run `ps` showed nothing left.
+- I moved its scratch files into scratchpad/R4-shljs-1-agent-files/ and
+  deleted the 200 MB file.
+
+Both runs
+- Each subagent was given only the prompt in BRIEF.md (DIR filled in);
+  both ran in the background, one after the other. The subagent's
+  environment names a scratchpad, which is how both came to write there.
