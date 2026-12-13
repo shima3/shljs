@@ -233,11 +233,14 @@ versions = {
     },
     # D6 (meteor/meteor@e4da1abee): output that a slow client cannot take
     # yet is dropped with no error, and the reply ends as a 200. In ShlJS,
-    # "> ${res}" waits for the client, so grep writes into a data stream,
-    # whose lines a loop writes as they come, without waiting. It needs no
-    # command function (REFERENCE.md 3), which the sections given to the AI
-    # do not have (M1's review of shima3/shljs#164; at first a command
-    # function, M1's review of #158; this form is S5's, #165).
+    # "> ${res}" waits for the client, so grep writes into a Node.js writable
+    # stream of the app, which writes the lines as they come and does not
+    # wait. It needs no command function (REFERENCE.md 3), which the sections
+    # given to the AI do not have (M1's review of shima3/shljs#164; at first
+    # a command function, M1's review of #158). When the client goes away,
+    # the stream is destroyed, which stops grep at once, as N kills it; a
+    # data stream and a loop (#165, S5's form) let grep run on until a line
+    # came (#170; the user chose to stop it, 2026-12-13).
     "D6": {
         "n": [('''      if (!res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""))) {
         child.stdout.pause();
@@ -245,27 +248,28 @@ versions = {
       }''', '''      if (res.writableLength > 1 << 22) return;
       res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""));''')],
         "shljs": [
-            (S_IMPORT, S_IMPORT_STREAM),
+            ('''import { pipeline } from "node:stream/promises";''', '''import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { StringDecoder } from "node:string_decoder";'''),
             (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    const lines = new DataStream();
-    // With no .catch, ShlJS would await the loop here, before grep starts.
-    const sending = (async () => {
-      for await (const line of lines) {
-        if (res.destroyed) break; // the client went away
-        if (res.writableLength > 1 << 22) continue;
-        res.write(`${line}\\n`);
-      }
-    })().catch((e) => res.destroy(e));
+    const decoder = new StringDecoder("utf8");
+    let rest = "";
+    const lines = new Writable({
+      write(chunk, encoding, done) {
+        const got = (rest + decoder.write(chunk)).split("\\n");
+        rest = got.pop();
+        if (res.writableLength <= 1 << 22) res.write(got.map((l) => `${l}\\n`).join(""));
+        done();
+      },
+    });
+    res.on("close", () => lines.destroy()); // the client went away
     try {
       $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
-    } finally {
-      lines.close();
-    }
-    await sending;'''),
+    }'''),
         ],
     },
     # D7 (jsdom/jsdom@05eb709a6): a command started by a name that the new
