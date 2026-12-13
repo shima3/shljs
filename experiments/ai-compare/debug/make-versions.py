@@ -233,30 +233,40 @@ versions = {
     },
     # D6 (meteor/meteor@e4da1abee): output that a slow client cannot take
     # yet is dropped with no error, and the reply ends as a 200. In ShlJS,
-    # "> ${res}" waits for the client, so the lines go to a command function
-    # at the end of the pipeline, which writes them as they come (M1's review
-    # of shima3/shljs#158).
+    # "> ${res}" waits for the client, so grep writes into a data stream,
+    # whose lines a loop writes as they come, without waiting. It needs no
+    # command function (REFERENCE.md 3), which the sections given to the AI
+    # do not have (M1's review of shima3/shljs#164; at first a command
+    # function, M1's review of #158; this form is S5's, #165).
     "D6": {
         "n": [('''      if (!res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""))) {
         child.stdout.pause();
         res.once("drain", () => child.stdout.resume());
       }''', '''      if (res.writableLength > 1 << 22) return;
       res.write(lines.map((l) => `${l.slice(2)}\\n`).join(""));''')],
-        "shljs": [(S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+        "shljs": [
+            (S_IMPORT, S_IMPORT_STREAM),
+            (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    const send = function$ send(args, input, output) {
-      for (const line of input) {
+    const lines = new DataStream();
+    // With no .catch, ShlJS would await the loop here, before grep starts.
+    const sending = (async () => {
+      for await (const line of lines) {
         if (res.destroyed) break; // the client went away
         if (res.writableLength > 1 << 22) continue;
         res.write(`${line}\\n`);
       }
-    };
+    })().catch((e) => res.destroy(e));
     try {
-      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} | ${send}
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
-    }''')],
+    } finally {
+      lines.close();
+    }
+    await sending;'''),
+        ],
     },
     # D7 (jsdom/jsdom@05eb709a6): a command started by a name that the new
     # server does not have (npm, not npm.cmd, on Windows). The new server has
