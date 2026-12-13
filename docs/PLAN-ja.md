@@ -360,6 +360,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - 次は 0.3.1（2026-12-13、ユーザーが決めた。PLAN 5.37 の次の回の直前に出し、その回をすべて 0.3.1 にそろえる）。0.3.0 から変わったのは REFERENCE.md 11 の説明だけ（利用者が `async` と書いた関数の呼び出しにも `await` が付き、`Promise.all([f(), g()])` は順に待つこと。#166、#167）。コードは同じ。タグは、今までどおりユーザーの「はい」を受けてから押す。
   - 0.3.1 を CI で載せた（2026-12-13、作った）。ユーザーの「はい」を受けて、M1 が `v0.3.1` を 620c9c8 に押し、`publish.yml`（run 49068994807）が provenance 付きで一度で通った。レジストリで見えるまで 2 分ほどかかった。
   - 次は 0.3.2（2026-12-13、ユーザーが決めた。PLAN 5.37 の D4 の回の前に出す）。0.3.1 から変わったのは REFERENCE.md の 4 節（`"shljs"` は `shljs` コマンドが渡し、`node_modules` から探さない）、10 節（状態を変える組み込みと、その理由、`env` はコマンドと同じく使える）、15 節（#177）だけ。コードは同じ。タグは、ユーザーの「はい」を受けてから押す。
+  - 0.3.2 を CI で載せた（2026-12-13、作った）。タグ `v0.3.2` を main（d54708e）に押し、publish.yml（run 49078149394）が provenance 付きで載せた。
   - 今は CI の trusted publishing で載せるので、npm の token は使わない。npmjs.com の Publishing access を「Require two-factor authentication and disallow tokens」にするのは、ユーザーがする（まだ）。
   - パッケージのバージョンは `package.json`（と `package-lock.json`）だけで、上げるのは `npm version X --no-git-tag-version` でする。VS Code の拡張（`editors/vscode/package.json`）、Emacs のモード（`editors/emacs/shljs-mode.el` の `;; Version:`）、ヘルパー（`helper/Cargo.toml`）は、それぞれ別のバージョンを持ち、パッケージに合わせて上げない。それ自身が変わったとき、上げる（S9 のレビュー、shima3/shljs#90）。
   - タグを押す前に、`main` で `publish.yml` を手で走らせ（dry run）、ヘルパー、テスト、npm のバージョン、載せるファイルを確かめる。OIDC を使わないので、trusted publisher の登録の前にできる（S9 の提案、shima3/shljs#90）。0.2.0 では、マージの前に `m1/v0.2.0` で走らせた（run 47786565168、通った）。マージの後の `main` で、もう一度走らせてもよい。
@@ -1201,6 +1202,11 @@ PARTLY FIXED は出なかった。
     6. PARTLY FIXED は FIXED に数えない（前の回と同じ、`check-debug.sh` のとおり）。
     7. セッションが途中で止まったとき（使用量で止めた、エラーで終わった、など）は、同じ番号を走らせ直し、止まったことを notes に書く。止まった回は数えない。
     8. 機械の違い：前の D4 の回は M4（macOS、BSD grep 2.6.0、BSD tail）と S5（WSL 2 の Ubuntu 26.04、uutils coreutils の tail、`coreutils` コマンドあり）。今回は M1（macOS 26.5.2、BSD grep 2.6.0、BSD tail、Node.js 26）と S9（WSL 2 の Ubuntu 24.04、GNU coreutils 9.4 の tail、GNU grep 3.11、`coreutils` コマンドなし）。前の回の S5 では、D4 の ShlJS の 3 本が `coreutils tail` を使い、2 本が NOT FIXED だった。S9 にはこの道がない。結果を書くときは、機械の違いが数に入りうることを添える（S9 のレビュー、#178）。
+  - M1 の 8 本（2026-12-13、`results/m1-debug-d4/`）：N 0/4、ShlJS 3/4 の FIXED（macOS での判定）。PARTLY FIXED も、止まった回もない。N の 4 本は同じ形で、`tail` がないときは JavaScript で代わりを動かすが、`tail` が失敗して終わっても 200 のまま。D4-shljs-2 の直しは、`tail` がないときに perl を使う（S5 の `coreutils tail` と同じ種類の、OS にあるものへの逃げ道）。D4-shljs-1 と -4 は `node_modules` の中も読み、-1 は、そこで読んだ REFERENCE.md 3 節のコマンド関数（`function$`、渡した節にない）で直した。
+  - S9 の 8 本（2026-12-13、`results/s9-debug-d4/`、#181）：N 0/4、ShlJS 2/4 の FIXED（WSL 2 の Ubuntu 24.04.5 での判定）。PARTLY FIXED も、止まった回もない。N の 4 本は M1 と同じ形。OS のコマンドに逃げた直しはない。ShlJS の 4 本すべてが `node_modules` を読み、-1（NOT FIXED）と -2（FIXED）は `function$` を使った。
+  - 検定（決まりの 3、2026-12-14、M1 が数えた）：この回の 16 本で、N 0/8、ShlJS 5/8。Fisher の正確検定、片側 p ≈ 0.013（両側 p ≈ 0.026）。p < 0.05 なので、「差がまた出た」と言う。前の回の 16 本（N 0/8、ShlJS 5/8）と合わせると、N 0/16、ShlJS 10/16、片側 p ≈ 0.0001（主な結果ではない）。
+    - 添えること：渡していない節（REFERENCE.md 3 節の `function$`）を `node_modules` から読んで使った 3 本（M1 の -1、S9 の -1 と -2）を除くと、ShlJS 3/5 対 N 0/8 で片側 p ≈ 0.035。3 本を NOT FIXED と数えると 3/8 対 0/8 で片側 p = 0.1。決まりは、こうした回を除くとは書いていないので、主な結果は 5/8 のまま（S9 のレビュー、#180）。前の回の M4 の D4-shljs-1 も、同じく読んでいた。
+    - 添えること：M1 の D4-shljs-2 の FIXED は、`tail` がないときに perl を使う（OS にあるものへの逃げ道）。機械の違いは決まりの 8 のとおり。
 
 #### レビュー実験（案、2026-12-13。M1 の #161 から。方針はユーザーが決めた）
 
