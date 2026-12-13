@@ -441,6 +441,13 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   ends in `&`, which is not waited for), or a call of such a function of
   the same file. These calls get `await`, except where the promise is
   used: `f().then(...)`, `.catch(...)`, `.finally(...)`.
+- Calls of a function written `async` in the same file get `await` too,
+  even one called at once: `const x = f();` and
+  `const p = (async () => { ... })();` wait for it. So
+  `Promise.all([f(), g()])` runs `f` and then `g`, one after the other. To
+  run them at the same time, use the promise
+  (`Promise.all([f().then((x) => x), g().then((x) => x)])`), or put the
+  functions in another file.
 - A function where no `await` goes stays as it is, and its calls get no
   `await`: `(req, res) => { handle(req, res).catch(report); }`, or a
   function whose command lines all end in `&`.
