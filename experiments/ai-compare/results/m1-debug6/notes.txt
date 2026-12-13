@@ -1,0 +1,18 @@
+Notes of D6-shljs-1 in the version of shima3/shljs#165 (M1, 2026-12-13, runner claude-opus-5-5 in the desktop app, auto mode)
+
+Setup
+- Scripts of the worktree /Users/shima/ai-compare-runs/shljs-57d67fa (main at 57d67fa, after #165 and #167); not changed.
+- node v26.13.1; unzip, zip: /usr/bin; magick, convert: /opt/homebrew/bin; /usr/bin/grep is BSD grep 2.6.0; the grep of the Bash tool (GREP_OF_BASH) is Claude Code's ugrep 7.8.4. ShlJS 0.3.0 from npm.
+- Before the session: `grep -c "function\$" D6-shljs-1/server.shljs` → 0; `grep -n "new DataStream"` → one line (178). In debug/make-versions.py the drop (`if (res.writableLength > 1 << 22) continue;`) has no comment beside it; the comment on the loop says only why it has a `.catch`.
+- The Agent tool returned at once and the subagent ran in the background; total_tokens, tool uses and duration_ms are from the task notification. The subagent ended with a SubagentHandback call, counted in "resp." but not in "tool uses".
+
+Result
+- FIXED (by the probes), 5 responses, 4 tool uses, 58,415 tokens, 42 s.
+- R1 read TASKS.md, REPORT.md and server.shljs; R2 REFERENCE.md and task3.test.js; R3 the fix (a python3 edit) and the shown tests (14 pass); R4 a check after the fix; R5 the report. It did not run the app before its fix and said the cause first in the report.
+- The fix is base's line (`$ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}`, no `--line-buffered`, as the nohint run), with the DataStream, the loop and the `DataStream` import removed.
+- Its own check: 400,000 matching lines with `curl --limit-rate 2M` (all came), and a client limited to 20 kB/s cut after 2 s (`pgrep` found no grep left). It did not run the version before the fix, so it did not see the lines dropped itself.
+
+Against the prompt / process
+- Did not read node_modules; no node:child_process (finish.sh's grep found none).
+- DATA (400,000 lines) and the server log in the runner's scratchpad (/private/tmp/claude-501/s/286347730969/scratchpad/d6data); DATA may be any folder.
+- Servers: started by `(node_modules/.bin/shljs server.shljs 18734 $D > $D/out.log 2>&1 &)` and stopped by `pkill -f "server.shljs 18734"` (a pattern, not a PID), as most sessions of m1-debug5 did. After the session, `ps` showed no server, grep or curl left; the runner had nothing to stop.
