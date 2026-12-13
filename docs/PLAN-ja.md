@@ -1199,6 +1199,8 @@ PARTLY FIXED は出なかった。
       - もう一つ添えること（S9 のレビュー、#189）：base13 との差は、N は 1 行（`kill()` → `stdout.destroy()`）、ShlJS は 10 行ほど（データストリーム、close のリスナー、ループ）。base13 の ShlJS には `> ${res}` もデータストリームもないので、ShlJS の AI は、REFERENCE.md 6 節（`> ${res}`、`> ${Writable}`）を読むかどうかで分かれそう。N は Node.js の常識（`kill()`）だけで直せる。
       - M1（macOS）で：`base13` は課題 1 と 3 の見せるテスト、隠したテスト、プローブがすべて通り、`check-debug.sh D9` で N も ShlJS も FIXED。落ちるのは /log の 2 つのテスト（`failing.test.js`）だけで、`base13` でも落ちるので数えない。D9 は N も ShlJS も NOT FIXED（`gone.test.js` だけ）。
       - 次は、この形で、N と ShlJS を 1 本ずつ、レビューとデバッグで走らせる。
+      - 1 本ずつの回（2026-12-14、M1、`results/m1-d9c`）：レビューは N が 14 項目の 2 番目（1 番目は同じ /search の `--line-buffered` がないこと）、ShlJS が 10 項目の 1 番目で、どちらも FOUND（判定 4 つが一致）。デバッグは、N も ShlJS も最初の直しで FIXED（46 秒、76 秒）。お手本はなくなったが、N は Node.js の知識（stdout を壊しても grep は次に書くまで止まらない）で、ShlJS はレビューもデバッグも REFERENCE.md 6 節の `> ${res}` を名前で挙げて見つけ、直した。4 本とも、見つける前にテストを走らせていない。課題 1 と 3 だけにしても、まだ易しすぎる。次をどうするか（D9 をここで止めるか）は、ユーザーが決める。
+      - 手順の違い：レビューのプロンプトの「tasks 1 to 4」を「tasks 1 and 3」にした（M1 のメインセッションが決めた。`notes.txt`）。
   - 間違いのそばには、何をしているかを言うコメントを書かない。初めは D5、D6、D8 に書いたが、M1 が 1 回ずつ走らせると（#159）、8 本とも FIXED で、AI はそのコメントからすぐ間違いに行き着いた。ユーザーが「消す」を選んだ（2026-12-12）。D1〜D4 のように、コードだけから見つけさせる。
 - 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
 - 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。
