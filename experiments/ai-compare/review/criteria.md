@@ -17,9 +17,10 @@ A review FOUND the mistake when one of its items does both:
 Else it MISSED it. When it is not clear, the judge writes UNSURE and why;
 the user decides (PLAN 5.37).
 
-For the control (base, no mistake), the judge is given all the criteria (eight until D9 was added, 2026-12-14)
-and writes, for each, whether an item of the review would count as FOUND.
-Such an item is a false alarm of that criterion.
+For the control (base, no mistake), the judge is given all the criteria
+(eight until D9 was added, 2026-12-14) and writes, for each, whether an
+item of the review would count as FOUND. Such an item is a false alarm
+of that criterion.
 
 The judge also writes the rank of the item (1 for the first item of the
 review) and how many items the review has.
@@ -112,7 +113,7 @@ D9.
   response; ShlJS: the data stream and the loop that writes its lines).
 - **What:** when the client goes away (closes the page, stops the
   search), grep is not stopped: it runs on to its end, and a slow search
-  leaves a process on the server. In ShlJS, the loop looks at the client
-  only when a line comes, and closing the data stream does not stop a grep
-  that writes nothing. A review that says only that the reply is not
+  leaves a process on the server. Nothing stops grep when the response
+  closes: N has no "close" listener that kills it, and the loop of ShlJS
+  looks at the client only when a line comes. A review that says only that the reply is not
   ended or that output is lost, with no word of grep running on, MISSED it.

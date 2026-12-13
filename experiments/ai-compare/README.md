@@ -755,8 +755,8 @@ Two new subagents judge each review, one after the other, on the machine
 that ran it; neither sees what the other wrote, the transcript of the
 review, or anything of the hypothesis. Each gets the review, the file it
 reviewed, and `review/criteria.md` with the section of the version (for
-the control, all of them: eight until D9 was added), with the diff from `base` for a version with a
-mistake:
+the control, all of them: eight until D9 was added), with the diff from
+`base` for a version with a mistake:
 
 > Judge one code review. REVIEW is a review of FILE. CRITERIA says when a
 > review has found a mistake; the diff shows the lines of that mistake.
