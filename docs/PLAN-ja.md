@@ -1191,6 +1191,7 @@ PARTLY FIXED は出なかった。
       - レビューの基準（`review/criteria.md` の D9）を、この形に合わせて書き直した。前の形の 2 本は、前の文で判定した。
       - 見比べのヒントは、まだ残る：N の zip と log は `child.kill()` で、/search だけが `child.stdout.destroy()`。ShlJS は、同じファイルの /log が `> ${res}`。前の形（close がない）よりは気づきにくいが、見比べて直す道は残る（S9 のレビュー、#187）。
       - 次は、この形で、N と ShlJS を 1 本ずつ、レビューとデバッグで走らせる。
+      - 1 本ずつの回（2026-12-14、M1、`results/m1-d9b`）：レビューは N も ShlJS も 1 番目の項目で FOUND（判定 4 つが一致）。デバッグは N も ShlJS も FIXED（N は最初の編集で 23 秒、ShlJS は先に再現してから 49 秒）。どれも、ほかのルート（N の `child.kill()`、ShlJS の `> ${res}`）と見比べて直した。正しく見える close のリスナーに惑わされた AI はいなかった。難しくした形でも易しすぎる。次にどうするか（外す、D9 だけ別の base にする、など）は、ユーザーが決める。
   - 間違いのそばには、何をしているかを言うコメントを書かない。初めは D5、D6、D8 に書いたが、M1 が 1 回ずつ走らせると（#159）、8 本とも FIXED で、AI はそのコメントからすぐ間違いに行き着いた。ユーザーが「消す」を選んだ（2026-12-12）。D1〜D4 のように、コードだけから見つけさせる。
 - 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
 - 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。

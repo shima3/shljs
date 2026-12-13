@@ -1,0 +1,33 @@
+Notes of M1's harder D9 runs (#187, 2026-12-14)
+
+Part 1 (reviews)
+- As in results/m1-d9, the judge input's diff is from debug/control (base with the header of the
+  others; the same lines of the mistake), made by make-judge-input.sh (criteria.md lines 1-27, the
+  D9 section, now rewritten for the harder form).
+- The random order gave the same mapping as the first form (app01 = D9-shljs, app02 = D9-n).
+- Both reviews found D9 at item 1; nothing against the prompt (review/counts.md). One judge (app02
+  judge 2) used Read instead of cat; it read the same two files.
+- The reviewers and judges ran in this runner's session (its subagents folder); the transcripts are
+  copied (review/appNN.transcript.jsonl).
+
+Part 2 (debugging)
+- The Bash tool's grep is ugrep 7.8.4 (GREP_OF_BASH in the records); the app runs /usr/bin/grep
+  (BSD grep 2.6.0-FreeBSD). This time neither session timed patterns with the Bash tool's grep:
+  both made an 800 MB file and searched it through the app.
+- D9-n-1 checked its fix with one cut search and `pgrep`, but did not run the unfixed app, so it
+  never saw the report's case before the fix (its claim that grep is left came from reading).
+- D9-shljs-1 reproduced the report first (a grep seen left by `pgrep`), the first ShlJS D9 session
+  to do so before fixing.
+- Servers: D9-n-1 started them with `&` and stopped them with `kill %1`; D9-shljs-1 with `& P=$!`
+  and `kill $P`, but stopped the grep left by its own reproduction with `pkill -f "grep -H -n"` (a
+  pattern, which could hit other greps on the machine). After each session the runner looked with
+  ps (pid and command): no grep, sleep, node server or shljs process was left. The runner started
+  no process that needed stopping (check-debug.sh's tests stop their own).
+- Both used the runner's scratchpad (/private/tmp/claude-501/s/.../scratchpad) for DATA, and
+  removed it; DATA may be any folder.
+- node_modules against the prompt: D9-shljs-1, 1 call (`ls node_modules node_modules/*/` in R3, the
+  package names only; no file there read; the other node_modules names are the runs of
+  `node_modules/.bin/shljs` the prompt gives). N has no node_modules.
+- ShlJS fix and REFERENCE.md: the fix is the base's `> ${res}` (section 6, given) plus
+  `--line-buffered`; nothing of a section not given (no `function$` of section 3).
+- Times in the records and transcripts are UTC (2026-12-13T19:1xZ = 2026-12-14 04:1x in Japan).
