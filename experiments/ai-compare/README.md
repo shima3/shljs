@@ -575,7 +575,9 @@ The first sessions of D5 to D8, once each in N and ShlJS on M1, are in
 `results/m1-debug5` (2026-12-12): all 8 FIXED (PLAN 5.37). D5, D6 and
 D8 once each again, without the comments next to the mistakes
 (shima3/shljs#160), are in `results/m1-debug5-nohint`: all 6 FIXED, about
-as fast as with the comments.
+as fast as with the comments. D6 in ShlJS once again, in the version of
+#165 (no command function), is in `results/m1-debug6` (2026-12-13):
+FIXED, as fast as the two before.
 
 ### One debugging session
 
