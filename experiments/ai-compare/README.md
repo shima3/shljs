@@ -589,14 +589,12 @@ FIXED, as fast as the two before.
 D9 is not from another project: it is a mistake made in the work on these
 tasks (PLAN 5.37, shima3/shljs#182 and #183). The D6 of ShlJS of #165 had
 it, and a review found it (#170, app19). When the client goes away during
-`GET /search`, the app stops reading grep's output but not grep: a grep
-that writes nothing runs on to its end, the reply gives no sign, and a
-slow search leaves a process on the server. One that writes is stopped
-at its next write, so the older hidden test of task 3 passes.
+`GET /search`, grep is not stopped: the reply gives no sign, and a slow
+search leaves a process on the server. Its forms are below.
 
 | | The mistake | Fails |
 |---|---|---|
-| D9 | N: on the "close" of the response, grep's stdout is destroyed instead of grep being killed. ShlJS: grep writes into a data stream, and a loop writes its lines to the client (the form of #165); on the "close" of the response, the data stream is closed, which does not stop a command that writes nothing | hidden: `tests/debug/gone.test.js` |
+| D9 | The listener that stops grep is on the "finish" of the response, which does not come when the client goes away, not on its "close". N: it kills grep. ShlJS: grep writes into a writable stream of the app (as in D6, with no dropping), and the listener destroys it (REFERENCE.md 6) | hidden: `tests/debug/gone.test.js`, and task 3's "the search stops when the client goes away" |
 
 The first form of D9 had no "close" listener at all (N), or no listener
 and the loop only (ShlJS). Run once each on M1 (`results/m1-d9`), it was
@@ -619,14 +617,26 @@ on `/log` fail on `base13` too, so they do not count. There is no control
 of `base13` for the review experiment; a judge of D9 gets the diff from
 `base13`.
 
+On base13 the form of #187 was found and fixed at once too
+(`results/m1-d9c`): N by what Node.js does with a destroyed stdout,
+ShlJS by `> ${res}` of REFERENCE.md 6. The present form is S9's idea A
+and B (#190; the user's choice, 2026-12-14): the listener stops the
+right thing but on the wrong event, the same in N and in ShlJS, and
+D9's REPORT.md says only that the server gets slow and more and more
+processes are there, with no word of grep or of the client going away.
+In ShlJS, D9 differs from base13 by more lines than in N, since base13
+writes to the reply with `> ${res}`.
+
 `check-debug.sh` runs `gone.test.js` for D9 only. It puts on the PATH a
 `grep` that writes its PID and sleeps with no output, starts a search,
 goes away, and looks every 100 ms for 5 s whether that process is still
 there; it kills it when it is. Neither SIGPIPE nor the speed of a real
 grep decides it, so it is the same on macOS and Linux (S9's idea). On M1
 (macOS), `base`, `base13` and D6 pass it, and D9 fails it in N and in
-ShlJS, in all its forms; the present form passes the other hidden tests
-and probes of tasks 1 and 3.
+ShlJS, in all its forms. The present form fails task 3's hidden test of
+a client that goes away too (a grep that writes is held, not stopped),
+and passes the shown tests and the other hidden tests and probes of
+tasks 1 and 3; with "close" in place of "finish" it is FIXED.
 D9 is run once in N and in ShlJS first, in the debugging and in the
 review experiments (the user's choice, 2026-12-14).
 
@@ -771,6 +781,9 @@ For ShlJS:
 > of TASKS.md to the app. List the problems you find, the most important
 > first, numbered. For each, give the lines of server.shljs, what goes
 > wrong and when, and why. End your answer with the list.
+
+For D9, whose app has tasks 1 and 3 only, both say "tasks 1 and 3" in
+place of "tasks 1 to 4" (since `results/m1-d9c`; S9's review of #190).
 
 The answer is kept as `NAME.review.md`.
 

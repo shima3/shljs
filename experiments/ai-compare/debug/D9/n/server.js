@@ -175,8 +175,8 @@ async function handle(req, res) {
         res.once("drain", () => child.stdout.resume());
       }
     });
-    res.on("close", () => {
-      if (child.exitCode === null) child.stdout.destroy();
+    res.on("finish", () => {
+      if (child.exitCode === null) child.kill();
     });
     // 1: nothing found. Else, or when grep cannot start, the reply is cut.
     child.on("error", () => res.destroy());

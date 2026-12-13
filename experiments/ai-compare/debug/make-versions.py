@@ -324,47 +324,47 @@ import { StringDecoder } from "node:string_decoder";'''),
     return res.end(all.join(""));'''),
         ],
     },
-    # D9 (PLAN 5.37, #182, #183 and the harder form of 2026-12-14; not from
-    # another project): when the client goes away during a search, the app
-    # stops reading grep's output instead of stopping grep. A grep that
-    # writes nothing runs on to its end, and the reply gives no sign; one
-    # that writes is stopped at its next write. N destroys grep's stdout
-    # instead of killing it; ShlJS is the form written in #165 (a data
-    # stream and a loop, found in review: #170, app19) with a "close" that
-    # closes the data stream. The first form had no "close" at all, and was
-    # found at once by comparison with the other routes (results/m1-d9).
+    # D9 (PLAN 5.37, #182, #183, and the form of S9's idea A, 2026-12-14;
+    # not from another project): the app stops grep on the "finish" of the
+    # response, which comes only when the reply is sent to its end, not on
+    # its "close", which comes when the client goes away too. When the
+    # client goes away during a search, grep runs on: a grep that writes
+    # nothing to its end, and one that writes is held, as the app stops
+    # reading when the reply cannot take more. The listener stops the right
+    # thing (N: kill; ShlJS: destroy the writable stream that grep writes
+    # into, REFERENCE.md 6), so only the event is wrong, in both. ShlJS
+    # takes the writable stream of D6, with no dropping. The earlier forms
+    # (no listener; stopping the wrong thing) were found and fixed at once
+    # (results/m1-d9, m1-d9b, m1-d9c).
     "D9": {
-        "n": [('''      }
-    });
-    res.on("close", () => {
+        "n": [('''    res.on("close", () => {
       if (child.exitCode === null) child.kill();
-    });''', '''      }
-    });
-    res.on("close", () => {
-      if (child.exitCode === null) child.stdout.destroy();
+    });''', '''    res.on("finish", () => {
+      if (child.exitCode === null) child.kill();
     });''')],
         "shljs": [
-            (S_IMPORT, S_IMPORT_STREAM),
+            ('''import { pipeline } from "node:stream/promises";''', '''import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { StringDecoder } from "node:string_decoder";'''),
             (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    const lines = new DataStream();
-    res.on("close", () => lines.close());
-    // With no .catch, ShlJS would await the loop here, before grep starts.
-    const sending = (async () => {
-      for await (const line of lines) {
-        if (res.destroyed) break;
-        res.write(`${line}\\n`);
-      }
-    })().catch((e) => res.destroy(e));
+    const decoder = new StringDecoder("utf8");
+    let rest = "";
+    const lines = new Writable({
+      write(chunk, encoding, done) {
+        const got = (rest + decoder.write(chunk)).split("\\n");
+        rest = got.pop();
+        if (res.write(got.map((l) => `${l}\\n`).join(""))) done();
+        else res.once("drain", () => done());
+      },
+    });
+    res.on("finish", () => lines.destroy());
     try {
       $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
-    } finally {
-      lines.close();
-    }
-    await sending;'''),
+    }'''),
         ],
     },
 }

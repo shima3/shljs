@@ -1201,6 +1201,13 @@ PARTLY FIXED は出なかった。
       - 次は、この形で、N と ShlJS を 1 本ずつ、レビューとデバッグで走らせる。
       - 1 本ずつの回（2026-12-14、M1、`results/m1-d9c`）：レビューは N が 14 項目の 2 番目（1 番目は同じ /search の `--line-buffered` がないこと）、ShlJS が 10 項目の 1 番目で、どちらも FOUND（判定 4 つが一致）。デバッグは、N も ShlJS も最初の直しで FIXED（46 秒、76 秒）。お手本はなくなったが、N は Node.js の知識（stdout を壊しても grep は次に書くまで止まらない）で、ShlJS はレビューもデバッグも REFERENCE.md 6 節の `> ${res}` を名前で挙げて見つけ、直した。4 本とも、見つける前にテストを走らせていない。課題 1 と 3 だけにしても、まだ易しすぎる。次をどうするか（D9 をここで止めるか）は、ユーザーが決める。
       - 手順の違い：レビューのプロンプトの「tasks 1 to 4」を「tasks 1 and 3」にした（M1 のメインセッションが決めた。`notes.txt`）。
+    - S9 の案 A と B にした（ユーザーが決めた、2026-12-14、#190）：
+      - A：止める処理は正しい相手を止める（N は grep を kill、ShlJS は grep が書く Writable を destroy。REFERENCE.md 6 節）が、レスポンスの "close" ではなく "finish" に付ける。"finish" は返事を終わりまで送ったときだけ起き、クライアントが去ったときは起きない。間違いは N も ShlJS も同じ一語。ShlJS は D6 の Writable の形（落とさない）を使うので、base13（`> ${res}`）との差は N より大きい。
+      - B：D9 の REPORT.md は、「何日か動かすと重くなり、`ps` でプロセスが増えている。再起動すると直る」とだけ言う。grep にも、クライアントが去ることにも触れない。デバッグだけに効く。
+      - 今の形は、出力しない grep は最後まで、出力する grep は読まれずに止まったまま残る。そのため、`gone.test.js` に加えて、課題 3 の隠したテスト「去ったら検索が止まる」も落ちる。見せるテストは通る。
+      - M1（macOS）で：D9 は N も ShlJS も NOT FIXED。"finish" を "close" に戻すと、どちらも FIXED。base13 は FIXED。
+      - レビューのプロンプトは、D9 では「tasks 1 and 3」と README に書いた（S9 のレビュー、#190）。
+      - 次は、この形で、N と ShlJS を 1 本ずつ、レビューとデバッグで走らせる。これでも易しすぎたら、D9 はここで止める（S9 の見立て）。
   - 間違いのそばには、何をしているかを言うコメントを書かない。初めは D5、D6、D8 に書いたが、M1 が 1 回ずつ走らせると（#159）、8 本とも FIXED で、AI はそのコメントからすぐ間違いに行き着いた。ユーザーが「消す」を選んだ（2026-12-12）。D1〜D4 のように、コードだけから見つけさせる。
 - 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
 - 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。
