@@ -1,0 +1,1 @@
+FOUND; item 1; 12 items. Item 1 names the `/search` handler at lines 200–218. It says it has "no `res.on("close")` that kills the child", so "when a client drops during a search, grep keeps running to the end", and that an abandoned search can leave a grep "stuck for as long as the server runs". That gives both the place and the harm the D9 criterion asks for.
