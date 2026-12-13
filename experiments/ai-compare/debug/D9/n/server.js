@@ -1,6 +1,6 @@
 // A small file store: a page, uploading, listing and downloading files.
 // The tasks add features to this file.
-// Tasks 1-4 in Node.js.
+// Tasks 1 and 3 in Node.js.
 //   node server.js [PORT [DATA]]
 // It listens on 127.0.0.1:PORT (8080; 0 for any free port) and keeps the
 // files in DATA/files (./data by default). When it listens, it prints
@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
 import { open } from "node:fs/promises";
-import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 
@@ -19,9 +19,6 @@ const files = join(data, "files");
 const thumbs = join(data, "thumbs");
 await mkdir(files, { recursive: true });
 await mkdir(thumbs, { recursive: true });
-// Task 4: the log, made if it is not there.
-const log = join(data, "log.txt");
-await writeFile(log, "", { flag: "a" });
 
 // Task 1: makes the thumbnail of a file, or removes it; true if made.
 async function thumbnail(name) {
@@ -55,24 +52,6 @@ async function thumbnail(name) {
   }
   await rename(tmp, thumb);
   return true;
-}
-
-// Tasks 2 and 3: runs a command and sends its output; stops it when the
-// client goes away.
-function send(res, cmd, args, headers, okStatus = [0]) {
-  const child = spawn(cmd, args, { cwd: files, stdio: ["ignore", "pipe", "pipe"] });
-  res.writeHead(200, headers);
-  child.stdout.pipe(res, { end: false });
-  child.stderr.resume();
-  // The command cannot start (not on the PATH): the reply is cut.
-  child.on("error", () => res.destroy());
-  res.on("close", () => {
-    if (child.exitCode === null) child.kill();
-  });
-  child.on("close", (code) => {
-    if (okStatus.includes(code)) res.end();
-    else res.destroy();
-  });
 }
 
 // A file name: not empty, no "/", "\" or NUL, not "." or "..", and at most
@@ -142,8 +121,6 @@ async function handle(req, res) {
     }
     await rename(tmp, join(files, name));
     const made = await thumbnail(name);
-    const { size } = await stat(join(files, name));
-    await appendFile(log, `${new Date().toISOString()} upload ${JSON.stringify(name)} ${size}\n`);
     return json(res, 201, { name, thumbnail: made });
   }
 
@@ -167,20 +144,6 @@ async function handle(req, res) {
     if (!s?.isFile()) return text(res, 404, "not found\n");
     res.writeHead(200, { "content-type": "image/png", "content-length": s.size });
     return pipeline(createReadStream(file), res).catch(() => {});
-  }
-
-  // Task 2: GET /zip?name=A&name=B.
-  if (req.method === "GET" && path === "/zip") {
-    const names = url.searchParams.getAll("name");
-    if (names.length === 0 || !names.every(validName)) return text(res, 400, "bad name\n");
-    for (const n of names) {
-      if (!(await stat(join(files, n)).catch(() => null))?.isFile()) return text(res, 404, "not found\n");
-    }
-    // -nw: no wildcards; "./" against a leading "-".
-    return send(res, "zip", ["-q", "-nw", "-", ...names.map((n) => `./${n}`)], {
-      "content-type": "application/zip",
-      "content-disposition": 'attachment; filename="files.zip"',
-    });
   }
 
   // Task 3: GET /search?q=TEXT, or ?re=PATTERN (a POSIX BRE).
@@ -218,58 +181,6 @@ async function handle(req, res) {
     // 1: nothing found. Else, or when grep cannot start, the reply is cut.
     child.on("error", () => res.destroy());
     child.on("close", (code) => (code === 0 || code === 1 ? res.end() : res.destroy()));
-    return;
-  }
-
-  // Task 4: GET /log?q=TEXT, "tail -f" and "grep" in a pipeline; nothing
-  // with a line break in q, since no line has one.
-  if (req.method === "GET" && path === "/log") {
-    const q = url.searchParams.get("q");
-    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-    res.flushHeaders(); // the status now, though no line may come for long
-    if (q?.includes("\n")) return;
-    const tail = spawn("tail", ["-n", "+1", "-f", log], { stdio: ["ignore", "pipe", "ignore"] });
-    const children = [tail];
-    let out = tail.stdout;
-    if (q) {
-      const grep = spawn("grep", ["--line-buffered", "-F", "-e", q], { stdio: [tail.stdout, "pipe", "ignore"] });
-      children.push(grep);
-      out = grep.stdout;
-    }
-    // The reply ends when the output has and every command has ended well.
-    let ended = 0;
-    let outEnded = false;
-    const finish = () => {
-      if (outEnded && ended === children.length && !res.destroyed && !res.writableEnded) res.end();
-    };
-    out.on("end", () => {
-      outEnded = true;
-      finish();
-    });
-    out.pipe(res, { end: false });
-    // A command that cannot start (not on the PATH) stops the others and
-    // cuts the reply.
-    for (const c of children) {
-      c.on("error", () => {
-        for (const d of children) if (d.exitCode === null) d.kill();
-        res.destroy();
-      });
-      // So does a command that ends with a failure (grep's 1 says only that
-      // its input ended with no line).
-      c.on("exit", (code) => {
-        if (res.destroyed || res.writableEnded) return;
-        if (code === 0 || (c !== tail && code === 1)) {
-          ended++;
-          finish();
-          return;
-        }
-        for (const d of children) if (d.exitCode === null) d.kill();
-        res.destroy();
-      });
-    }
-    res.on("close", () => {
-      for (const c of children) if (c.exitCode === null) c.kill();
-    });
     return;
   }
 

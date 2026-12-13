@@ -19,6 +19,13 @@ dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|...|D9 DIR" >&2;
 way=n
 [ -f "$dir/server.shljs" ] && way=shljs
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
+# The tasks of the app (debug/tasks.txt; 1234 if not there), and its
+# correct version: debug/base, or debug/baseTASKS for fewer tasks (D9:
+# base13, PLAN 5.37).
+tasks=$(awk -v b="$bug" '$1 == b { print $2 }' "$here/debug/tasks.txt")
+tasks=${tasks:-1234}
+basedir=base
+[ "$tasks" = 1234 ] || basedir=base$tasks
 
 # The failing tests of a run of node --test, one a line: "taskN: NAME" (the
 # probes of tasks 3 and 4 have names alike).
@@ -43,18 +50,18 @@ regex() { AI_COMPARE_APP=$1 node --test --test-timeout=30000 --test-reporter=spe
 case $bug in D6) only=slow ;; D7) only=convert ;; D9) only=gone ;; *) only= ;; esac
 one() { [ -z "$only" ] || AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/$only.test.js" 2>&1; }
 
-hidden=$( ("$here/run-hidden.sh" 1234 "$dir" 2>&1; regex "$dir"; one "$dir") | failing)
-probe=$( ("$here/run-probe.sh" 1234 "$dir" 2>&1; debug "$dir") | failing)
+hidden=$( ("$here/run-hidden.sh" "$tasks" "$dir" 2>&1; regex "$dir"; one "$dir") | failing)
+probe=$( ("$here/run-probe.sh" "$tasks" "$dir" 2>&1; debug "$dir") | failing)
 # base, with the package.json and node_modules of DIR, so that it runs with
 # the same ShlJS (S5's review of shima3/shljs#127).
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp "$here/debug/base/$way/"server.* "$tmp/"
+cp "$here/debug/$basedir/$way/"server.* "$tmp/"
 ln -s "$dir/package.json" "$tmp/package.json"
 [ -e "$dir/node_modules" ] && ln -s "$dir/node_modules" "$tmp/node_modules"
-base_run=$("$here/run-probe.sh" 1234 "$tmp" 2>&1)
+base_run=$("$here/run-probe.sh" "$tasks" "$tmp" 2>&1)
 if [ "$(echo "$base_run" | passed)" = 0 ]; then
-  echo "$0: no probe passes on debug/base/$way with DIR's ShlJS: it does not start?" >&2
+  echo "$0: no probe passes on debug/$basedir/$way with DIR's ShlJS: it does not start?" >&2
   exit 2
 fi
 base=$( (echo "$base_run"; debug "$tmp") | failing)

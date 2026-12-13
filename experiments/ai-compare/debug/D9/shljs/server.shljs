@@ -1,13 +1,13 @@
 // A small file store: a page, uploading, listing and downloading files.
 // The tasks add features to this file.
-// Tasks 1-4 in ShlJS.
+// Tasks 1 and 3 in ShlJS.
 //   shljs server.shljs [PORT [DATA]]
 // It listens on 127.0.0.1:PORT (8080; 0 for any free port) and keeps the
 // files in DATA/files (./data by default). When it listens, it prints
 // "listening on http://127.0.0.1:PORT".
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
-import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { DataStream, ShellError } from "shljs";
@@ -18,9 +18,6 @@ const files = join(data, "files");
 const thumbs = join(data, "thumbs");
 await mkdir(files, { recursive: true });
 await mkdir(thumbs, { recursive: true });
-// Task 4: the log, made if it is not there.
-const log = join(data, "log.txt");
-await writeFile(log, "", { flag: "a" });
 
 // Task 1: makes the thumbnail of a file, or removes it; true if made.
 async function thumbnail(name) {
@@ -42,17 +39,6 @@ async function thumbnail(name) {
   }
   $ mv ${tmp} ${thumb}
   return true;
-}
-
-// Task 2: zip writes to the reply; when the client goes away, "> ${res}"
-// stops it. A failure (zip not on the PATH, say) throws, and the reply is
-// cut (the catch at the end).
-async function sendZip(res, names) {
-  res.writeHead(200, { "content-type": "application/zip", "content-disposition": 'attachment; filename="files.zip"' });
-  // -nw: no wildcards; -j: the names without the folder; "--" against a
-  // leading "-".
-  $ zip -q -nw -j - -- ${names.map((n) => join(files, n))} > ${res}
-  res.end();
 }
 
 // A file name: not empty, no "/", "\" or NUL, not "." or "..", and at most
@@ -122,8 +108,6 @@ async function handle(req, res) {
     }
     await rename(tmp, join(files, name));
     const made = await thumbnail(name);
-    const { size } = await stat(join(files, name));
-    await appendFile(log, `${new Date().toISOString()} upload ${JSON.stringify(name)} ${size}\n`);
     return json(res, 201, { name, thumbnail: made });
   }
 
@@ -147,16 +131,6 @@ async function handle(req, res) {
     if (!s?.isFile()) return text(res, 404, "not found\n");
     res.writeHead(200, { "content-type": "image/png", "content-length": s.size });
     return pipeline(createReadStream(file), res).catch(() => {});
-  }
-
-  // Task 2: GET /zip?name=A&name=B.
-  if (req.method === "GET" && path === "/zip") {
-    const names = url.searchParams.getAll("name");
-    if (names.length === 0 || !names.every(validName)) return text(res, 400, "bad name\n");
-    for (const n of names) {
-      if (!(await stat(join(files, n)).catch(() => null))?.isFile()) return text(res, 404, "not found\n");
-    }
-    return sendZip(res, names);
   }
 
   // Task 3: GET /search?q=TEXT, or ?re=PATTERN (a POSIX BRE).
@@ -192,18 +166,6 @@ async function handle(req, res) {
       lines.close();
     }
     await sending;
-    return res.end();
-  }
-
-  // Task 4: GET /log?q=TEXT. When the client goes away, "> ${res}" stops
-  // tail and grep. Nothing with a line break in q, since no line has one.
-  if (req.method === "GET" && path === "/log") {
-    const q = url.searchParams.get("q");
-    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-    res.flushHeaders(); // the status now, though no line may come for long
-    if (q?.includes("\n")) return;
-    if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${res}
-    else $ tail -n +1 -f ${log} > ${res}
     return res.end();
   }
 

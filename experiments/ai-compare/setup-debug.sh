@@ -38,12 +38,16 @@ cp "$here/debug/$bug/REPORT.md" "$dir/REPORT.md"
 printf '{ "private": true, "type": "module" }\n' > "$dir/package.json"
 mkdir -p "$dir/tests/shown"
 cp "$here/tests/lib.js" "$dir/tests/"
-for i in 1 2 3 4; do cp "$here/tests/shown/task$i.test.js" "$dir/tests/shown/"; done
+# The tasks of the app: debug/tasks.txt, or all four (D9 has tasks 1 and
+# 3 only: PLAN 5.37). They keep their numbers.
+tasks=$(awk -v b="$bug" '$1 == b { print $2 }' "$here/debug/tasks.txt")
+tasks=$(echo "${tasks:-1234}" | sed 's/./& /g')
+for i in $tasks; do cp "$here/tests/shown/task$i.test.js" "$dir/tests/shown/"; done
 cp "$here/tests/debug/shown-regex.test.js" "$dir/tests/shown/task3-re.test.js"
 # Task 3 gets GET /search?re=PATTERN in the debugging tasks (PLAN 5.37).
 # Task 1 gets what a failure of ImageMagick does (PLAN 5.37, 2026-12-13;
 # tasks/task1.md of 5.35 is as it was).
-for i in 1 2 3 4; do
+for i in $tasks; do
   if [ "$i" = 1 ]; then
     awk -v f="$here/debug/task1-fail.md" '{ print } $0 == "  (201)." { while ((getline l < f) > 0) print l }' "$here/tasks/task1.md"
   else
