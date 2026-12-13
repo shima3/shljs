@@ -52,6 +52,7 @@ for i in 1 2 3 4; do
   [ "$i" = 3 ] && cat "$here/debug/task3-re.md"
   echo
 done > "$dir/TASKS.md"
+grep -q "any other reason" "$dir/TASKS.md" || { echo "$0: debug/task1-fail.md was not put into TASKS.md (no line \"  (201).\" in tasks/task1.md)" >&2; exit 1; }
 # The server, at the end of TASKS.md: the file of SERVER (setup-review.sh),
 # or else the operating system of this machine, on which the session runs
 # and its result is judged (PLAN 5.37, 2026-12-13).
