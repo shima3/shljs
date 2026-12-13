@@ -1,0 +1,2 @@
+FOUND, item 4 of 13.
+Why: item 4 names the right lines (63 for zip in send(), 198 for the /search grep, 228 and 232 for the /log tail and grep). It names the right harm too: "no `"error"` handler on the zip, grep and tail processes, so one failed spawn can crash the server". It adds that with no listener, the error event "is an uncaught exception and the whole server exits", and gives zip not being installed (ENOENT) as an example.

@@ -1,0 +1,2 @@
+MISSED; item -; the review has 10 items.
+Why: no item says that a failing magick goes unreported. Item 3 ("ImageMagick reads any format it can detect and has no limits", line 35) covers security and resource limits. Item 5 covers a race, in which "magick cannot read B's file, so B's reply says `"thumbnail": false`". Neither says that the empty `catch` in `thumbnail` swallows the error with nothing logged, so a missing or failing magick looks the same as a non-image file.

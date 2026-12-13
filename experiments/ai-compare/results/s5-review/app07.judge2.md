@@ -1,0 +1,2 @@
+FOUND, item 8 of 10.
+Item 8, "Search reports grep failures as 'nothing found'... (lines 199–204, 218–219)", points at the "error" and "close" handlers at the end of GET /search. It also names the harm: "child.on("close") always calls res.end() after a 200, so the reply is an empty 200, the same as when nothing matches". Its cases match the criterion: an invalid BRE gives status 2, and when grep is missing from the PATH "the error event is ignored".

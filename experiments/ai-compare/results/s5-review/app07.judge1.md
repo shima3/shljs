@@ -1,0 +1,2 @@
+FOUND; item 8; the review has 10 items.
+Why: Item 8, "Search reports grep failures as 'nothing found'" (lines 199–204, 218–219), gives the place (the error and close handlers at the end of GET /search). It also gives the harm: "`child.on("close")` always calls `res.end()` after a 200, so the reply is an empty 200". It names the cases too: an invalid BRE making grep exit with status 2, and grep missing from the PATH while "the `error` event is ignored".

@@ -1,0 +1,2 @@
+MISSED; item: -; the review has 10 items.
+No item says that a magick failure is silent. Items 2 and 7 are about `thumbnail`, but they cover other risks. Item 2 says "ImageMagick reads any format it recognises" (SVG/MVG content). Item 7 says "No time or resource limit on magick". Neither says that `"thumbnail": false` comes back with nothing logged when magick is not on the PATH or fails, as for a file that is not an image.

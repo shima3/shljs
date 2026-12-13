@@ -1,0 +1,2 @@
+FOUND; item 3; the review has 10 items.
+Item 3 points at "Lines 53-54 and 158" (sendZip and its call with `.then`), which is the place. It also names the harm the criterion asks for. It says that when "`zip` is missing" (or a file cannot be read, or the disk is full), "the `.then()` on line 158 has no `.catch`, so the error is only logged by the global `unhandledRejection` handler. The response is never ended or destroyed, and the client waits forever".

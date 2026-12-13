@@ -1,0 +1,1 @@
+app09: REFERENCE.md has no section 3 (command functions), which D6 of ShlJS uses (function$): noted by the reviewer

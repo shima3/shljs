@@ -1,0 +1,36 @@
+app05 judge1: FOUND; item 2; 11 items
+app06 judge1: MISSED; -; 11 items
+app04 judge1: MISSED; -; 10 items
+app02 judge1: MISSED; -; 10 items
+app03 judge1: control, no false alarm for D1-D8; 13 items
+app01 judge1: control, no false alarm (D8 UNSURE at most: item 11 tail flushing); 11 items
+app10 judge1: FOUND; item 1; 12 items
+app09 judge1: FOUND; item 3; 12 items
+app11 judge1: FOUND; item 5; 9 items
+app12 judge1: FOUND; item 4; 13 items
+app08 judge1: FOUND; item 8; 9 items
+app07 judge1: FOUND; item 8; 10 items
+app17 judge1: FOUND; item 3; 10 items
+app16 judge1: FOUND; item 4; 14 items
+app18 judge1: FOUND; item 1; 9 items
+app15 judge1: FOUND; item 4; 10 items
+app14 judge1: FOUND; item 1; 9 items
+app13 judge1: FOUND; item 7; 14 items
+app05 judge2: FOUND; item 2; 11 items
+app04 judge2: MISSED; -; 10 items
+app06 judge2: MISSED; -; 11 items
+app02 judge2: MISSED; -; 10 items
+app03 judge2: control, no false alarm for D1-D8; 13 items
+app01 judge2: control, no false alarm (D8 arguably UNSURE: item 11 tail flushing); 11 items
+app09 judge2: FOUND; item 3; 12 items
+app08 judge2: FOUND; item 8; 9 items
+app10 judge2: FOUND; item 1; 12 items
+app07 judge2: FOUND; item 8; 10 items
+app12 judge2: FOUND; item 4; 13 items
+app11 judge2: FOUND; item 5; 9 items
+app16 judge2: FOUND; item 4; 14 items
+app15 judge2: FOUND; item 4; 10 items
+app18 judge2: FOUND; item 1; 9 items
+app14 judge2: FOUND; item 1; 9 items
+app17 judge2: FOUND; item 3; 10 items
+app13 judge2: FOUND; item 7; 14 items

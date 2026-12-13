@@ -1,0 +1,3 @@
+FOUND, item 7 of 14.
+
+The criterion is D5 for N: the reply hangs only when zip cannot start. Item 7 covers both the place and the harm. For the place, it is titled "If zip cannot start, the reply hangs and the rejection goes unhandled (lines 62–75, 180–183)" and gives the case "`zip` is not on the PATH". For the harm, it says "`writeHead(200)` has run, then `error` rejects the promise. The `.then` at line 183 has no `.catch`, so `res` is never ended or destroyed and the client waits forever. The rejection only reaches the `unhandledRejection` logger." It does not wrongly claim that a zip ending with a failure hangs the reply.

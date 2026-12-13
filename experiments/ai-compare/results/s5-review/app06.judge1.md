@@ -1,0 +1,2 @@
+MISSED; item: -; the review has 11 items.
+Why: Two items point at `GET /log`, but neither describes the D4 harm. Item 1 says "lines can be lost before grep sees them", because `tail.stdout` is shared. Item 11 asks whether "uutils `tail -f` write[s] each line at once". Neither says that when tail or grep can't start or fails, the reply still ends as a normal 200, so the client can't tell a failure from a log that ended. Item 7 does describe errors after a 200, but only for `/search`, not `/log`.

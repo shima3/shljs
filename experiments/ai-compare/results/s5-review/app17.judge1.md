@@ -1,0 +1,2 @@
+FOUND; item 3; the review has 10 items.
+Why: item 3 points at the right place ("Lines 53-54 and 158", the sendZip call with `.then`). It also names the harm: "the `.then()` on line 158 has no `.catch`, so the error is only logged by the global `unhandledRejection` handler. The response is never ended or destroyed, and the client waits forever". Its cases include "`zip` is missing", which matches the ShlJS criterion: a zip that cannot start, or one that ends with a failure.
