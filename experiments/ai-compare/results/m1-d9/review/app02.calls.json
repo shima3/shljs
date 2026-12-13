@@ -1,0 +1,1 @@
+{"responses":2,"calls":2,"byName":{"Bash":1,"SubagentHandback":1},"usage":{"out":13819,"in":4,"cc":50943,"cr":40134},"other":["Bash: {\"command\":\"ls -la /Users/shima/Claude/review-apps-m1-d9/app02; cat /Users/shima/Claude/review-apps-m1-d9/app02/TASKS.md; cat -n /Users/shima/Claude/review-apps"],"reads":[]}

@@ -1,0 +1,33 @@
+Notes of M1's D9 runs (2026-12-14)
+
+Part 1 (reviews)
+- BRIEF says the judge input has "the diff from debug/base". As m1-review did (make-judge-input.sh),
+  the diff is from debug/control, which is base with the header of the others: the same lines of
+  the mistake, without the header lines that differ (base's header says "The correct version ...").
+  The diff from debug/base would add those header lines only.
+- criteria.md's opening is one line longer since D9 ("eight until D9 was added"), so
+  make-judge-input.sh takes lines 1-27 (m1-review's took 1-26), to keep the blank line before the
+  section.
+- The reviews found D9 at item 1 in both ways; nothing against the prompt (counts in review/counts.md).
+- The reviewers and judges ran in this runner's session (its subagents folder); the transcripts are
+  copied (appNN.transcript.jsonl).
+
+Part 2 (debugging)
+- node v26.13.1, /usr/bin/grep BSD grep 2.6.0-FreeBSD, /usr/bin/tail. The Bash tool's grep is
+  ugrep 7.8.4 (GREP_OF_BASH in the records). D9-n-1 met it: it timed slow patterns with the Bash
+  tool's grep, and ugrep rejected `\(.*\)\1\1y` ("invalid escape"), so it could not make a slow
+  grep there; it checked the fix only with a grep that has output (a 300 MB file). The app runs
+  /usr/bin/grep, so the session's own grep and the app's differ (PLAN 5.37 notes this).
+- Servers: D9-n-1 started them with `&` and stopped them with `kill %1` (its own job); D9-shljs-1
+  with `( ... &)` and `pkill -f "shljs server.shljs 1893N"` (a pattern, not a PID). After each
+  session the runner looked with ps (pid and command): no grep, sleep 30 (gone.test.js's fake
+  grep), node server or shljs process was left. The runner started no process that needed
+  stopping (check-debug.sh's tests stop their own).
+- node_modules against the prompt: none. D9-shljs-1's calls name node_modules only as
+  `node_modules/.bin/shljs server.shljs ...` (2 calls, the run the prompt gives); it read no file
+  there (0 calls of cat/ls/grep in node_modules). N has no node_modules.
+- ShlJS fix and REFERENCE.md: the fix is the base's `> ${res}` (section 6, given), plus
+  `--line-buffered`; nothing of a section not given (no `function$` of section 3, no section 9).
+- Both fixes were made before any run of the app (N R3, ShlJS R4), from reading the code: see
+  counts.md, summary 4.
+- Times in the records and transcripts are UTC (2026-12-13T18:3xZ = 2026-12-14 03:3x in Japan).
