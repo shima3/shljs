@@ -20,7 +20,9 @@ Part 2 (debugging)
   to do so before fixing.
 - Servers: D9-n-1 started them with `&` and stopped them with `kill %1`; D9-shljs-1 with `& P=$!`
   and `kill $P`, but stopped the grep left by its own reproduction with `pkill -f "grep -H -n"` (a
-  pattern, which could hit other greps on the machine). After each session the runner looked with
+  broad pattern with no port in it, which could hit the greps of another
+  session's app on the machine; none ran then. Added by M1's main session
+  after S9's review of #188). After each session the runner looked with
   ps (pid and command): no grep, sleep, node server or shljs process was left. The runner started
   no process that needed stopping (check-debug.sh's tests stop their own).
 - Both used the runner's scratchpad (/private/tmp/claude-501/s/.../scratchpad) for DATA, and
