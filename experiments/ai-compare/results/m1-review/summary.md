@@ -41,7 +41,7 @@
 ## The judges
 
 - 36 judges, two per review, one after the other; they agreed on every verdict and item. No UNSURE.
-- For the user to decide:
+- For the user to decide (decided 2026-12-13: both counted as the judges said, FOUND; D2 ShlJS at rank 9):
   - D4 ShlJS (app09): FOUND by both, both noting it could be UNSURE (item 11 says the failure is
     swallowed "and the response then just ends", stressing the standard error, not that the client
     cannot tell; the review's opening says "Task 4 (the log) looks right"). Round 1's D4 ShlJS was a
