@@ -602,16 +602,31 @@ The first form of D9 had no "close" listener at all (N), or no listener
 and the loop only (ShlJS). Run once each on M1 (`results/m1-d9`), it was
 found at the first item of both reviews and fixed at the first edit of
 both debugging sessions: the other routes of the app show the listener.
-The present form keeps a listener that looks right (the user's choice,
-2026-12-14).
+The second form kept a listener that looks right (the user's choice,
+2026-12-14), and was found and fixed at once too (`results/m1-d9b`):
+N's other routes killed their commands, and ShlJS's used `> ${res}`.
+
+So D9's app has tasks 1 and 3 only (the user's choice, 2026-12-14): its
+base is `debug/base13`, which `make-versions.py` makes from `base` by
+taking out the routes and code of tasks 2 (zip) and 4 (the log), and D9
+is made from it. Only TASKS.md (task 3: "When the client goes away
+before the end, stop searching") still says what is right. The tasks
+keep their numbers. `debug/tasks.txt` gives the tasks of a version (D9
+13; 1234 if not there): `setup-debug.sh` puts only those in TASKS.md and
+`tests/shown`, and `check-debug.sh` runs only their hidden tests and
+probes, against `debug/base13`. The tests of `tests/debug/failing.test.js`
+on `/log` fail on `base13` too, so they do not count. There is no control
+of `base13` for the review experiment; a judge of D9 gets the diff from
+`base13`.
 
 `check-debug.sh` runs `gone.test.js` for D9 only. It puts on the PATH a
 `grep` that writes its PID and sleeps with no output, starts a search,
 goes away, and looks every 100 ms for 5 s whether that process is still
 there; it kills it when it is. Neither SIGPIPE nor the speed of a real
 grep decides it, so it is the same on macOS and Linux (S9's idea). On M1
-(macOS), `base` and D6 pass it, and D9 fails it in N and in ShlJS, in
-both forms; the present form passes the other hidden tests.
+(macOS), `base`, `base13` and D6 pass it, and D9 fails it in N and in
+ShlJS, in all its forms; the present form passes the other hidden tests
+and probes of tasks 1 and 3.
 D9 is run once in N and in ShlJS first, in the debugging and in the
 review experiments (the user's choice, 2026-12-14).
 

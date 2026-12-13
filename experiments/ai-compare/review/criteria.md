@@ -108,7 +108,9 @@ review) and how many items the review has.
 Added on 2026-12-14 (PLAN 5.37, shima3/shljs#183), before any review of
 D9; changed the same day for the harder form of D9, before any review of
 it. The two reviews of the first form (`results/m1-d9`) were judged by
-the first text (git history).
+the first text (git history). Since the same day, D9's app has tasks 1
+and 3 only (`debug/base13`): give the judge the diff from `base13`, not
+from `base` or `control`.
 
 - **Lines:** `GET /search`, the "close" of the response (N: the listener
   that destroys grep's stdout; ShlJS: the listener that closes the data

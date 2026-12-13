@@ -379,23 +379,100 @@ HEADER = {
 // ("> ${res}"; docs/PLAN-ja.md 5.37, stage 2).""",
               "// Tasks 1-4 in ShlJS."),
 }
+# base13: base with tasks 1 and 3 only, the base of D9 (PLAN 5.37, the
+# user's choice of 2026-12-14). The routes of tasks 2 and 4 stop their
+# commands when the client goes away, as the tasks ask, and showed the
+# fix of D9 by comparison (results/m1-d9, results/m1-d9b); without them,
+# only TASKS.md says it. Tasks keep their numbers.
+def cut(text, start, end, where):
+    """Takes out the text from START (once) up to END, END kept."""
+    if text.count(start) != 1:
+        sys.exit(f"{where}: not once: {start[:70]!r}")
+    i = text.index(start)
+    return text[:i] + text[text.index(end, i):]
+
+TRIM = {
+    "n": {
+        "pairs": [
+            ('''// Task 4: the log, made if it is not there.
+const log = join(data, "log.txt");
+await writeFile(log, "", { flag: "a" });
+''', ""),
+            ('''    const { size } = await stat(join(files, name));
+    await appendFile(log, `${new Date().toISOString()} upload ${JSON.stringify(name)} ${size}\\n`);
+''', ""),
+            ('''import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";''',
+             '''import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";'''),
+            (HEADER["n"][0], """// The correct version of D9 in Node.js (N): base with tasks 1 and 3 only
+// (docs/PLAN-ja.md 5.37)."""),
+        ],
+        "cuts": [
+            ("// Tasks 2 and 3: runs a command and sends its output; stops it when the\n", "// A file name:"),
+            ("  // Task 2: GET /zip?name=A&name=B.\n", "  // Task 3: GET /search"),
+            ("  // Task 4: GET /log?q=TEXT", '  text(res, 404, "not found\\n");'),
+        ],
+    },
+    "shljs": {
+        "pairs": [
+            ('''// Task 4: the log, made if it is not there.
+const log = join(data, "log.txt");
+await writeFile(log, "", { flag: "a" });
+''', ""),
+            ('''    const { size } = await stat(join(files, name));
+    await appendFile(log, `${new Date().toISOString()} upload ${JSON.stringify(name)} ${size}\\n`);
+''', ""),
+            ('''import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";''',
+             '''import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";'''),
+            (HEADER["shljs"][0], """// The correct version of D9 in ShlJS: base with tasks 1 and 3 only
+// (docs/PLAN-ja.md 5.37)."""),
+        ],
+        "cuts": [
+            ("// Task 2: zip writes to the reply; when the client goes away, \"> ${res}\"\n", "// A file name:"),
+            ("  // Task 2: GET /zip?name=A&name=B.\n", "  // Task 3: GET /search"),
+            ("  // Task 4: GET /log?q=TEXT.", '  text(res, 404, "not found\\n");'),
+        ],
+    },
+}
+HEADER13 = {
+    "n": ("""// The correct version of D9 in Node.js (N): base with tasks 1 and 3 only
+// (docs/PLAN-ja.md 5.37).""", "// Tasks 1 and 3 in Node.js."),
+    "shljs": ("""// The correct version of D9 in ShlJS: base with tasks 1 and 3 only
+// (docs/PLAN-ja.md 5.37).""", "// Tasks 1 and 3 in ShlJS."),
+}
+for lang, trim in TRIM.items():
+    with open(os.path.join(here, "base", lang, files[lang])) as f:
+        text = f.read()
+    text = edit(text, trim["pairs"], f"base13/{lang}")
+    for start, end in trim["cuts"]:
+        text = cut(text, start, end, f"base13/{lang}")
+    dst = os.path.join(here, "base13", lang)
+    os.makedirs(dst, exist_ok=True)
+    with open(os.path.join(dst, files[lang]), "w") as f:
+        f.write(text)
+    p = os.path.join(here, "base", lang, "package.json")
+    if os.path.exists(p):
+        shutil.copy(p, dst)
+# The base of each version, and so of its header.
+BASE_OF = {"D9": "base13"}
+
 # The control of the review experiment (PLAN 5.37): base with the header of
 # the others, so that it says nothing of being the correct version.
 versions["control"] = {"n": [], "shljs": []}
 for d, langs in versions.items():
     for lang, pairs in langs.items():
-        src = os.path.join(here, "base", lang, files[lang])
+        base = BASE_OF.get(d, "base")
+        src = os.path.join(here, base, lang, files[lang])
         dst = os.path.join(here, d, lang)
         os.makedirs(dst, exist_ok=True)
         with open(src) as f:
             text = f.read()
         text = edit(text, pairs, f"{d}/{lang}")
         # The header says nothing of a planted mistake.
-        text = edit(text, [HEADER[lang]], f"{d}/{lang} header")
+        text = edit(text, [(HEADER13 if base == "base13" else HEADER)[lang]], f"{d}/{lang} header")
         with open(os.path.join(dst, files[lang]), "w") as f:
             f.write(text)
         for extra in ("package.json",):
-            p = os.path.join(here, "base", lang, extra)
+            p = os.path.join(here, base, lang, extra)
             if os.path.exists(p):
                 shutil.copy(p, dst)
 print("made", ", ".join(versions))
