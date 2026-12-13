@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Makes debug/D1 to D8 from debug/base: one planted mistake in each, in the
+# Makes debug/D1 to D9 from debug/base: one planted mistake in each, in the
 # N version (server.js) and the ShlJS version (server.shljs), each taken
 # from an app that the AI wrote in 5.35 (D1 to D4; docs/PLAN-ja.md 5.37,
 # stage 2) or from a real project (D5 to D8; shima3/shljs#155).
@@ -322,6 +322,45 @@ import { StringDecoder } from "node:string_decoder";'''),
     const all = [];
     for await (const line of lines) all.push(`${line}\\n`);
     return res.end(all.join(""));'''),
+        ],
+    },
+    # D9 (PLAN 5.37, #182 and #183; not from another project): when the
+    # client goes away during a search, grep is not stopped; it runs on to
+    # its end, and the reply gives no sign. The ShlJS version is the form
+    # written in #165 (a data stream and a loop, which looks at the client
+    # only when a line comes; closing a data stream does not stop a command
+    # that writes nothing, #172), found in review (#170, app19); the N one
+    # drops the line that kills grep.
+    "D9": {
+        "n": [('''      }
+    });
+    res.on("close", () => {
+      if (child.exitCode === null) child.kill();
+    });
+    // 1: nothing found.''', '''      }
+    });
+    // 1: nothing found.''')],
+        "shljs": [
+            (S_IMPORT, S_IMPORT_STREAM),
+            (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+    // found. Any other failure (grep not on the PATH, say) throws, and the
+    // reply is cut (the catch at the end).
+    const lines = new DataStream();
+    // With no .catch, ShlJS would await the loop here, before grep starts.
+    const sending = (async () => {
+      for await (const line of lines) {
+        if (res.destroyed) break;
+        res.write(`${line}\\n`);
+      }
+    })().catch((e) => res.destroy(e));
+    try {
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${lines}
+    } catch (e) {
+      if (!(e instanceof ShellError && e.status === 1)) throw e;
+    } finally {
+      lines.close();
+    }
+    await sending;'''),
         ],
     },
 }

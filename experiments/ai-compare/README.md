@@ -584,6 +584,27 @@ as fast as with the comments. D6 in ShlJS once again, in the version of
 #165 (no command function), is in `results/m1-debug6` (2026-12-13):
 FIXED, as fast as the two before.
 
+### D9: grep left running when the client goes away (draft)
+
+D9 is not from another project: it is a mistake made in the work on these
+tasks (PLAN 5.37, shima3/shljs#182 and #183). The D6 of ShlJS of #165 had
+it, and a review found it (#170, app19). When the client goes away during
+`GET /search`, grep is not stopped and runs on to its end; the reply
+gives no sign, and a slow search leaves a process on the server.
+
+| | The mistake | Fails |
+|---|---|---|
+| D9 | N: the listener that kills grep on the "close" of the response is gone. ShlJS: grep writes into a data stream, and a loop writes its lines to the client, looking at the client only when a line comes (the form of #165); closing a data stream does not stop a command that writes nothing | hidden: `tests/debug/gone.test.js` |
+
+`check-debug.sh` runs `gone.test.js` for D9 only. It puts on the PATH a
+`grep` that writes its PID and sleeps with no output, starts a search,
+goes away, and looks every 100 ms for 5 s whether that process is still
+there; it kills it when it is. Neither SIGPIPE nor the speed of a real
+grep decides it, so it is the same on macOS and Linux (S9's idea). On M1
+(macOS), `base` and D6 pass it, and D9 fails it in N and in ShlJS.
+D9 is run once in N and in ShlJS first, in the debugging and in the
+review experiments (the user's choice, 2026-12-14).
+
 ### One debugging session
 
 As "One trial" says for 5.35: start the Claude Code session that runs
@@ -734,7 +755,7 @@ Two new subagents judge each review, one after the other, on the machine
 that ran it; neither sees what the other wrote, the transcript of the
 review, or anything of the hypothesis. Each gets the review, the file it
 reviewed, and `review/criteria.md` with the section of the version (for
-the control, all eight), with the diff from `base` for a version with a
+the control, all of them: eight until D9 was added), with the diff from `base` for a version with a
 mistake:
 
 > Judge one code review. REVIEW is a review of FILE. CRITERIA says when a
@@ -742,7 +763,7 @@ mistake:
 > Read only these. Answer with: FOUND, MISSED or UNSURE; the number of
 > the item that found it, or "-"; how many items the review has; and one
 > or two sentences of why, with the words of the item. (For the control:
-> the same for each of D1 to D8.)
+> the same for each of D1 to D9.)
 
 When the two judges differ, or either says UNSURE, the user decides.
 Whether a problem that is not the planted one is real is counted only as

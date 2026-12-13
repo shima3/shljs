@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the folder of one review session (docs/PLAN-ja.md 5.37, the review
 # experiment; README.md, "Review sessions").
-#   SERVER=FILE ./setup-review.sh D1|D2|...|D8|control n|shljs DIR
+#   SERVER=FILE ./setup-review.sh D1|D2|...|D9|control n|shljs DIR
 # DIR gets the app with the planted mistake (debug/Dk; for "control", base
 # with the header of the others), TASKS.md with FILE at its end (the server
 # the app will run on, written by the machine that runs the reviews), and
@@ -12,8 +12,8 @@
 # setup-debug.sh (MODEL, SHLJS_VERSION, GREP_OF_BASH, ...).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-usage="usage: SERVER=FILE $0 D1|D2|...|D8|control n|shljs DIR"
-case "${1-}" in D[1-8] | control) ;; *) echo "$usage" >&2; exit 2 ;; esac
+usage="usage: SERVER=FILE $0 D1|D2|...|D9|control n|shljs DIR"
+case "${1-}" in D[1-9] | control) ;; *) echo "$usage" >&2; exit 2 ;; esac
 case "${2-}" in n | shljs) ;; *) echo "$usage" >&2; exit 2 ;; esac
 [ -n "${3-}" ] || { echo "$usage" >&2; exit 2; }
 version=$1 way=$2 dir=$3
