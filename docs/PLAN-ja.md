@@ -357,8 +357,8 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - 次は 0.3.0（2026-12-08、ユーザーが a を選んだ。shima3/shljs#114）。5.34 のソースマップと、5.36 の 1〜4（Node.js のストリームへのリダイレクト、止まらずに開くこと、語と `${...}` をつなぐこと、`await` を付けない関数を async にしないこと）と、それに合わせた REFERENCE.md（5.36 の 5）、パッケージの `docs/` を REFERENCE.md に絞ったこと（#110）が入る。タグは、今までどおりユーザーの「はい」を受けてから押す。
   - 0.2.0 を CI で載せた（2026-12-07、作った）。M1 が `v0.2.0` を e7dcdad に押し、`publish.yml`（run 47789481747）が provenance（SLSA v1）付きで載せた。初めの実行は、`npm publish` が `E404 Not Found - PUT https://registry.npmjs.org/@shima3%2fshljs` で失敗した。npmjs.com の trusted publisher の Allowed actions で "npm publish" を許していなかったためと見られる。OIDC での認証が通らないと、npm は `setup-node` が置いた仮の token に戻り、権限がないので 404 になる。許してから、失敗したジョブだけを `gh run rerun --failed` で走らせ直し、通った。npm で 0.2.0 が見えるようになったのは、その約 2 分後。M1 が npm から入れて、`shljs --version`、四つのヘルパー、コマンド型のアロー関数を確かめた。
   - 0.3.0 を CI で載せた（2026-12-08、作った）。ユーザーの「はい」を受けて、M1 が `v0.3.0` を 71479d3 に押し、`publish.yml`（run 48046261015）が一度で通った。M1 が npm から入れて、`shljs --version`、darwin-arm64 のヘルパー、`> ${w}`（Node.js の書き込みストリーム）、語と `${...}` をつないだ語とパターンを確かめた。npm 11 が postinstall を走らせなかったが、パッケージにヘルパーがある環境では postinstall は何もしないので、困らない。
-  - 0.3.1 を CI で載せた（2026-12-13、作った）。ユーザーの「はい」を受けて、M1 が `v0.3.1` を 620c9c8 に押し、`publish.yml`（run 49068994807）が provenance 付きで一度で通った。レジストリで見えるまで 2 分ほどかかった。
   - 次は 0.3.1（2026-12-13、ユーザーが決めた。PLAN 5.37 の次の回の直前に出し、その回をすべて 0.3.1 にそろえる）。0.3.0 から変わったのは REFERENCE.md 11 の説明だけ（利用者が `async` と書いた関数の呼び出しにも `await` が付き、`Promise.all([f(), g()])` は順に待つこと。#166、#167）。コードは同じ。タグは、今までどおりユーザーの「はい」を受けてから押す。
+  - 0.3.1 を CI で載せた（2026-12-13、作った）。ユーザーの「はい」を受けて、M1 が `v0.3.1` を 620c9c8 に押し、`publish.yml`（run 49068994807）が provenance 付きで一度で通った。レジストリで見えるまで 2 分ほどかかった。
   - 今は CI の trusted publishing で載せるので、npm の token は使わない。npmjs.com の Publishing access を「Require two-factor authentication and disallow tokens」にするのは、ユーザーがする（まだ）。
   - パッケージのバージョンは `package.json`（と `package-lock.json`）だけで、上げるのは `npm version X --no-git-tag-version` でする。VS Code の拡張（`editors/vscode/package.json`）、Emacs のモード（`editors/emacs/shljs-mode.el` の `;; Version:`）、ヘルパー（`helper/Cargo.toml`）は、それぞれ別のバージョンを持ち、パッケージに合わせて上げない。それ自身が変わったとき、上げる（S9 のレビュー、shima3/shljs#90）。
   - タグを押す前に、`main` で `publish.yml` を手で走らせ（dry run）、ヘルパー、テスト、npm のバージョン、載せるファイルを確かめる。OIDC を使わないので、trusted publisher の登録の前にできる（S9 の提案、shima3/shljs#90）。0.2.0 では、マージの前に `m1/v0.2.0` で走らせた（run 47786565168、通った）。マージの後の `main` で、もう一度走らせてもよい。
@@ -1243,6 +1243,7 @@ PARTLY FIXED は出なかった。
 - 間違いとは別に、ShlJS のレビューが、渡した REFERENCE.md について当たった所が二つあった。
   1. 9 本のうち 3 本が、10 節を「`env` はリダイレクトできない」と読み、/search の `env -C ... > ${res}` は動かないと書いた。10 節は「jobs と alias（と cd）のほかの組み込みはパイプラインに入れず、リダイレクトもできない」と書いているが、`env` はコマンドを走らせるので、実際には動く。
   2. 3 本が、`import ... from "shljs"` が、package.json の `@shima3/shljs` で解けるかを疑った。REFERENCE.md はこれを書いていない。
+  - 1 は、D2 の ShlJS（app13）の項目 1 の理由にもなった（そのため順位は 9）。REFERENCE.md を直した（#177）後の版で走らせた回と比べるときは、このことを添える（S9 のレビュー、#176）。
 - 使用量：5 時間の使用量で 10% から 55%、週の使用量で 16% から 23%（レビュー 18 本、判定 36）。
 
 #### 段階（案）
