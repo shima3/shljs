@@ -406,13 +406,17 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 `builtin` and `env`.
 
 - `jobs` and `alias` without definitions can be in a pipeline and take
-  redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`). `export`,
-  `exit`, `wait`, `fg`, `bg`, `unalias` and `alias` that defines change
-  the state of ShlJS, and cannot be in a pipeline, take redirections or
-  end in `&`: in bash a stage of a pipeline is a subshell, where they
-  would change nothing, but the stages of ShlJS run in its own process,
-  where they would. `cd` can, and changes the working directory of its
-  stage only (below).
+  redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`), but cannot end
+  in `&`.
+- `export`, `exit`, `wait`, `fg`, `bg`, `unalias` and `alias` that defines
+  change the state of ShlJS, and cannot be in a pipeline, take
+  redirections or end in `&`. In a pipeline or with `&`, bash runs them
+  in a subshell, where they would change nothing, but ShlJS runs them in
+  its own process, where they would; a redirection is refused with them
+  too.
+- `cd` can be in a pipeline, take redirections and end in `&`; in a
+  pipeline or with `&`, it changes the working directory of its own stage
+  only (below).
 - `env` with a command runs that command, and can be in a pipeline, take
   redirections and end in `&` as the command can:
   `$ env -C ${dir} grep -n x -- a.txt > ${res}`. Only `env` before one of
