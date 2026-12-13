@@ -1181,7 +1181,8 @@ PARTLY FIXED は出なかった。
     - 隠したテスト（S9 の案）：`tests/debug/failing.test.js` の `startWithout` と同じく、PATH の前に偽の `grep` を置く。偽の grep は、自分の PID をファイルに書き、何も出さずに `exec sleep 30` する。テストは /search を始め、クライアントが去ってから約 1 秒待ち、`process.kill(pid, 0)` で偽の grep が残っていれば NOT FIXED。`ps` も grep の速さも使わないので、macOS と Linux で同じに判定できる。check-debug.sh の `only` に足す（D6、D7 と同じ）。
     - REPORT.md（デバッグ）：「重い検索をブラウザで止めても、サーバーに grep のプロセスが残り、増えていく」。偽の grep は CPU を使わないので、CPU のことは書かない（S9）。AI が自分で再現するときの遅い検索は、GNU grep なら `\(.*\)\(.*\)\2\1[^b]`（S9、WSL で約 59 秒）、BSD grep なら `\(.*\)\1*x`（M1、約 55 秒）。課題文には書かない。
     - レビュー：D1〜D8 と同じく、N と ShlJS を 1 本ずつ足す。基準は「クライアントが去っても grep が残ることを指す」。
-    - 決めること：ShlJS の版を 1 と 2 のどちらにするか、デバッグを何回走らせるか。決めてから、版（make-versions.py）とテストを作る PR を出す。
+    - ShlJS の版は 1（実際に書かれた形）にする（ユーザーが決めた、2026-12-14）。
+    - 決めること：デバッグを何回走らせるか。決めてから、版（make-versions.py）とテストを作る PR を出す。
   - 間違いのそばには、何をしているかを言うコメントを書かない。初めは D5、D6、D8 に書いたが、M1 が 1 回ずつ走らせると（#159）、8 本とも FIXED で、AI はそのコメントからすぐ間違いに行き着いた。ユーザーが「消す」を選んだ（2026-12-12）。D1〜D4 のように、コードだけから見つけさせる。
 - 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
 - 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。
