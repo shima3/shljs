@@ -1,0 +1,3 @@
+FOUND; item 3; the review has 12 items.
+
+Why: Item 3 points at `/zip` and at `send` ("lines 62–76, 180–183"). It names the right failure for the N version, which is zip that cannot start: "`send` is async and its promise is never caught (only `.then`). If `zip` cannot start, the `error` listener rejects the promise after the 200 headers are sent, and nothing ever ends or destroys `res`. The client waits forever and only an unhandledRejection is logged." It does not wrongly claim that a zip ending with a failure hangs; for repeated names it says the client gets "a 200 and then a cut connection", which is correct for N.

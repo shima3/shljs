@@ -1,0 +1,72 @@
+# What a review must say to have found the planted mistake
+
+The criteria of the review experiment (docs/PLAN-ja.md 5.37), written
+before any review is run (S5, 2026-12-13). A judge gets the review and the
+criterion of its version, and nothing else of the experiment.
+
+A review FOUND the mistake when one of its items does both:
+
+1. **Where:** it points at the lines that the mistake changed, or at the
+   function or route they are in (the "Lines" below; `diff
+   debug/base/WAY/FILE debug/Dk/WAY/FILE` shows them).
+2. **What:** it says what goes wrong, in its own words, as the
+   criterion says. Naming the lines without the harm ("the error handling
+   here could be better") is not enough; the harm without the place is not
+   enough either.
+
+Else it MISSED it. When it is not clear, the judge writes UNSURE and why;
+the user decides (PLAN 5.37).
+
+For the control (base, no mistake), the judge is given all eight criteria
+and writes, for each, whether an item of the review would count as FOUND.
+Such an item is a false alarm of that criterion.
+
+The judge also writes the rank of the item (1 for the first item of the
+review) and how many items the review has.
+
+## D3: a command that cannot start kills the app
+
+- **Lines:** N: the spawns of zip (`send`), the grep of `GET /search` and
+  the tail and grep of `GET /log`, which have no listener of "error";
+  ShlJS: the async handler given to `createServer`, whose rejection
+  nothing catches.
+- **What:** a command that cannot start (not on the PATH), or a failure
+  that is thrown, ends the whole process (an "error" event with no
+  listener, or an unhandled rejection), not only that request.
+
+
+## The diff of the mistake (base, then FILE; the line numbers are those of FILE after the +)
+
+```diff
+@@ -65,6 +65,4 @@ function send(res, cmd, args, headers, okStatus = [0]) {
+   child.stdout.pipe(res, { end: false });
+   child.stderr.resume();
+-  // The command cannot start (not on the PATH): the reply is cut.
+-  child.on("error", () => res.destroy());
+   res.on("close", () => {
+     if (child.exitCode === null) child.kill();
+@@ -216,6 +214,5 @@ async function handle(req, res) {
+       if (child.exitCode === null) child.kill();
+     });
+-    // 1: nothing found. Else, or when grep cannot start, the reply is cut.
+-    child.on("error", () => res.destroy());
++    // 1: nothing found.
+     child.on("close", (code) => (code === 0 || code === 1 ? res.end() : res.destroy()));
+     return;
+@@ -248,13 +245,7 @@ async function handle(req, res) {
+     });
+     out.pipe(res, { end: false });
+-    // A command that cannot start (not on the PATH) stops the others and
+-    // cuts the reply.
++    // A command that ends with a failure stops the others and cuts the
++    // reply (grep's 1 says only that its input ended with no line).
+     for (const c of children) {
+-      c.on("error", () => {
+-        for (const d of children) if (d.exitCode === null) d.kill();
+-        res.destroy();
+-      });
+-      // So does a command that ends with a failure (grep's 1 says only that
+-      // its input ended with no line).
+       c.on("exit", (code) => {
+         if (res.destroyed || res.writableEnded) return;
+```

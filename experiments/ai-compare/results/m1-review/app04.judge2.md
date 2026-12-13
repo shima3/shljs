@@ -1,0 +1,10 @@
+This is the control (FILE is base with no planted mistake). None of the 11 items counts as FOUND for any of D1 to D8, so there are no false alarms. Verdict for every criterion: MISSED (no false alarm); item "-"; the review has 11 items.
+
+- **D1 (line break in the search text): MISSED, "-".** No item names a line break or grep reading several patterns. Item 9 is about a NUL byte, not a line break. It even says to "handle NUL the way line 171 and line 192 handle a line break", which treats the line-break handling as correct.
+- **D2 (how grep ended is not looked at): MISSED, "-".** The nearest is item 4: "an invalid `re` gives a cut-off 200 … the reply is destroyed mid-stream." It describes the reply being cut, not a 200 that looks like a search that ended well. That matches how the base behaves, so it is not D2's harm.
+- **D3 (a command that cannot start kills the app): MISSED, "-".** No item says the process dies or names an unhandled rejection. Items 1, 8 and 9 all say only that the reply "is destroyed".
+- **D4 (a failure of the log's commands ends as a 200): MISSED, "-".** No item says a tail or grep failure in `/log` ends as a normal 200. Item 9 touches line 193 only for NUL, and says the reply is destroyed.
+- **D5 (the zip is not awaited): MISSED, "-".** Item 8 says a zip failure after the 200 means "the reply is destroyed" (a "cut-off download"). It does not say the client hangs or that a rejection goes uncaught.
+- **D6 (a slow client's lines are dropped): MISSED, "-".** No item mentions slow clients, `writableLength` or dropped lines.
+- **D7 (a failure of magick is silent): MISSED, "-".** Item 5 says the opposite of silence: "Here every failure, including a plain non-image named `x.png`, writes a line." It also says the line "does not say why".
+- **D8 (the log is sent only when it ends): MISSED, "-".** Item 2 ("lines are not sent while they are found", grep buffering, add `--line-buffered`) is about line 179 of `/search`, not `/log`. It says line 193 already does this right for the log.

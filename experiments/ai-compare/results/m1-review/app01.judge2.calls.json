@@ -1,0 +1,1 @@
+{"responses":2,"calls":2,"byName":{"Bash":1,"SubagentHandback":1},"usage":{"out":438,"in":4,"cc":0,"cr":87084},"other":["Bash: {\"command\":\"cat /Users/shima/ai-compare-runs/m1-review/app01.judge-input.md; echo ======; cat /Users/shima/ai-compare-runs/m1-review/app01.review.md\",\"descripti"],"reads":[]}
