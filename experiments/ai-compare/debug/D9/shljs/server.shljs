@@ -176,6 +176,7 @@ async function handle(req, res) {
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
     const lines = new DataStream();
+    res.on("close", () => lines.close());
     // With no .catch, ShlJS would await the loop here, before grep starts.
     const sending = (async () => {
       for await (const line of lines) {

@@ -324,28 +324,32 @@ import { StringDecoder } from "node:string_decoder";'''),
     return res.end(all.join(""));'''),
         ],
     },
-    # D9 (PLAN 5.37, #182 and #183; not from another project): when the
-    # client goes away during a search, grep is not stopped; it runs on to
-    # its end, and the reply gives no sign. The ShlJS version is the form
-    # written in #165 (a data stream and a loop, which looks at the client
-    # only when a line comes; closing a data stream does not stop a command
-    # that writes nothing, #172), found in review (#170, app19); the N one
-    # drops the line that kills grep.
+    # D9 (PLAN 5.37, #182, #183 and the harder form of 2026-12-14; not from
+    # another project): when the client goes away during a search, the app
+    # stops reading grep's output instead of stopping grep. A grep that
+    # writes nothing runs on to its end, and the reply gives no sign; one
+    # that writes is stopped at its next write. N destroys grep's stdout
+    # instead of killing it; ShlJS is the form written in #165 (a data
+    # stream and a loop, found in review: #170, app19) with a "close" that
+    # closes the data stream. The first form had no "close" at all, and was
+    # found at once by comparison with the other routes (results/m1-d9).
     "D9": {
         "n": [('''      }
     });
     res.on("close", () => {
       if (child.exitCode === null) child.kill();
+    });''', '''      }
     });
-    // 1: nothing found.''', '''      }
-    });
-    // 1: nothing found.''')],
+    res.on("close", () => {
+      if (child.exitCode === null) child.stdout.destroy();
+    });''')],
         "shljs": [
             (S_IMPORT, S_IMPORT_STREAM),
             (S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
     const lines = new DataStream();
+    res.on("close", () => lines.close());
     // With no .catch, ShlJS would await the loop here, before grep starts.
     const sending = (async () => {
       for await (const line of lines) {
