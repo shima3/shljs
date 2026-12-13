@@ -1178,7 +1178,7 @@ PARTLY FIXED は出なかった。
     - ShlJS の版：base の `> ${res}` は、去ったときに自分で止まるので、消せる一行がない。二つの案がある（S9 のレビュー、#182）。どちらでも、渡す REFERENCE.md 6 節の `> ${Writable}`（閉じると止まる）か、base の `> ${res}` で直せる。
       1. 実際に書かれた形：#165 のとおり、データストリームに書き、ループで読んで `res.write` し、`res.destroyed` は行が来たときだけ見る。出力のない grep は止まらない（データストリームは、閉じても出力のないコマンドを止めない、#172）。base との差は大きい。
       2. 形をそろえる：D6 の版の Writable（行に分けて書く）を使い、`res.on("close", () => lines.destroy())` の一行を消す。N と同じく「一行を消した」差になるが、base にない Writable を足す理由が要る（D6 は、送りきれない分の扱いのために足した）。
-    - 隠したテスト（S9 の案）：`tests/debug/failing.test.js` の `startWithout` と同じく、PATH の前に偽の `grep` を置く。偽の grep は、自分の PID をファイルに書き、何も出さずに `exec sleep 30` する。テストは /search を始め、クライアントが去ってから約 1 秒待ち、`process.kill(pid, 0)` で偽の grep が残っていれば NOT FIXED。`ps` も grep の速さも使わないので、macOS と Linux で同じに判定できる。check-debug.sh の `only` に足す（D6、D7 と同じ）。
+    - 隠したテスト（S9 の案）：`tests/debug/failing.test.js` の `startWithout` と同じく、PATH の前に偽の `grep` を置く。偽の grep は、自分の PID をファイルに書き、何も出さずに `exec sleep 30` する。テストは /search を始め、クライアントが去ってから 5 秒まで 100 ms ごとに `process.kill(pid, 0)` で見て、消えれば FIXED、残れば NOT FIXED（残ったときは `finally` で偽の grep を kill する）。偽の grep は何も書かないので、SIGPIPE では止まらない。N と ShlJS の base がシグナルで止めて FIXED になることを、macOS と Linux で先に確かめる（S9 のレビュー、#183）。`ps` も grep の速さも使わないので、macOS と Linux で同じに判定できる。check-debug.sh の `only` に足す（D6、D7 と同じ）。
     - REPORT.md（デバッグ）：「重い検索をブラウザで止めても、サーバーに grep のプロセスが残り、増えていく」。偽の grep は CPU を使わないので、CPU のことは書かない（S9）。AI が自分で再現するときの遅い検索は、GNU grep なら `\(.*\)\(.*\)\2\1[^b]`（S9、WSL で約 59 秒）、BSD grep なら `\(.*\)\1*x`（M1、約 55 秒）。課題文には書かない。
     - レビュー：D1〜D8 と同じく、N と ShlJS を 1 本ずつ足す。基準は「クライアントが去っても grep が残ることを指す」。
     - ShlJS の版は 1（実際に書かれた形）にする（ユーザーが決めた、2026-12-14）。
