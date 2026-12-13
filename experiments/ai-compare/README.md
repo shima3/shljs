@@ -637,7 +637,11 @@ ShlJS, in all its forms. The present form fails task 3's hidden test of
 a client that goes away too (a grep that writes is held, not stopped),
 and passes the shown tests and the other hidden tests and probes of
 tasks 1 and 3; with "close" in place of "finish" it is FIXED.
-D9 is run once in N and in ShlJS first, in the debugging and in the
+
+D9 was stopped after its fourth form (the user's choice, 2026-12-14):
+every form was found and fixed at once in N and in ShlJS
+(`results/m1-d9`, `m1-d9b`, `m1-d9c`, `m1-d9d`). Its files are kept.
+D9 was run once in N and in ShlJS first, in the debugging and in the
 review experiments (the user's choice, 2026-12-14).
 
 ### One debugging session

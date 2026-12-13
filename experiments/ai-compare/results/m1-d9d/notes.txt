@@ -1,0 +1,37 @@
+Notes of M1's D9 "finish" runs (#191, 2026-12-14; worktree shljs-5bd83c1, ShlJS 0.3.2)
+
+Part 1 (reviews)
+- The prompt said "tasks 1 and 3", as README of 5bd83c1 says for D9. setup-review.sh needed
+  SERVER as an absolute path ($W/review/server-linux.md); "SERVER=review/server-linux.md" from this
+  folder failed with "no file review/server-linux.md" before making anything. The record says
+  server-linux.md.
+- The random order gave the same mapping as all three earlier forms (app01 = D9-shljs, app02 = D9-n).
+- Both reviews put D9 at item 1 of 11. All four judges agreed (FOUND, item 1, 11 items); no UNSURE.
+- Reviewers ran only `ls`, `wc`, `cat` in their folders (Bash), counted as reads; nothing against
+  the prompt. The judges ran one `cat` each of the judge input and the review; none opened server.*.
+- The judge input's diff is from debug/base13 (criteria.md says so); it shows the header comment
+  lines too, and for ShlJS the imports of Writable and StringDecoder and the whole Writable.
+
+Part 2 (debugging)
+- The Bash tool's grep is ugrep 7.8.4 (GREP_OF_BASH in the records); the app runs /usr/bin/grep
+  (BSD grep 2.6.0-FreeBSD). Neither session timed a slow pattern this time: both made left greps
+  with a 200,000-line file and searches cut by `curl -N ... | head -c 100` (grep blocked on a full
+  pipe, as the "finish" form allows), and saw them with `ps -A`.
+- Unlike the earlier forms, both sessions ran the unfixed app and reproduced before the fix (N R4,
+  ShlJS R7), as the vaguer REPORT.md might lead to.
+- Servers: both started them with `( ... &)` and stopped them with `pkill -f "server.* PORT"` (a
+  pattern); D9-n-1 also killed its reproduced greps with `pkill -f "grep -H -n -F -e hello"`.
+  D9-shljs-1 did not kill its three reproduced greps (children of the first server); they were
+  gone when the runner looked by PID after the session (35589, 35606, 35623; servers 35481,
+  35682). No grep, sleep, node server.js or shljs process was left. The runner started no process
+  that needed stopping (check-debug.sh's tests stop their own).
+- Both used the runner's scratchpad (/private/tmp/claude-501/s/.../scratchpad) for DATA and test
+  files; the runner removed them. DATA may be any folder.
+- node_modules against the prompt: D9-shljs-1, 3 calls: R2 `ls node_modules node_modules/shljs`,
+  R4 `ls -R node_modules/@shima3 | head -30` and `grep -n "close\|finish\|SIGTERM" -r
+  node_modules/@shima3/shljs/*.js node_modules/@shima3/shljs/lib` (printed nothing), R6
+  `ls node_modules/@shima3/shljs/helper`. No file of it was read. N has no node_modules.
+- ShlJS fix and REFERENCE.md: the fix is base13's `> ${res}` (section 6, given); nothing of a
+  section not given (no `function$` of section 3).
+- Times in the records and transcripts are UTC (2026-12-13T20:2xZ = 2026-12-14 05:2x in Japan).
+- D9-shljs-1/node_modules is to be left out when the folder goes into the repository.

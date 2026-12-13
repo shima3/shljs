@@ -1208,6 +1208,8 @@ PARTLY FIXED は出なかった。
       - M1（macOS）で：D9 は N も ShlJS も NOT FIXED。"finish" を "close" に戻すと、どちらも FIXED。base13 は FIXED。
       - レビューのプロンプトは、D9 では「tasks 1 and 3」と README に書いた（S9 のレビュー、#190）。
       - 次は、この形で、N と ShlJS を 1 本ずつ、レビューとデバッグで走らせる。これでも易しすぎたら、D9 はここで止める（S9 の見立て）。
+      - 1 本ずつの回（2026-12-14、M1、`results/m1-d9d`）：レビューは N も ShlJS も 11 項目の 1 番目で FOUND（判定 4 つが一致）。どちらも「"finish" は去ったときに起きない」と名指しした。デバッグは N も ShlJS も FIXED（30 秒、55 秒）。B（ぼかした REPORT.md）で、2 本とも直す前に再現した（前の形では読んだだけで直した）が、トークンと時間は D5〜D8 と同じくらい。A（"finish"）に惑わされた AI はいない。N は Node.js の "finish" と "close" の知識で、ShlJS はそれと REFERENCE.md 6 節で見つけ、`> ${res}` に直した。2 本とも「プロセスが増える」から入り、「リクエストが終わらない」から入ったものはない（#191 の S9 の指摘）。D9-shljs-1 は、プロンプトに反して node_modules に 3 回触れた（`ls` 2 回、`grep -r` 1 回、中身は読んでいない）。
+    - D9 はここで止める（ユーザーが決めた、2026-12-14）：4 つの形のどれも、N も ShlJS もすぐに見つかり、直った。差を見る課題にならない。`debug/D9`、`base13`、`gone.test.js` と記録は残す。
   - 間違いのそばには、何をしているかを言うコメントを書かない。初めは D5、D6、D8 に書いたが、M1 が 1 回ずつ走らせると（#159）、8 本とも FIXED で、AI はそのコメントからすぐ間違いに行き着いた。ユーザーが「消す」を選んだ（2026-12-12）。D1〜D4 のように、コードだけから見つけさせる。
 - 判定：`check-debug.sh` に D5〜D8 を足す。D6 には `tests/debug/slow.test.js`（遅く読むクライアントに全部の行が届くか）、D7 には `tests/debug/convert.test.js`（`magick` がなく `convert` があるとき、サムネイルが `convert` でできるか。PATH の `convert` を呼び出しを記録する包みにして、`magick` を絶対パスで呼ぶ直しを落とす。M1 のレビュー、#158）を、その課題でだけ見せないテストとして走らせる。D5 には、zip を使わずに直したときの確かめを `without.test.js` に足す。
 - 確かめたこと：Linux（S5）と macOS（M1）で、D5〜D8 は N でも ShlJS でも NOT FIXED、base は D7 のほか FIXED。macOS の Homebrew の ImageMagick 7 にも `convert` がある（M1）。
