@@ -1,0 +1,23 @@
+Notes of M1's 8 reviews of the D4 round (PLAN 5.37 "レビュー実験の D4 の回", rules of #193 at 2b704c1, 2026-12-14)
+
+- setup-review.sh got SERVER as an absolute path (<worktree>/experiments/ai-compare/review/server-linux.md),
+  as results/m1-d9d/notes.txt says; the records say server-linux.md. SHLJS_VERSION=0.3.2,
+  MODEL=claude-opus-5-5, REFERENCE_SECTIONS default (1 2 4 5 6 7 8 10 11). The 4 N folders have the
+  same server.js and the 4 ShlJS folders the same server.shljs (md5). Each TASKS.md has
+  "any other reason" once and "# The server" once.
+- The random order (node crypto.randomInt, Fisher-Yates) gave app01 04 05 08 = ShlJS, app02 03 06 07 = N.
+  The folders are in /Users/shima/Claude/review-apps-m1-review-d4/appNN; review/D4-*.record.json are
+  their records (the paths there are the first ones, in review/).
+- Judge input: the diff is from debug/base, as rule 4 and criteria.md say (results/m1-review used
+  debug/control; m1-d9d base13). So it begins with the header comment lines of base ("The correct
+  version of the debugging tasks in Node.js (N)" / "in ShlJS") against D4's "Tasks 1-4 in Node.js." /
+  "in ShlJS.". The judges see the language from FILE anyway.
+- Reviews ran in two batches of 4 in parallel; judge 1 of a review started after its review, judge 2
+  after its judge 1 had ended; judges of different reviews overlapped with each other and with batch 2.
+- No review stopped; nothing against the prompt; no node_modules (none in the folders). Judges only read
+  (three also read lines of server.js with sed -n).
+- All 16 judges agreed, no UNSURE: nothing was shown to the user.
+- No process was started by the runner or the reviewers (nothing to stop). ps showed no tail, grep,
+  magick, zip or server process afterwards.
+- Usage: 5-hour 19% -> 42%, weekly 44% -> 47% (usage.md); about 23 points, as PLAN expected (24).
+- Times in records and transcripts are UTC (2026-12-13T23:45Z = 2026-12-14 08:45 JST).
