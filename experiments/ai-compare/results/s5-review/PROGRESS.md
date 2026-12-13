@@ -14,3 +14,4 @@
 - verdicts.txt has the short verdicts as they arrive.
 - judge1 done for all 18 (2026-12-13). Next: judge2, same prompts.
 - counts.md and summary.md written. Next: results PR (experiments/ai-compare/results/s5-review), update #161.
+- #168 (2026-12-13): D6-shljs-2 (the version of #165, main 57d67fa) as app19; review agent in agents.tsv. Then 2 judges, PLAN line, PR.

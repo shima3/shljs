@@ -6,4 +6,5 @@
   appNN.judge-input.md: what the judges were given as CRITERIA; appNN.calls.json and
   appNN.transcript.jsonl: the reviewer's calls and transcript.
 - verdicts.txt: the judges' verdicts in one line each. notified.tsv: tokens, tool uses and time per review.
+- app19 (#168): D6 ShlJS again, in the version of #165 (see counts.md, "Rerun").
 - The review folders were made with setup-review.sh (SERVER=review/server-linux.md); *.record.json are their records.

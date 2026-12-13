@@ -18,3 +18,6 @@
 
 The near call in control-shljs (counts.md): MISSED (M1's review of #164: not the harm of D8).
 D7: the task does not say what happens when magick cannot start, so its miss is weak evidence (PLAN 5.37).
+
+Rerun (#168): D6 ShlJS in the version of #165, without a command function (app19): FOUND,
+item 1 of 12; both judges agreed. ShlJS stays 7 of 8.

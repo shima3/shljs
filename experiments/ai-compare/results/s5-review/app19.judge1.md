@@ -1,0 +1,2 @@
+FOUND, item 1, of 12 items.
+Why: item 1 points at "Lines 183–184 (/search silently drops lines)", which is the `res.writableLength` check. It says the code "throws away found lines once 4 MiB is waiting to be sent ... whenever the client reads more slowly than grep finds lines", and that "the reply still ends with 200 and looks complete, but lines are missing". That covers both the place and the harm in the D6 criterion.

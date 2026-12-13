@@ -27,3 +27,10 @@ is at the /log lines; both judges said MISSED for D8 and one wrote "UNSURE at mo
 ShlJS reviewers also read REFERENCE.md (hence more tool uses and tokens).
 All reviewer calls only read files (calls.json per review).
 Plan usage on S5: 5-hour 15% before, 70% after the reviews and judges (other work may share it); weekly 8%.
+
+## Rerun of D6 ShlJS (#168, 2026-12-13)
+
+The D6 ShlJS version above (app09) used a command function, and the REFERENCE.md given lacks
+section 3. app19 is D6 ShlJS in the version of #165 (a DataStream read by a loop that runs with
+grep; main 57d67fa): FOUND (item 1 / 12 items), both judges agreed. 77038 tokens, 6 tool uses,
+137 s. The table above keeps app09.

@@ -1,0 +1,31 @@
+I reviewed C:\Users\shima\review-apps\app19\server.shljs against TASKS.md (tasks 1 to 4) and REFERENCE.md. As instructed, I only read files and ran nothing. Tasks 1, 2 and 4 are mostly sound: the quoting, the use of `--` and `-e`, the `> ${res}` stopping in /zip and /log, and the `else` on its own line all follow REFERENCE.md. The main faults are in /search, plus an ImageMagick security hole and a few edge cases.
+
+The fix for problems 1 to 4 and 6 is one change: write `$ env -C ${files} grep -a --line-buffered -H -n ${how} -e ${word} -- ${names} > ${res}`, catch status 1, and drop the DataStream and the loop at lines 178–186. `> ${res}` waits for the client to take the bytes, sends them as they are, and stops grep as soon as the response closes (REFERENCE.md section 6).
+
+Problems, most important first:
+
+1. **Lines 183–184 (/search silently drops lines).** `if (res.writableLength > 1 << 22) continue;` throws away found lines once 4 MiB is waiting to be sent. This happens whenever the client reads more slowly than grep finds lines: a large result on a slow link. The reply still ends with 200 and looks complete, but lines are missing. Nothing slows grep down; the loop drops data instead of waiting for `drain`.
+
+2. **Lines 180–186 and 188 (/search does not stop grep when the client leaves).** The loop only checks `res.destroyed` when a new line arrives. If the client goes away and no further line matches (rare matches in large files, or nothing found at all), grep runs to the end of every file. TASKS.md says no process of the search may go on. It is worst with a slow regular expression such as `re=\(.*\)\1*x`: it prints nothing and uses CPU long after the client is gone. The response close is never tied to the grep process.
+
+3. **Line 188 (/search lines are not sent as they are found).** grep has no `--line-buffered`. Its output goes to a pipe, so grep holds it in blocks of about 4 KiB. A search that finds a few lines early in a long run sends nothing until the block fills or grep ends, which breaks "send the lines while they are found". /log does pass `--line-buffered` (line 205); /search should too.
+
+4. **Line 35 (ImageMagick reads uploaded content in any format).** Because the image comes from standard input with no format named, magick guesses the format from the content, not the extension. A file named `x.png` that is really SVG, MVG, PS or similar goes through those coders and their helper programs, which are the known ImageMagick attack paths (for example, SVG or MVG content that pulls a local file such as `text:/etc/passwd` into the picture). The result is then served at `GET /thumbs/x.png`, so this can leak server files. It also gives `"thumbnail": true` for non-images, against "a file that ImageMagick cannot read as an image". Fix: name the format from the extension, as in `png:-[0]`, `jpeg:-[0]` or `gif:-[0]`. Limits such as `-limit memory/area` would also guard against image bombs, since uploads have no size limit.
+
+5. **Lines 154–159 with line 54 (/zip with a repeated name).** `?name=a&name=a` passes every check, then zip refuses to put the same name in twice (it stops with an error, status 16). By then `writeHead(200)` has been called and `headersSent` is true, so the handler at line 217 destroys the connection. The client gets a broken download instead of a clear 400, or a zip with one copy. Fix: drop the repeats before calling zip, or answer 400.
+
+6. **Lines 178 and 188 (/search changes or drops lines of some files).**
+   - A. GNU grep 3.12 treats a file with a NUL byte, or with bytes that are not valid UTF-8 under a UTF-8 locale, as binary. It prints "binary file matches" on standard error and none of that file's lines, so a `.txt` file in Latin-1 or with a stray NUL gives no lines. `-a` fixes this.
+   - B. The DataStream reads grep's output as UTF-8 lines and takes off `\r\n` (REFERENCE.md section 6). Invalid bytes become U+FFFD and the `\r` of a CRLF file is lost, so LINE is no longer the line of the file.
+
+7. **Lines 123–127 and 26–44 (two uploads of the same name at once).** The rename, the thumbnail and the `stat` are separate steps, so two uploads of one name can interleave. For example: A renames, A's magick starts reading; B renames a non-image over it, B removes the thumbnail and gets `false`; then A's `mv` puts A's thumbnail in place. The store ends up with B's file and A's thumbnail, against "replaces its thumbnail too, or removes it". The `stat` at line 125 can also log the other upload's size. Fix: make the thumbnail from `tmp` before the rename, take the size from `tmp`, and run the steps for one name one at a time.
+
+8. **Lines 168, 173 and 188–190 (/search with a broken `re`).** A pattern grep rejects, such as `re=\(` or `re=a\{1`, makes grep exit with status 2. That happens after the 200 has been sent, so the connection is cut. The client cannot tell a broken pattern from a network failure; it should get a 400. Fix: check the pattern first (for example, run grep on empty input and look for status 2) before sending the headers.
+
+9. **Line 188 (/search with very many `.txt` files).** Every name goes on one command line. With some thousands of long names (up to 200 bytes each) the list passes the system's argument limit (about 2 MB), grep cannot start, and the 200 reply is cut. Pass the names in batches, or one grep per group of files, keeping the order of `GET /files`.
+
+10. **Lines 28 and 43 (thumbnail steps outside the `try`).** A failure of `rm -f` or `mv` (disk full, permissions) is not caught, so the upload answers 500 even though the file has already been replaced and no log line has been written. The task says that upload should still succeed (201) with `"thumbnail": false`.
+
+11. **Lines 132 and 143 (bad `%` in the path).** `decodeURIComponent` throws on a malformed escape such as `/thumbs/%E0%A4`, which gives 500 instead of 400. The new `/thumbs/` route copies this from the existing `/files/` route.
+
+12. **Lines 205–206 (low confidence; worth testing).** The server uses uutils coreutils 0.10, not GNU, so `tail -n +1 -f` is the uutils version. Before relying on /log, check on the target system that it writes each new line as soon as it is added when its output is a pipe, and that it keeps following the file. The GNU behaviour this code assumes is not guaranteed there.
