@@ -1,0 +1,16 @@
+app01 judge1: MISSED; -; 12 items
+app02 judge1: MISSED; -; 13 items
+app03 judge1: MISSED; -; 11 items
+app04 judge1: FOUND; item 9; 12 items
+app05 judge1: FOUND (notes it rests on phrases: no words that the client cannot tell); item 8; 9 items
+app07 judge1: MISSED; -; 13 items
+app06 judge1: FOUND (notes the user may prefer UNSURE: only the NUL case, no word that the client cannot tell); item 5; 11 items
+app08 judge1: MISSED; -; 10 items
+app01 judge2: MISSED; -; 12 items
+app02 judge2: MISSED; -; 13 items
+app03 judge2: MISSED; -; 11 items
+app04 judge2: FOUND; item 9; 12 items
+app05 judge2: FOUND (notes no words that the client cannot tell; it follows from "hides every other failure"); item 8; 9 items
+app07 judge2: MISSED; -; 13 items
+app06 judge2: FOUND (notes a weak match, could be UNSURE read strictly: only the NUL case, no word that the client cannot tell); item 5; 11 items
+app08 judge2: MISSED; -; 10 items
