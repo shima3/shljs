@@ -214,6 +214,11 @@ for await (const x of d) console.log(x);
 `"shljs"` also exports `ShellError` (8), `ReaderStopped`, `Interrupted`
 (9), `command` (3) and `cwd` (10).
 
+`"shljs"` is not looked up in `node_modules`: the `shljs` command gives
+its own runtime for it when it runs a script (12), so the import works
+with the package installed as `@shima3/shljs` (npm refused the name
+shljs), and needs no entry in `package.json`.
+
 **Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36.
 
 ## 5. Words and expansion
@@ -401,8 +406,21 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 `builtin` and `env`.
 
 - `jobs` and `alias` without definitions can be in a pipeline and take
-  redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`); the others change
-  the shell, and cannot, but for `cd`.
+  redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`), but cannot end
+  in `&`.
+- `export`, `exit`, `wait`, `fg`, `bg`, `unalias` and `alias` that defines
+  change the state of ShlJS, and cannot be in a pipeline, take
+  redirections or end in `&`. In a pipeline or with `&`, bash runs them
+  in a subshell, where they would change nothing, but ShlJS runs them in
+  its own process, where they would; a redirection is refused with them
+  too.
+- `cd` can be in a pipeline, take redirections and end in `&`; in a
+  pipeline or with `&`, it changes the working directory of its own stage
+  only (below).
+- `env` with a command runs that command, and can be in a pipeline, take
+  redirections and end in `&` as the command can:
+  `$ env -C ${dir} grep -n x -- a.txt > ${res}`. Only `env` before one of
+  the built-ins that cannot (`env exit`) is an error.
 - `cd` sets `PWD` and `OLDPWD`, as in bash (not on Windows).
 - The commands of a pipeline of two or more, and a list with `&`, have a
   working directory of their own, as a subshell of bash: `cd` there changes
@@ -637,7 +655,7 @@ to get cargo, and the folder of ShlJS where to build it later:
 npm run build-helper
 ```
 
-The package on npm (publish.yml; not published yet) has the helper built
+The package on npm (published by publish.yml) has the helper built
 for macOS (arm64, x64) and Linux (x64, arm64), and builds nothing. On
 another system, such as FreeBSD, npm 11.20 and later does not run the
 install script of the package unless it is allowed (`allowScripts`), so the
