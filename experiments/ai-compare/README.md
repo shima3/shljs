@@ -488,7 +488,12 @@ failing test.
 makes the folder of one session: the app, `REPORT.md`, `TASKS.md` (tasks 1
 to 4, with `re`), the shown tests, `start-like-new-server.sh` (D2 to D4),
 and for ShlJS the sections of REFERENCE.md of stage 3
-(`REFERENCE_SECTIONS`).
+(`REFERENCE_SECTIONS`). Since 2026-12-13 (PLAN 5.37), task 1 in `TASKS.md`
+has `debug/task1-fail.md` (a failure of ImageMagick gives
+`"thumbnail": false` and a line on the standard error), and `TASKS.md`
+ends with "The server": the operating system of this machine, on which
+the session runs and is judged (or the file of `SERVER`, which
+`setup-review.sh` gives).
 
 ```
 ./check-debug.sh D2 DIR
@@ -679,7 +684,8 @@ by `make-versions.py`), `TASKS.md` with the file of `SERVER` at its end,
 and for ShlJS the sections of REFERENCE.md, as `setup-debug.sh` makes
 them. It has no `REPORT.md`, no `start-like-new-server.sh`, no tests (their
 helpers name what the tasks test, such as a PATH without a command) and no
-`node_modules`. The machine that runs the reviews writes its own server in
+`node_modules`. `TASKS.md` has the sentence of `debug/task1-fail.md` too.
+The machine that runs the reviews writes its own server in
 `review/`, and the reviews are counted within that machine:
 `review/server-linux.md` is S5's WSL 2. It names no ImageMagick (the
 user's decision, 2026-12-13, M1's review of shima3/shljs#162), so the
