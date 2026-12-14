@@ -170,6 +170,16 @@ versions = {
       else $ tail -n +1 -f ${log} > ${res}
     } catch {}
     return res.end();''')],
+        # The same catch in zx (PLAN 5.37, the review round of D4 in zx).
+        "zx": [('''    const tail = $`tail -n +1 -f ${log}`;
+    if (q) await toReply([tail, tail.pipe`grep --line-buffered -F -e ${q}`], res);
+    else await toReply([tail], res);
+    return res.end();''', '''    const tail = $`tail -n +1 -f ${log}`;
+    try {
+      if (q) await toReply([tail, tail.pipe`grep --line-buffered -F -e ${q}`], res);
+      else await toReply([tail], res);
+    } catch {}
+    return res.end();''')],
     },
     # D5 to D8: the shapes of mistakes that an AI wrote in real JavaScript
     # projects and someone fixed later (shima3/shljs#155): the same app, with
@@ -393,7 +403,7 @@ import { StringDecoder } from "node:string_decoder";'''),
     },
 }
 
-files = {"n": "server.js", "shljs": "server.shljs"}
+files = {"n": "server.js", "shljs": "server.shljs", "zx": "server.mjs"}
 HEADER = {
     "n": ("""// The correct version of the debugging tasks in Node.js (N): M1's solution
 // of tasks 1-4, fixed to pass the probes too (docs/PLAN-ja.md 5.37, stage 2).""",
@@ -402,6 +412,9 @@ HEADER = {
 // tasks 1-4, fixed to pass the probes too and written as ShlJS 0.3 allows
 // ("> ${res}"; docs/PLAN-ja.md 5.37, stage 2).""",
               "// Tasks 1-4 in ShlJS."),
+    "zx": ("""// The correct version of the debugging tasks in zx: the ShlJS version
+// (debug/base/shljs), moved to zx by M1 (docs/PLAN-ja.md 5.37, the review
+// round of D4 in zx).""", "// Tasks 1-4 in zx."),
 }
 # base13: base with tasks 1 and 3 only, the base of D9 (PLAN 5.37, the
 # user's choice of 2026-12-14). The routes of tasks 2 and 4 stop their

@@ -2,7 +2,8 @@
 // images, look for processes.
 // The app is the folder in AI_COMPARE_APP, or else the folder above tests/.
 // It is started as "node server.js 0 DATA", or, when the folder has
-// server.shljs, as "node_modules/.bin/shljs server.shljs 0 DATA", with a new
+// server.shljs, as "node_modules/.bin/shljs server.shljs 0 DATA", or, when
+// it has server.mjs (zx), as "node server.mjs 0 DATA", with a new
 // DATA each time (or the DATA given, to start it again on the same files).
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -18,9 +19,10 @@ export const app = resolve(process.env.AI_COMPARE_APP ?? join(import.meta.dirnam
 export async function start(given, { env } = {}) {
   const data = given ?? (await mkdtemp(join(tmpdir(), "ai-compare-")));
   const shljs = existsSync(join(app, "server.shljs"));
+  const zx = existsSync(join(app, "server.mjs"));
   const [cmd, args] = shljs
     ? [join(app, "node_modules", ".bin", "shljs"), ["server.shljs", "0", data]]
-    : [process.execPath, ["server.js", "0", data]];
+    : [process.execPath, [zx ? "server.mjs" : "server.js", "0", data]];
   const proc = spawn(cmd, args, { cwd: app, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"] });
   let err = "";
   proc.stderr.on("data", (b) => (err += b));

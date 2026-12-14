@@ -21,6 +21,8 @@ for n in $missing; do rm -f "$bin/$n"; done
 cd "$here"
 if [ -f server.shljs ]; then
   PATH=$bin node_modules/.bin/shljs server.shljs "$@"
+elif [ -f server.mjs ]; then
+  PATH=$bin "$(command -v node)" server.mjs "$@"
 else
   PATH=$bin "$(command -v node)" server.js "$@"
 fi

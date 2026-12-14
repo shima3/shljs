@@ -18,6 +18,7 @@ bug=$1
 dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|...|D9|D6f DIR" >&2; exit 2; }
 way=n
 [ -f "$dir/server.shljs" ] && way=shljs
+[ -f "$dir/server.mjs" ] && way=zx
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
 # The tasks of the app (debug/tasks.txt; 1234 if not there), and its
 # correct version: debug/base, or debug/baseTASKS for fewer tasks (D9:
