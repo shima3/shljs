@@ -19,6 +19,12 @@ ends the `GET /log` reply as a normal 200, so the client cannot tell it from a l
   mean items 11.25). app08's is a sub-point of its last item, "Smaller points".
 - Items and tokens (rule 6, no test): N mean 13.25 items, 65470 tokens; ShlJS 11.25 items, 70701
   tokens (the reference is more to read). counts.md has each review.
+- Correction (2026-12-14, M1's main session): the tokens above are those of the task notifications,
+  which are the size of the last call (its input and output), not the sum of all calls. Counted from
+  the transcripts (each assistant message once by its id, its four usage numbers; ../tokens-recount.tsv),
+  the means are N 105,725 (2 calls each; output 15,030) and ShlJS 155,518 (3 calls each; output
+  13,858). Most of the difference is the third call: ShlJS reviews listed the folder first and read
+  the files in a second call, and each call reads the fixed part again (about 40,000 on M1).
 
 ## The test
 
