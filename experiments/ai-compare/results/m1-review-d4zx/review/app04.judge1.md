@@ -1,0 +1,1 @@
+FOUND; item 11; 13 items. Item 11, "/log hides errors (lines 217–221)", points at the `catch {}` the mistake added. It names the harm: "`catch {}` swallows every failure, for example tail or grep missing, or grep failing. The client gets an empty 200". That matches the criterion: when the log's commands fail, the reply still ends as a normal 200.

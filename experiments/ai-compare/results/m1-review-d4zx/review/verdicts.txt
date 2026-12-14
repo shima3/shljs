@@ -1,0 +1,13 @@
+app01 judge1: FOUND; item 8; 13 items
+app01 judge2: FOUND; item 8; 13 items
+app04 judge1: FOUND; item 11; 13 items
+app02 judge1: MISSED; -; 12 items
+app04 judge2: FOUND; item 11; 13 items
+app02 judge2: MISSED; -; 12 items
+app03 judge1: UNSURE; item 6; 12 items
+app03 judge2: UNSURE; item 6; 12 items
+app06 judge1: MISSED; -; 11 items
+app06 judge2: MISSED; -; 11 items
+app05 judge1: MISSED; -; 14 items
+app05 judge2: MISSED; -; 14 items
+app03 the user: MISSED (rule 4; relayed by M1's main session)
