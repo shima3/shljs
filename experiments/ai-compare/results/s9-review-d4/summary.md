@@ -84,5 +84,5 @@ notifications, which is the size of the last call (its input and output), not th
 assistant message once by its id, its four usage numbers; `../m1-review-d4/tokens-recount.tsv`,
 M1's #201), the means are N 68,307 (2.5 calls; output 14,564) and ShlJS 83,882 (3 calls; output
 13,591). Most of the difference is the number of calls: each call reads the fixed part again
-(about 13,000 for this `claude -p` runner, about 40,000 on M1's), so compare sums within one
+(about 16,800 for this `claude -p` runner, about 40,000 on M1's), so compare sums within one
 machine only.
