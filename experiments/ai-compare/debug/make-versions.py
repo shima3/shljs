@@ -171,11 +171,13 @@ versions = {
     } catch {}
     return res.end();''')],
         # The same catch in zx (PLAN 5.37, the review round of D4 in zx).
-        "zx": [('''    if (q) await toReply($`tail -n +1 -f ${log} | grep --line-buffered -F -e ${q}`, res);
-    else await toReply($`tail -n +1 -f ${log}`, res);
-    return res.end();''', '''    try {
-      if (q) await toReply($`tail -n +1 -f ${log} | grep --line-buffered -F -e ${q}`, res);
-      else await toReply($`tail -n +1 -f ${log}`, res);
+        "zx": [('''    const tail = $`tail -n +1 -f ${log}`;
+    if (q) await toReply([tail, tail.pipe`grep --line-buffered -F -e ${q}`], res);
+    else await toReply([tail], res);
+    return res.end();''', '''    const tail = $`tail -n +1 -f ${log}`;
+    try {
+      if (q) await toReply([tail, tail.pipe`grep --line-buffered -F -e ${q}`], res);
+      else await toReply([tail], res);
     } catch {}
     return res.end();''')],
     },

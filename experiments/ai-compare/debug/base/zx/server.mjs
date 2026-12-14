@@ -24,18 +24,23 @@ await mkdir(thumbs, { recursive: true });
 const log = join(data, "log.txt");
 await writeFile(log, "", { flag: "a" });
 
-// Runs a command with its output to the reply, and waits for it. When the
-// client goes away, it kills the command (and its children). A failure
-// (a command not on the PATH, or one that ends with a failure: zx runs
-// the command line in bash with "set -euo pipefail") throws.
-async function toReply(p, res) {
-  const stop = () => Promise.resolve().then(() => p.kill()).catch(() => {});
+// Runs commands, the output of the last to the reply, and waits for them.
+// When the client goes away, it kills them (and their children). A failure
+// of one (not on the PATH, or it ends with a failure) kills the others and
+// throws. zx runs a command line in bash with "set -euo pipefail", but bash
+// waits for every command of a pipeline: in one line, "tail -f" would go
+// on after grep failed.
+async function toReply(ps, res) {
+  const stop = () => {
+    for (const p of ps) Promise.resolve().then(() => p.kill()).catch(() => {});
+  };
   res.on("close", stop);
   if (res.destroyed) stop();
-  p.stdout.pipe(res, { end: false });
+  ps.at(-1).stdout.pipe(res, { end: false });
   try {
-    await p;
+    await Promise.all(ps);
   } catch (e) {
+    stop();
     if (!res.destroyed) throw e;
   } finally {
     res.off("close", stop);
@@ -71,7 +76,7 @@ async function sendZip(res, names) {
   res.writeHead(200, { "content-type": "application/zip", "content-disposition": 'attachment; filename="files.zip"' });
   // -nw: no wildcards; -j: the names without the folder; "--" against a
   // leading "-".
-  await toReply($`zip -q -nw -j - -- ${names.map((n) => join(files, n))}`, res);
+  await toReply([$`zip -q -nw -j - -- ${names.map((n) => join(files, n))}`], res);
   res.end();
 }
 
@@ -196,7 +201,7 @@ async function handle(req, res) {
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
     try {
-      await toReply($`env -C ${files} grep -H -n ${how} -e ${word} -- ${names}`, res);
+      await toReply([$`env -C ${files} grep -H -n ${how} -e ${word} -- ${names}`], res);
     } catch (e) {
       if (!(e instanceof ProcessOutput && e.exitCode === 1)) throw e;
     }
@@ -210,8 +215,9 @@ async function handle(req, res) {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
     res.flushHeaders(); // the status now, though no line may come for long
     if (q?.includes("\n")) return;
-    if (q) await toReply($`tail -n +1 -f ${log} | grep --line-buffered -F -e ${q}`, res);
-    else await toReply($`tail -n +1 -f ${log}`, res);
+    const tail = $`tail -n +1 -f ${log}`;
+    if (q) await toReply([tail, tail.pipe`grep --line-buffered -F -e ${q}`], res);
+    else await toReply([tail], res);
     return res.end();
   }
 
