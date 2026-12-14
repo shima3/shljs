@@ -1,0 +1,17 @@
+{
+  "bug": "D4",
+  "kind": "review",
+  "server": "server-linux.md",
+  "way": "n",
+  "dir": "/home/shima/ai-compare-runs/s9-review-d4/D4-n-4",
+  "date": "2026-12-13T23:46:48Z",
+  "node": "v24.23.0",
+  "shljs": "none",
+  "shljs_from": "npm",
+  "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+  "model": "claude-opus-5-5",
+  "reference_sections": "none",
+  "missing": "",
+  "grep_of_path": "grep (GNU grep) 3.11",
+  "grep_of_bash": ""
+}

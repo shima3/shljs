@@ -1,0 +1,1 @@
+{"responses":2,"calls":1,"byName":{"Bash":1},"usage":{"out":13689,"in":4,"cc":18044,"cr":25386},"other":["Bash: {\"command\":\"ls -la /home/shima/review-apps-s9/app03; cat /home/shima/review-apps-s9/app03/TASKS.md; cat -n /home/shima/review-apps-s9/app03/server.js\",\"descript"],"reads":[]}

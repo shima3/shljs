@@ -1,0 +1,1 @@
+{"responses":3,"calls":4,"byName":{"Bash":1,"Read":3},"usage":{"out":14204,"in":6,"cc":18205,"cr":45172},"other":["Bash: {\"command\":\"ls -la /home/shima/review-apps-s9/app07\",\"description\":\"List app folder files\"}"],"reads":["/home/shima/review-apps-s9/app07/TASKS.md","/home/shima/review-apps-s9/app07/server.js","/home/shima/review-apps-s9/app07/package.json"]}

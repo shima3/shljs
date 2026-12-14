@@ -1,0 +1,3 @@
+**FOUND**, item 8, of 9 items.
+
+Item 8 (lines 168–181 and 192–196) points at the `catch {}` on `/log` (line 196) and says what goes wrong. A bad `q` "is swallowed by the empty `catch {}` on line 196 and the reply ends at once, though `/log` should never end", and "that `catch {}` also hides every other failure (for example `tail` missing) without writing anything." Together with the item's heading ("gives a 200 … or ends `/log`"), this says the criterion's harm: a failure of tail or grep ends the 200 reply normally and hides the failure. The item does not say in so many words that the client cannot tell the failure from a log that ended, but that follows from "hides every other failure" and "the reply ends at once."

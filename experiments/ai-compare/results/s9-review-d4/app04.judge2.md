@@ -1,0 +1,3 @@
+**FOUND**, item 9, 12 items.
+
+Item 9 points at the right place: "Line 196 (task 4): `catch {}` hides failures". This is the `try { ... } catch {}` the mistake added around `tail`/`grep` in `GET /log`. It also names the harm in the criterion: "If `tail` or `grep` is missing or fails, the client gets 200 with an empty body that ends, and nothing is written to stderr." That covers both cases, a command that cannot start and one that ends with a failure. (Item 8 also touches this with "`catch {}` swallows it and `res.end()` ends a reply that should never end", but only for a NUL in `q`. Item 9 is the one that meets the criterion.)

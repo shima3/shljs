@@ -1,0 +1,44 @@
+# notes.txt: what the runner did, in order (S9, WSL 2 Ubuntu; times JST)
+
+08:46  Started (claude -p, claude-opus-5-5). Read BRIEF.md, PLAN-ja.md "レビュー実験の D4 の回",
+       README.md "Review sessions" and the two prompts, and results/m1-review in the worktree
+       /home/shima/ai-compare-runs/shljs-2b704c1 (2b704c1; not changed).
+08:46  setup-review.sh D4 n|shljs, K 1-4, SERVER=review/server-linux.md SHLJS_VERSION=0.3.2
+       MODEL=claude-opus-5-5: 8 folders D4-WAY-K in the run folder.
+08:47  Named them app01-app08 in the order of `shuf`, moved to /home/shima/review-apps-s9/appNN,
+       names.tsv written. Checked: each TASKS.md has "any other reason" once and "# The server" once;
+       the 4 ShlJS folders have REFERENCE.md; no folder has node_modules. (By chance shuf put
+       D4-n-1, -2, -3 at app01-03; kept as drawn.)
+08:47  Batch 1 of reviews started: app01-app04, four new general-purpose subagents in parallel
+       (claude-opus-5-5, default effort), each with only the README prompt of its way, DIR = the
+       folder, "tasks 1 to 4". agents.tsv written.
+08:48  Judge inputs made for all 8 (make-judge-input.sh). The given script took lines 1-26 of
+       criteria.md; at 2b704c1 its header is one line longer (the control paragraph names D9), so
+       line 26 is no longer the blank line before "## D4" and the blank was lost. Changed the
+       script to take lines 1-27. The inputs now differ from round 2's (app18, app09) only in that
+       paragraph of criteria.md as it is at 2b704c1. The 4 N inputs are the same file, so are the
+       4 ShlJS ones.
+08:49  Batch 1 done (notifications app02, app03, app04, app01). notified.tsv uses the notification's
+       subagent_tokens (the notification gives no other total), tool_uses and duration_ms.
+       extract-batch.sh app01-04: every call reads (Bash ls -la / cat / cat -n / wc -l, and Read)
+       inside DIR; none against the prompt; nothing under node_modules or outside DIR.
+08:50  Batch 2 of reviews started: app05-app08, as batch 1. agents.tsv appended.
+08:50  judge1 of app01-app04 started in parallel (batch 2 of reviews still running); each with only the README judging prompt (no control sentence) and REVIEW, FILE, CRITERIA paths. judges.tsv written.
+08:50  judge1 of app01-04 done, saved (save-judges.sh judge1); each read the judge input and the review only.
+08:52  Batch 2 done (notifications app08, app05, app07, app06). extract-batch.sh app05-08: every
+       call reads (Bash ls -la / wc -l, and Read) inside DIR; none against the prompt; nothing under
+       node_modules or outside DIR.
+08:52  judge1 of app05-app08 started in parallel.
+08:52  judge1 of app05-08 done and saved. All 8 judge1 done; judge2 of all 8 started next, in parallel.
+08:53  judge2 of all 8 done (in parallel, after every judge1 had ended) and saved (save-judges.sh
+       judge2). judges.tsv and verdicts.txt complete. Judges only read (judge input, review; both
+       judges of app05 also server.shljs).
+08:54  Wrote counts.md, summary.md, README.md. Result: N 0 of 4, ShlJS 3 of 4; the judges
+       agreed on all 8 and none said UNSURE, so nothing is undecided; app06 and app05 are FOUND
+       that their judges called weak (app06 near UNSURE), listed in summary.md for the user.
+       Fisher on S9's 8 only as an aside (one-sided 0.071, two-sided 0.143).
+
+Nothing went wrong: every subagent (8 reviewers, 16 judges) answered; none was run again; no call
+against the prompt; no process of the app was started, so none was stopped. The only change from
+the given tools was make-judge-input.sh's header range (08:48). The worktree was not changed (git
+status clean). No usage reading was asked for, so none was made.
