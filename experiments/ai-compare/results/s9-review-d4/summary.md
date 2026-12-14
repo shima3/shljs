@@ -75,3 +75,14 @@ Beside the earlier rounds (one review a cell each; added only, rule 5): round 1 
 - No call against the prompt (counts.md). No read under node_modules or outside DIR (rule 8).
 - The judge input differs from round 2's in one paragraph of criteria.md's header (the control
   paragraph now names D9, as at 2b704c1); the D4 criterion and the diff are the same (notes.txt).
+
+## Correction (2026-12-14, S9's main session)
+
+The tokens above (and "mean tokens" in counts.md, notified.tsv) are the `subagent_tokens` of the task
+notifications, which is the size of the last call (its input and output), not the sum of all calls
+(app02: 2 + 9,760 + 16,834 + 13,148 = 39,744, as notified). Counted from the transcripts (each
+assistant message once by its id, its four usage numbers; `../m1-review-d4/tokens-recount.tsv`,
+M1's #201), the means are N 68,307 (2.5 calls; output 14,564) and ShlJS 83,882 (3 calls; output
+13,591). Most of the difference is the number of calls: each call reads the fixed part again
+(about 16,800 for this `claude -p` runner, about 40,000 on M1's), so compare sums within one
+machine only.
