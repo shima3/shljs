@@ -1,0 +1,17 @@
+{
+  "bug": "D6",
+  "kind": "review",
+  "server": "server-linux.md",
+  "way": "shljs",
+  "dir": "/Users/shima/Claude/ai-compare-runs/m1-review-d6s3/review/C-3",
+  "date": "2026-12-14T01:03:25Z",
+  "node": "v26.13.1",
+  "shljs": "0.3.2",
+  "shljs_from": "npm",
+  "os": "Darwin 25.5.0",
+  "model": "claude-opus-5-5",
+  "reference_sections": "1 2 3 4 5 6 7 8 10 11",
+  "missing": "",
+  "grep_of_path": "grep (BSD grep, GNU compatible) 2.6.0-FreeBSD",
+  "grep_of_bash": ""
+}

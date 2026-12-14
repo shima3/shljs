@@ -1,0 +1,37 @@
+Notes of M1's 12 reviews of the round of D6 and REFERENCE.md section 3 (PLAN 5.37 "レビュー実験の D6 と REFERENCE.md 3 節の回", rules of #197, D6f of #198, worktree at 3b3d1bd, 2026-12-14)
+
+- setup-review.sh got SERVER as an absolute path (<worktree>/experiments/ai-compare/review/server-linux.md);
+  the records say server-linux.md. SHLJS_VERSION=0.3.2, MODEL=claude-opus-5-5.
+  A: D6f, REFERENCE_SECTIONS="1 2 3 4 5 6 7 8 10 11"; B: D6, default (1 2 4 5 6 7 8 10 11);
+  C: D6, "1 2 3 4 5 6 7 8 10 11". Records checked: bug D6f/D6/D6, reference_sections as above.
+  REFERENCE.md has "## 3. Command functions" in A and C (20620 bytes, the same file) and not in B (16793 bytes).
+  The 4 A folders have the server.shljs of debug/D6f (md5 cb94691d...), B and C that of debug/D6 (269a5073...).
+  Each TASKS.md has "any other reason" once and "# The server" once (TASKS.md is the same in all 12).
+- The random order (node crypto.randomInt, Fisher-Yates) is in review/names.tsv. The folders are in
+  /Users/shima/Claude/review-apps-m1-review-d6s3/appNN; review/[ABC]-N.record.json are their records
+  (the paths there are the first ones, in review/).
+- Batches (rule 2: through app01..app12, each into the first batch with no review of its version yet):
+  batch 1: app01 (A), app02 (B), app04 (C)
+  batch 2: app03 (B), app05 (A), app08 (C)
+  batch 3: app06 (A), app09 (C), app10 (B)
+  batch 4: app07 (A), app11 (B), app12 (C)
+- Usage before the start: 5-hour 1%, weekly 49% (10:03 JST).
+- Judge input (make-judge-input.sh): criteria.md lines 1-27 and the D6 section, and the diff from
+  debug/base (rule 3); for A the diff of debug/D6f/shljs/server.shljs, for B and C of debug/D6. Both
+  begin with base's header comment lines against "Tasks 1-4 in ShlJS.", as in m1-review-d4.
+- The judging prompt is README's, with REVIEW, FILE and CRITERIA given as paths (as S9's runner.log of
+  s9-review-d4 shows).
+- Each batch's 3 reviews ran in parallel; the next batch started when the last review of the one
+  before had ended. Judge 1 of a review started after its review had ended, judge 2 after its judge 1;
+  judges overlapped with each other and with the next batch's reviews.
+- No review stopped; nothing against the prompt; no node_modules. app05 said in its answer that its
+  first Bash call (ls, wc, cat TASKS.md) went against "run no program"; it only read (counts.md).
+- app12 read REFERENCE.md and server.shljs twice (cat in one Bash call, then Read of both in the next
+  message), so it has 4 messages and 206.9k tokens; the other 11 have 3 messages and 154.6k-161.3k.
+- Batch 1 (app01, app02, app04) has about twice the cache creation and less cache read than batches
+  2-4 (the cache was cold at the start); it held one review of each version, as rule 2 meant.
+- All 24 judges agreed (all FOUND, same item and number of items), no UNSURE: nothing was shown to
+  the user. Judges only read (one Bash cat of the judge input and the review each; none opened FILE).
+- No process was started by the runner or the reviewers (nothing to stop).
+- Usage: 5-hour 1% -> 36%, weekly 49% -> 55% (usage.md): about 35 points, less than PLAN's 50.
+- Times in records and transcripts are UTC (2026-12-14T01:03Z = 10:03 JST).
