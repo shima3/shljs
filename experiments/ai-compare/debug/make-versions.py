@@ -272,6 +272,30 @@ import { StringDecoder } from "node:string_decoder";'''),
     }'''),
         ],
     },
+    # D6f (PLAN 5.37, the review round of D6 and REFERENCE.md 3, #197): D6
+    # in ShlJS in its form before #165, a command function (REFERENCE.md 3)
+    # that takes grep's lines, as at 728d6bf, with "> ${res}" at the end of
+    # the pipeline: the function writes to res itself and puts nothing, and
+    # the redirection stops grep when the client goes away (REFERENCE.md 6),
+    # as the Writable of D6 does; without it, a grep with no output ran on
+    # (gone.test.js). Only ShlJS; reviewed with section 3 given.
+    "D6f": {
+        "shljs": [(S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+    // found. Any other failure (grep not on the PATH, say) throws, and the
+    // reply is cut (the catch at the end).
+    const send = function$ send(args, input, output) {
+      for (const line of input) {
+        if (res.destroyed) break; // the client went away
+        if (res.writableLength > 1 << 22) continue;
+        res.write(`${line}\\n`);
+      }
+    };
+    try {
+      $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} | ${send} > ${res}
+    } catch (e) {
+      if (!(e instanceof ShellError && e.status === 1)) throw e;
+    }''')],
+    },
     # D7 (jsdom/jsdom@05eb709a6): a command started by a name that the new
     # server does not have (npm, not npm.cmd, on Windows). The new server has
     # ImageMagick 6: "convert", no "magick". The code is that of base before

@@ -584,6 +584,22 @@ as fast as with the comments. D6 in ShlJS once again, in the version of
 #165 (no command function), is in `results/m1-debug6` (2026-12-13):
 FIXED, as fast as the two before.
 
+### D6f: D6 of ShlJS with a command function (review only)
+
+D6f is D6 in ShlJS in its form before #165: a command function
+(REFERENCE.md 3) takes grep's lines and drops what a slow client cannot
+take yet, as at 728d6bf, for the review round of D6 and REFERENCE.md 3
+(PLAN 5.37, #197; reviewed with section 3 given). The pipeline ends with
+`> ${res}`: the function writes to `res` itself and puts nothing, and the
+redirection stops grep when the client goes away (REFERENCE.md 6), as the
+writable stream of D6 does. Without it, a grep with no output ran on, and
+`tests/debug/gone.test.js` failed. `check-debug.sh D6f` fails
+`slow.test.js` only, as D6, and D6f passes `gone.test.js` (M1, macOS,
+2026-12-14). On S9 (WSL 2), `slow.test.js` passes, three times of three
+(D6 fails it there): the function writes line by line, and stays under
+4 MiB there, so D6f is not fit for a debugging session on every machine
+(S9's review of #198). There is no N version of D6f.
+
 ### D9: grep left running when the client goes away (draft)
 
 D9 is not from another project: it is a mistake made in the work on these
