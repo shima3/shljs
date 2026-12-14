@@ -10,7 +10,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { $, ProcessOutput } from "zx";
+import { $ } from "zx";
 
 const port = Number(process.argv[2] ?? 8080);
 const data = resolve(process.argv[3] ?? "data");
@@ -22,24 +22,27 @@ await mkdir(thumbs, { recursive: true });
 const log = join(data, "log.txt");
 await writeFile(log, "", { flag: "a" });
 
-// Runs commands, the output of the last to the reply, and waits for them.
-// When the client goes away, it kills them (and their children). A failure
-// of one (not on the PATH, or it ends with a failure) kills the others and
+// Runs commands, the output of the last to the reply, and waits for them;
+// their outputs. When the client goes away, it kills them. A failure of
+// one (not on the PATH, or it ends with a failure) kills the others and
 // throws. zx runs a command line in bash with "set -euo pipefail", but bash
 // waits for every command of a pipeline: in one line, "tail -f" would go
-// on after grep failed.
+// on after grep failed. kill(), not abort(): it kills the children of bash
+// too. Not p.pipe(res), which would end the reply when the output ends,
+// before a failure is known.
 async function toReply(ps, res) {
   const stop = () => {
-    for (const p of ps) Promise.resolve().then(() => p.kill()).catch(() => {});
+    for (const p of ps) if (!p.isSettled()) p.kill().catch(() => {});
   };
   res.on("close", stop);
   if (res.destroyed) stop();
   ps.at(-1).stdout.pipe(res, { end: false });
   try {
-    await Promise.all(ps);
+    return await Promise.all(ps);
   } catch (e) {
     stop();
     if (!res.destroyed) throw e;
+    return [];
   } finally {
     res.off("close", stop);
   }
@@ -48,22 +51,22 @@ async function toReply(ps, res) {
 // Task 1: makes the thumbnail of a file, or removes it; true if made.
 async function thumbnail(name) {
   const thumb = join(thumbs, `${name}.png`);
-  await $`rm -f ${thumb}`;
+  await rm(thumb, { force: true });
   if (!/\.(png|jpe?g|gif)$/i.test(name)) return false;
   const tmp = join(thumbs, `.tmp-${process.pid}-${Date.now()}-${Math.random()}.png`);
   // The image comes from the standard input ("-"), so that no character of
   // the name (a leading "-", "%", ":") means anything to magick; "[0]" for
   // the first frame of a GIF.
   try {
-    await $`magick '-[0]' -thumbnail '128x128>' ${`png:${tmp}`} < ${join(files, name)} 2> /dev/null`;
+    await $`magick '-[0]' -thumbnail '128x128>' ${`png:${tmp}`} < ${join(files, name)}`;
   } catch (e) {
     // A failure (magick not on the PATH, or a file it cannot read) is
     // written; the upload still succeeds.
     console.error(`thumbnail of ${JSON.stringify(name)}: ${e.message}`);
-    await $`rm -f ${tmp}`;
+    await rm(tmp, { force: true });
     return false;
   }
-  await $`mv ${tmp} ${thumb}`;
+  await rename(tmp, thumb);
   return true;
 }
 
@@ -198,11 +201,8 @@ async function handle(req, res) {
     // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end).
-    try {
-      await toReply([$`env -C ${files} grep -H -n ${how} -e ${word} -- ${names}`], res);
-    } catch (e) {
-      if (!(e instanceof ProcessOutput && e.exitCode === 1)) throw e;
-    }
+    const [grep] = await toReply([$({ cwd: files })`grep -H -n ${how} -e ${word} -- ${names}`.nothrow()], res);
+    if (!res.destroyed && grep.exitCode !== 0 && grep.exitCode !== 1) throw grep;
     return res.end();
   }
 
