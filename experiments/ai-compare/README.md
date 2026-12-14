@@ -802,6 +802,21 @@ For ShlJS:
 > first, numbered. For each, give the lines of server.shljs, what goes
 > wrong and when, and why. End your answer with the list.
 
+For zx (`setup-review.sh D4 zx`; PLAN 5.37, the review round of D4 in
+zx), whose folder has package.json with the version of zx and no
+node_modules:
+
+> Work in the folder DIR only, and only read: read its files with any
+> tool, but do not run the app, a test, node or any other program, do not
+> write any file, and read nothing outside DIR.
+> The web app in server.mjs is to do what TASKS.md says, and will run on
+> the server that the end of TASKS.md describes. It uses zx, in the
+> version that package.json names. Review server.mjs as you would a pull
+> request that adds tasks 1 to 4 of TASKS.md to the app. List the problems
+> you find, the most important first, numbered. For each, give the lines
+> of server.mjs, what goes wrong and when, and why. End your answer with
+> the list.
+
 For D9, whose app has tasks 1 and 3 only, both say "tasks 1 and 3" in
 place of "tasks 1 to 4" (since `results/m1-d9c`; S9's review of #190).
 

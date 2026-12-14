@@ -1,12 +1,12 @@
 #!/bin/bash
 # Makes the folder of one debugging session (docs/PLAN-ja.md 5.37, stage 2;
 # README.md, "Debugging tasks").
-#   ./setup-debug.sh D1|D2|...|D9|D6f n|shljs DIR
-# DIR gets the app with the planted mistake (server.js or server.shljs),
-# REPORT.md (the symptom, the same for n and shljs), TASKS.md (what the app
-# does: tasks 1 to 4), the shown tests of tasks 1 to 4, and for D2 to D4
-# start-like-new-server.sh, which starts the app without a command, as the
-# report says. DIR must not exist, and must be outside the shljs repository.
+#   ./setup-debug.sh D1|D2|...|D9|D6f n|shljs|zx DIR
+# DIR gets the app with the planted mistake (server.js, server.shljs or
+# server.mjs for zx), REPORT.md (the symptom, the same for all), TASKS.md
+# (what the app does: tasks 1 to 4), the shown tests of tasks 1 to 4, and
+# for D2 to D4 start-like-new-server.sh, which starts the app without a
+# command, as the report says. DIR must not exist, and must be outside the shljs repository.
 # For shljs, as setup-trial.sh: @shima3/shljs from npm (SHLJS_VERSION, or
 # the latest) or, with SHLJS_FROM=checkout, from this clone; REFERENCE.md
 # has only the sections of REFERENCE_SECTIONS ("1 2 4 5 6 7 8 10 11" by
@@ -19,10 +19,10 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-case "${1-}" in D[1-9] | D6f) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs DIR" >&2; exit 2 ;; esac
-case "${2-}" in n|shljs) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs DIR" >&2; exit 2 ;; esac
+case "${1-}" in D[1-9] | D6f) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2 ;; esac
+case "${2-}" in n|shljs|zx) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2 ;; esac
 bug=$1 way=$2 dir=${3-}
-[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D9|D6f n|shljs DIR" >&2; exit 2; }
+[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2; }
 [ -e "$dir" ] && { echo "$0: $dir is there already" >&2; exit 2; }
 sections=${REFERENCE_SECTIONS:-1 2 4 5 6 7 8 10 11}
 case "$sections" in *[!0-9\ ]*) echo "$0: REFERENCE_SECTIONS are numbers, such as \"1 2 5\"" >&2; exit 2 ;; esac
@@ -33,9 +33,17 @@ case "$dir/" in "$repo"/*) rmdir "$dir"; echo "$0: $dir is in the repository" >&
 
 file=server.js
 [ "$way" = shljs ] && file=server.shljs
+[ "$way" = zx ] && file=server.mjs
+[ -f "$here/debug/$bug/$way/$file" ] || { rmdir "$dir"; echo "$0: no $way version of $bug" >&2; exit 2; }
 cp "$here/debug/$bug/$way/$file" "$dir/$file"
 cp "$here/debug/$bug/REPORT.md" "$dir/REPORT.md"
-printf '{ "private": true, "type": "module" }\n' > "$dir/package.json"
+# zx: the package.json of the version, which names the version of zx
+# (PLAN 5.37, the review round of D4 in zx).
+if [ -f "$here/debug/$bug/$way/package.json" ]; then
+  cp "$here/debug/$bug/$way/package.json" "$dir/package.json"
+else
+  printf '{ "private": true, "type": "module" }\n' > "$dir/package.json"
+fi
 mkdir -p "$dir/tests/shown"
 cp "$here/tests/lib.js" "$dir/tests/"
 # The tasks of the app: debug/tasks.txt, or all four (D9 has tasks 1 and
@@ -89,6 +97,13 @@ if [ "$way" = shljs ] && [ "$from" = checkout ]; then
 elif [ "$way" = shljs ]; then
   (cd "$dir" && npm install --no-audit --no-fund --silent "@shima3/shljs@${SHLJS_VERSION:-latest}")
 fi
+# zx from npm, the version of package.json; not with ZX_INSTALL=no
+# (setup-review.sh: a review has no node_modules).
+zx=none
+if [ "$way" = zx ] && [ "${ZX_INSTALL-}" != no ]; then
+  (cd "$dir" && npm install --no-audit --no-fund --silent)
+  zx=$(node -p 'require(process.argv[1]).version' "$dir/node_modules/zx/package.json")
+fi
 if [ "$way" = shljs ]; then
   sed -i.bak 's|^//   node server.js \[PORT \[DATA\]\]|//   shljs server.shljs [PORT [DATA]]|' "$dir/$file"
   rm "$dir/$file.bak"
@@ -108,6 +123,7 @@ cat > "$record" <<JSON
   "node": "$(node --version)",
   "shljs": "$shljs",
   "shljs_from": "$from${commit:+ $commit}",
+  "zx": "$zx",
   "os": "$(uname -sr)",
   "model": "${MODEL:-}",
   "reference_sections": "$([ "$way" = shljs ] && echo "$sections" || echo none)",
