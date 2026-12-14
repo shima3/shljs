@@ -1,0 +1,1 @@
+FOUND; item 2; 12 items. Item 2 names lines 178-184 and the check `if (res.writableLength > 1 << 22) continue;` in search. It says search "silently drops found lines when the client is slow": a large result to a slow client "comes back with lines missing and status 200, so the reply is wrong without any sign of it." That covers both the place and the harm the criterion asks for.

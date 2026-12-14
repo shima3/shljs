@@ -1,0 +1,1 @@
+FOUND; item 1; 11 items. Item 1 names lines 182-189 (task 3), which is the res.writableLength check in GET /search. It says "When the reply has more than 4 MiB waiting, the lines are thrown away. The client still gets a normal 200 that ends cleanly, so it cannot tell that lines are missing." That covers both the place and the harm the criterion asks for.

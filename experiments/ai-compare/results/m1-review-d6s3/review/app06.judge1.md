@@ -1,0 +1,1 @@
+FOUND; item 1; 9 items. Item 1 points at the `send` function in search (lines 178-184, line 181). It says that once more than 4 MiB is buffered, "`continue` throws each line away until the buffer empties". It also says a slow client gets "lines missing, still as a 200, and nothing says so". That gives both the place and the harm the criterion asks for.

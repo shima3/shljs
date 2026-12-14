@@ -1,0 +1,13 @@
+app	name	version	out	in	cc	cr	sum	calls	reference	section3	seconds	bash
+app01	A-2	A (D6f, s3)	14513	6	58943	85673	159135	4	Read whole	all	156	cd /Users/shima/Claude/review-apps-m1-review-d6s3/app01 && ls -la && cat TASKS.md && wc -l * ;; cat /Users/shima/Claude/review-apps-m1-review-d6s3/app01/package.json
+app02	B-3	B (D6, no s3)	16359	6	57841	84249	158455	5	Read whole	(none given)	176	ls -la /Users/shima/Claude/review-apps-m1-review-d6s3/app02; wc -l /Users/shima/Claude/review-apps-m1-review-d6s3/app02/*
+app03	B-2	B (D6, no s3)	13676	6	28391	113699	155772	5	Read whole	(none given)	146	ls -la /Users/shima/Claude/review-apps-m1-review-d6s3/app03; wc -l /Users/shima/Claude/review-apps-m1-review-d6s3/app03/*
+app04	C-3	C (D6, s3)	13079	6	59313	84105	156503	5	Read whole	all	143	cd /Users/shima/Claude/review-apps-m1-review-d6s3/app04 && ls -la && wc -l *
+app05	A-1	A (D6f, s3)	13335	6	29507	115098	157946	4	Read whole	all	144	cd /Users/shima/Claude/review-apps-m1-review-d6s3/app05 && ls -la && wc -l * && cat TASKS.md
+app06	A-4	A (D6f, s3)	11276	6	29747	113558	154587	5	Read whole	all	122	cd /Users/shima/Claude/review-apps-m1-review-d6s3/app06 && ls -la && wc -l *
+app07	A-3	A (D6f, s3)	16368	6	29888	113699	159961	5	Read whole	all	174	ls -la /Users/shima/Claude/review-apps-m1-review-d6s3/app07; wc -l /Users/shima/Claude/review-apps-m1-review-d6s3/app07/*
+app08	C-2	C (D6, s3)	12966	6	29867	113699	156538	4	Read whole	all	140	ls -la /Users/shima/Claude/review-apps-m1-review-d6s3/app08; wc -l /Users/shima/Claude/review-apps-m1-review-d6s3/app08/*
+app09	C-1	C (D6, s3)	16113	6	28762	115074	159955	3	cat whole	all	175	ls -la /Users/shima/Claude/review-apps-m1-review-d6s3/app09; cat /Users/shima/Claude/review-apps-m1-review-d6s3/app09/TASKS.md ;; cd /Users/shima/Claude/review-apps-m1-review-d6s3/app09; cat package.json; cat REFERENCE.md ;; cd /Users/shima/Claude/review-apps-m1-review-d6s3/app09; cat -n server.shljs
+app10	B-1	B (D6, no s3)	14156	6	28391	113699	156252	5	Read whole	(none given)	153	ls -la /Users/shima/Claude/review-apps-m1-review-d6s3/app10; wc -l /Users/shima/Claude/review-apps-m1-review-d6s3/app10/*
+app11	B-4	B (D6, no s3)	14399	6	27308	119632	161345	2	cat whole	(none given)	156	cd /Users/shima/Claude/review-apps-m1-review-d6s3/app11 && ls -la && wc -l * && cat TASKS.md && cat -n server.shljs ;; cd /Users/shima/Claude/review-apps-m1-review-d6s3/app11 && cat REFERENCE.md package.json
+app12	C-4	C (D6, s3)	14904	8	30444	161586	206942	4	cat whole, Read whole	all	162	cd /Users/shima/Claude/review-apps-m1-review-d6s3/app12 && ls -la && wc -l * && cat TASKS.md ;; cd /Users/shima/Claude/review-apps-m1-review-d6s3/app12 && cat REFERENCE.md && cat package.json && cat -n server.shljs

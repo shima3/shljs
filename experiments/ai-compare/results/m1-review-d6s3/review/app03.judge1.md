@@ -1,0 +1,1 @@
+FOUND; item 2; 11 items. Item 2 points at "Lines 182–189, especially 186", which is the `res.writableLength` check in the `/search` Writable. It gives the harm the criterion asks for: "Once `res.writableLength` is over 4 MiB, whole chunks of grep output are thrown away... A slow client, or a large result, gets a 200 with holes in the middle and no sign of it."
