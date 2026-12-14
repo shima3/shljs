@@ -1,0 +1,43 @@
+Notes of the review round of D4 in zx on M1 (PLAN 5.37 "レビュー実験の zx の D4 の回", rules of #205, zx version of #206, worktree of main at 80892dd, 2026-12-14)
+
+- Usage before the start (19:36 JST): 5-hour 17%, weekly 61% (start allowed: 5-hour <= 60%, weekly <= 80%).
+- setup-review.sh got SERVER as an absolute path (<worktree>/experiments/ai-compare/review/server-linux.md); the
+  records say server-linux.md. MODEL=claude-opus-5-5. zx: setup-review.sh D4 zx (ZX_INSTALL=no) four times; each
+  folder has TASKS.md, package.json ({"dependencies":{"zx":"8.8.5"}}), server.mjs, and no node_modules and no
+  REFERENCE.md; the records say "way": "zx", "zx": "none". ShlJS: SHLJS_VERSION=0.3.2, REFERENCE_SECTIONS default
+  (1 2 4 5 6 7 8 10 11) twice. The 4 server.mjs are the same file as debug/D4/zx/server.mjs and the 2 server.shljs
+  as debug/D4/shljs/server.shljs (cmp, md5). Each TASKS.md has "any other reason" once and "# The server" once.
+- The random order (node crypto.randomInt, Fisher-Yates) gave app01 = shljs-1, app02 = zx-2, app03 = shljs-2,
+  app04 = zx-4, app05 = zx-3, app06 = zx-1 (review/names.tsv). The folders are in
+  /Users/shima/Claude/review-apps-m1-review-d4zx/appNN; review/D4-*.record.json are their records (paths there are
+  the first ones, review/zx-N and review/shljs-N).
+- Batches (rule 3; going through app01..app06, each into the first batch with room for its language):
+  batch 1 = app01 (ShlJS), app02 (zx), app04 (zx); batch 2 = app03 (ShlJS), app05 (zx), app06 (zx).
+- The ShlJS judge input is byte for byte that of m1-review-d4 (criteria.md and debug/ of shljs did not change).
+- Reviews: a new general-purpose subagent each (claude-opus-5-5, default effort), README's prompt of its language only.
+  Batch 1 started about 19:37 JST and ended about 19:40; batch 2 started after batch 1 had ended (about 19:40) and ended about 19:43.
+  Judge 1 of a review started after its review had ended, judge 2 after its judge 1; judges of batch 1 overlapped
+  batch 2.
+- No review stopped; nothing against the prompt; no read outside DIR (rule 7). The zx reviewers each used one Bash
+  call that read everything; the ShlJS reviewers three. Judges only read (app02 judge 2 also `sed -n` of server.mjs).
+- Both judges of app03 (ShlJS control) said UNSURE (item 6 of 12: a NUL in q; "the empty catch {} swallows it and
+  calls res.end(), so the reply ends at once instead of following the log"). Shown to the user with the judges'
+  texts only (rule 4), not the language. The user's decision, relayed by M1's main session: MISSED. The user's
+  words: 「エラーにすべきなのにエラーにならないという指摘なら FOUND、そうでなければ MISSED では？」. M1's main session
+  read item 6 to the user under that rule (it objects that the reply ends instead of following the log, and its fix
+  treats a NUL like "\n"; it never says the failure should be an error), and the user answered 「a」 to
+  "app03 は、この基準で MISSED として伝えますか".
+- The user asked whether a run could check it. M1's main session ran D4 of zx and of ShlJS with q=a%00b in
+  ~/Claude/ai-compare-runs/zx-check, without telling the user which was which: one ended as an empty 200 at once,
+  the other stayed open. It stopped by PID the two tail processes that this test left. (Not run by this runner; not
+  part of the count.)
+- zx 1/4 FOUND (app04, item 11 of 13); ShlJS controls 1/2 (app01 FOUND, app03 MISSED by the user). Fisher one-sided p 0.067 (vs ShlJS 7/8) and 0.33 (vs N 0/8), the same as PLAN's
+  table for 1/4: neither can be said.
+- All four zx reviews named zx keeping all output in memory (PLAN "作った形"); three named a NUL in q cut by bash.
+- Tokens: recounted from the transcripts (../tokens-recount.cjs, ../tokens-recount.tsv), not the notification numbers.
+  The ShlJS judge input is the same file as m1-review-d4's (cmp); the zx one has the diff base/zx -> D4/zx.
+- No process was started by the runner or the reviewers (nothing to stop); ps showed no tail, zip, magick or server
+  process afterwards.
+- Usage: 5-hour 17% -> 34%, weekly 61% -> 63% (usage.md); about 17 points (PLAN expected about 18). The 5-hour
+  reading after batch 2 was taken with 3 judges still to run and did not change at the end (about 19:45; may lag).
+- Times in records and transcripts are UTC (2026-12-14T10:36Z = 19:36 JST).

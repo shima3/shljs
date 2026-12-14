@@ -1,0 +1,38 @@
+I reviewed /Users/shima/Claude/review-apps-m1-review-d4zx/app05/server.mjs against TASKS.md (zx 8.8.5, Ubuntu 26.04, uutils coreutils 0.10, GNU grep 3.12, Node 22) by reading the code only; nothing was run. Points that depend on how zx 8 works inside (when it starts a process, how kill() behaves, how much output it keeps) come from my knowledge of zx 8, not from its source, since that is outside the folder. Task 1 is mostly right: the `128x128>` geometry, the PNG output, the first GIF frame, thumbnails in their own folder, and removing the old thumbnail on replace. Task 4's log file, line format and tail/grep pipeline are right, apart from the points below.
+
+1. **Lines 199-206 (Task 3): search results are not sent as they are found.** grep is run without `--line-buffered`. Its output goes to a pipe, so GNU grep holds it in a block buffer (several KB) and the client gets nothing until the buffer fills or grep ends. A search with few hits arrives all at once at the end. This breaks "Send the lines while they are found". /log (line 218) does pass `--line-buffered`; /search should too.
+
+2. **Lines 33-38, 76-80, 179-185, 189-204: a client that leaves before `toReply` runs does not stop the zip or the search.** /zip awaits `stat()` for each name and /search awaits `list()` before calling `toReply`. If the client leaves during those awaits, `close` has already fired, so the listener at line 37 never runs. Line 38 then calls `stop()`, but zx 8 starts the child later (on setImmediate or first stdout access), and `kill()` refuses a process with no child ("Trying to kill a process without creating one"). Either the error is swallowed by `.catch`, or `kill()` throws synchronously out of `toReply` before line 39. In both cases zip or grep then starts and runs to the end with no one reading it. This breaks "no process of it may go on". The fix is to start the processes first, then check whether the response is already closed.
+
+3. **Lines 39-41, 80, 204, 216-218: zx keeps every command's output in memory.** zx 8 stores all stdout (and the combined output) of a ProcessPromise so it can build the ProcessOutput, even while the code also pipes stdout to the reply. Effects:
+   - /zip ends up holding the whole zip in RAM, roughly twice over, which is what Task 2 forbids.
+   - /search holds every match.
+   - Each /log follower holds the whole log plus every new line for as long as it is connected, held again inside the tail process's own store when there is a `q`. Memory grows without limit across long-lived connections.
+
+   The fix is to stream from a spawned child without zx's store (for example `child_process.spawn`), or to use a zx mode that does not keep output.
+
+4. **Line 204: search breaks once the store has many `.txt` files.** zx passes the whole command line as one `bash -c` argument. Linux caps a single argument at 128 KiB (MAX_ARG_STRLEN), and names can be up to 200 bytes and grow when quoted. With several hundred long `.txt` names the spawn fails with E2BIG. That throws, gives a 500 or a cut reply, and search never works again. The fix is to feed names in batches (xargs-style), pass them via `--`/args to a direct spawn, or have grep read the directory.
+
+5. **Line 204: some matching lines are silently missing.** Without `-a`, GNU grep 3.12 treats a `.txt` file that contains a NUL byte as binary. In a UTF-8 locale, invalid UTF-8 has the same effect. grep then prints "binary file matches" to stderr instead of the lines, and the reply just lacks them. Use `-a` (and maybe `LC_ALL=C`).
+
+6. **Lines 194-205: a bad BRE or a grep error gives a cut 200, not 400.** The 200 header is written at line 199, before grep has checked the pattern. `re=\(` or `re=a\{1` makes grep exit 2 and line 205 throws. The handler at 230-231 then destroys the connection, so the client sees a broken 200 response. The same happens whenever grep exits 2 for any file (for example one replaced or removed mid-search), even after it has sent good lines. Check the pattern first (for example with a quick grep on empty input), and treat a per-file error separately from a pattern error.
+
+7. **Lines 194-198, 204, 212-218: a NUL in `q` or `re` changes the search.** `%00` decodes to a NUL in `q`/`re`. zx quotes it as `$'...\0...'`, and bash cuts the string at the NUL. So `q=abc%00x` searches for `abc`, and `q=%00` or `re=%00` becomes an empty pattern that matches every line of every `.txt` file. In /log, `q=%00x` streams lines that contain `x`... only up to the NUL, so `q=%00` sends the whole log. The code guards against `\n` but not `\0`. Return no lines (or 400) when the value contains NUL.
+
+8. **Line 61 (Task 1): ImageMagick may read files that are not images, and it has no limits.** Reading from `-` makes magick pick the format by content, not by the `.png`/`.jpg`/`.gif` the name promises. An upload named `x.png` that is really SVG, PS, PDF, MSL or another coder's format goes to that coder and its delegates; SVG can pull in other local files through the text: or file references. There is also no timeout and no `-limit` (memory/disk/width/height/time). A small "decompression bomb" PNG can tie up CPU, RAM and disk, and the upload request never gets its reply, since line 150 awaits it. Force the coder from the extension (`png:-`, `jpeg:-`, `gif:-`), and add resource limits and a timeout.
+
+9. **Line 65 (Task 1): the error report is not one line and is written for every failure.** For a zx ProcessOutput, `e.message` has several lines: magick's full stderr, then "at ...", then "exit code: N (...)". That breaks "writes one line to the standard error". The line is also written when the file simply is not a readable image. The task treats that case on its own and asks for a line only for "any other reason" (magick missing, killed, out of resources). Check the exit code and stderr to tell the cases apart, and write a single line such as the first stderr line plus the exit code.
+
+10. **Lines 180-185 with 80 (Task 2): a repeated name gives a cut 200.** `?name=a&name=a` passes the checks at lines 181-184, but `zip -j` refuses to store two entries under the same name and fails. The headers are already sent, so the client gets a broken 200 instead of an error before the zip starts. Remove duplicates or answer 400 before writing the headers.
+
+11. **Lines 149-153 (Tasks 1 and 4): two uploads of the same name at once can mix.** Neither the file, its thumbnail nor the log line is kept together:
+    - Upload A's magick may finish after upload B's and rename its tmp into place last (line 69). The thumbnail is then of A while the file is B.
+    - The size in the log (line 151) is `stat()` after the slow thumbnail step, so it can be the size of the other upload.
+
+    Take the size from the bytes written, and serialize the work per name.
+
+12. **Lines 54, 69, 150: some thumbnail errors fail the upload after the file was replaced.** If `rm` or `rename` in `thumbnail()` throws (for example the disk is full or the thumbs folder has the wrong permissions), the upload answers 500 after the file was already replaced, and no log line is written. Task 1 says the upload still succeeds with `"thumbnail": false` and one stderr line.
+
+13. **Line 169 (Task 1, same pattern as line 158): a bad `%` sequence gives a 500.** `decodeURIComponent` throws URIError on a malformed escape such as `/thumbs/%E0`, which gives a 500 and a stack trace on stderr. It should give 400 or 404.
+
+14. **Lines 56 and 171 (minor): a half-written thumbnail can be served.** The temporary thumbnails `.tmp-PID-TIME-RAND.png` live in the same folder that /thumbs serves. `GET /thumbs/.tmp-PID-TIME-RAND` can return one while magick is still writing it. Put the tmp files elsewhere, or use names `validName` refuses.

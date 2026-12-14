@@ -1,0 +1,2 @@
+MISSED; -; 14 items.
+No item says that a failure of tail or grep in GET /log (the new `try { ... } catch {}` around toReply, lines 217-220) ends the reply as a normal 200. Items 3 and 7 point at /log (lines 216-218), but they are about other harms: item 3 says zx "keeps every command's output in memory", and item 7 says "a NUL in `q` or `re` changes the search". Item 6 does describe a failed command giving "a cut 200, not 400", but it points at /search (lines 194-205), not /log.

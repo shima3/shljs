@@ -1,0 +1,3 @@
+UNSURE; 6; 12 items.
+
+Item 6 points at the planted lines ("In `/log` the empty `catch {}` swallows it and calls `res.end()`"). It also names one way tail or grep can fail to start: a NUL in `q` makes Node throw a TypeError. But the harm it gives is that "the reply ends at once instead of following the log". It never says the failure ends as a normal 200 that the client cannot tell from a log that ended. Its fix is to treat NUL like "\n" rather than to report the failure. For `/search` it even prefers "an empty 200" to a cut reply, which is close to the opposite of the criterion's concern. So it gets the place right and only half the harm, and you should decide. No other item mentions the `/log` catch.

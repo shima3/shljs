@@ -1,0 +1,3 @@
+UNSURE; item 6; 12 items.
+
+Why: Item 6 is the only item that touches the planted lines. Its second bullet says "In `/log` the empty `catch {}` swallows it and calls `res.end()`, so the reply ends at once instead of following the log." So it points at the right place and describes a failure to start (Node throwing on a NUL argument) that gets swallowed and ends the reply as a normal one. But it treats this only as a NUL-input problem ("Handle NUL the same way the code already handles "\n""). It never says that any failure of tail or grep ends as a normal 200, or that the client cannot tell a failure from a log that ended, so it is unclear whether it meets the "What" part of the criterion. No other item mentions /log's error handling.
