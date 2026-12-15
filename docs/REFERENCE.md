@@ -382,12 +382,30 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   `statuses` `[2, 0]`.
 - A stage stopped by SIGPIPE, or a command function whose reader stopped
   (4), is not a failure: `$ yes | head -1`.
+- When a stage ends, however it ends, the stages before it that still run
+  and write into the pipe to it (directly, or through the stages between)
+  are stopped, as if by SIGPIPE, without waiting for them to write again:
+  nothing reads what they write. That is not a failure either. So
+  `$ tail -n +1 -f app.log | head -1` returns after one line, and
+  `$ tail -n +1 -f app.log | nosuchcmd` throws at once (127), even when
+  the log does not grow. bash waits for tail there.
+  - An external command gets SIGPIPE; if it has not ended 100 ms later
+    (Node.js and Python ignore SIGPIPE), SIGTERM. On Windows, which has no
+    signals, it is ended (16).
+  - A stage whose standard output does not go into the pipe
+    (`$ make > build.log | true`) is not stopped, as in bash.
+  - A command function stops when it next puts a value (4); the stages
+    before it are stopped as above, so its input ends.
+  - Unlike bash, a stage that writes into the pipe but would end without
+    writing again, after other work, is stopped before it ends:
+    `$ make-files | true`. Run it on its own line, or with `&`, to let it
+    end.
 - `||` and `&&` catch a `ShellError` only. Any other exception goes on.
 - The failure of a command run with `&` is got by `wait`. If nothing waits
   for it, it is written to the standard error, and does not change the exit
   status of the script.
 
-**Why:** PLAN 3.8, 5.3, 5.4 (as of 4c86a93).
+**Why:** PLAN 3.8, 5.3, 5.4 (as of 4c86a93), 5.38.
 
 ## 9. Interruption
 
