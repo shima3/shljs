@@ -1,0 +1,36 @@
+// A stage that ends stops the stages before it (PLAN 5.38). Every stage
+// before writes nothing more, and ignores SIGPIPE (Node.js), so it ends by
+// SIGTERM; without PLAN 5.38 each line would wait for ever.
+const node = process.execPath;
+const mark = process.env.SHLJS_CUT_MARK ?? "shljs538";
+const wait = `setInterval(() => {}, 1e6) // ${mark}`;
+const once = `console.log('a'); setInterval(() => {}, 1e6) // ${mark}`;
+function$ up(args, input, out) {
+  for await (const x of input) await out.put(x.toUpperCase());
+}
+
+// The command after cannot start.
+try {
+  $ ${node} -e ${wait} | nosuchcmd_shljs
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// The command after fails.
+try {
+  $ ${node} -e ${wait} | ${node} -e "process.exit(2)"
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// The command after ends well: no failure.
+$ ${node} -e ${once} | head -n 1
+// Through a command function.
+$ ${node} -e ${once} | ${up} | head -n 1
+// The stage is a wrapper: the node it started is stopped too (S9's review,
+// #213). The stage after waits a little, so that sh has started node.
+// Single quotes: Windows passes double quotes in an argument to sh (MSYS)
+// as backslashes.
+const wrapped = `'${node}' -e '${wait}'; true`;
+const later = "setTimeout(() => {}, 500)";
+$ sh -c ${wrapped} | ${node} -e ${later}
+$ sh -c ${wrapped} | ${up} | ${node} -e ${later}
+console.log("done");

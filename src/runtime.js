@@ -5,7 +5,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, open, openSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, open, openSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -188,13 +188,15 @@ export const stoppable = (signal, fn) => stopStore.run(signal, fn);
 // parent of a program that an MSYS program starts is a process that has
 // ended (fork and exec), so taskkill /T does not find it. Another program
 // by taskkill /T /F, which ends the tree of its processes.
+// True if it found the command to stop.
 function stopTree(child) {
-  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return false;
   try {
     if (!windows) process.kill(-child.pid, "SIGTERM");
-    else if (!stopMsys(child.pid)) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else if (!stopMsys(child.pid)) return spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).status === 0;
+    return true;
   } catch {
-    child.kill("SIGTERM");
+    return child.kill("SIGTERM");
   }
 }
 
@@ -830,7 +832,7 @@ function startExternal(stage, input, out, err, owned, kept) {
   if (input.os) input.os.destroy();
   // running ends when the process exits, not when its pipes close: the
   // output that the parent relays stays open until the reader ends.
-  const state = { running: true, readerStopped: false };
+  const state = { running: true, readerStopped: false, group };
   child.on("exit", () => { state.running = false; });
   const readerStopped = () => { if (state.running) state.readerStopped = true; };
   const exited = new Promise((resolve) => {
@@ -898,9 +900,111 @@ function startExternal(stage, input, out, err, owned, kept) {
     // A command whose reader stopped fails only as it ends: by SIGPIPE it does
     // not fail, by an exit status it does, as in bash with pipefail. Windows
     // has no SIGPIPE (above).
-    return { ...r, inputError: inputError ?? addError, stopped: windows && state.readerStopped };
+    // A command stopped because a stage after it ended (PLAN 5.38) does
+    // not fail when a signal ended it. One that ended with a status had
+    // ended by itself before the signal came (it may not have been told to
+    // node yet when it was cut), or failed as it wrote (EPIPE), as in bash.
+    return { ...r, inputError: inputError ?? addError, stopped: (windows && state.readerStopped) || (state.cut === true && !!r.signal) };
   })();
   return { child, state, done };
+}
+
+// How long a command that SIGPIPE did not end gets before SIGTERM (PLAN
+// 5.38): Node.js and Python ignore SIGPIPE.
+const CUT_GRACE = 100;
+
+// The processes that pid started, and theirs (PLAN 5.38): on Linux from
+// /proc (every task: a child that another thread started is only in that
+// thread's children), elsewhere from ps. Empty when they cannot be read.
+function descendants(pid) {
+  const found = [];
+  let childrenOf;
+  if (linux) {
+    childrenOf = (p) => {
+      try {
+        return readdirSync(`/proc/${p}/task`).flatMap((t) => {
+          try {
+            return readFileSync(`/proc/${p}/task/${t}/children`, "utf8").split(" ").filter(Boolean).map(Number);
+          } catch {
+            return [];
+          }
+        });
+      } catch {
+        return [];
+      }
+    };
+  } else {
+    const r = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" });
+    const map = new Map();
+    for (const l of (r.stdout ?? "").split("\n")) {
+      const [c, pp] = l.trim().split(/\s+/).map(Number);
+      if (!c || !pp) continue;
+      map.set(pp, [...(map.get(pp) ?? []), c]);
+    }
+    childrenOf = (p) => map.get(p) ?? [];
+  }
+  const seen = new Set([pid]);
+  const todo = [pid];
+  while (todo.length > 0) {
+    for (const c of childrenOf(todo.pop())) {
+      if (seen.has(c)) continue;
+      seen.add(c);
+      found.push(c);
+      todo.push(c);
+    }
+  }
+  return found;
+}
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+};
+const signalAll = (pids, signal) => {
+  for (const p of pids) {
+    try {
+      process.kill(p, signal);
+    } catch {}
+  }
+};
+
+// Stage k of a pipeline has ended: the stages before it that still run and
+// write into the pipe to it are stopped, as if by SIGPIPE (PLAN 5.38,
+// REFERENCE.md 8), with the commands they started: those are gathered first,
+// as they lose their parent when it ends. An external command gets SIGPIPE,
+// and SIGTERM if it has not ended CUT_GRACE ms later, with the commands it
+// started meanwhile; on Windows it is ended at once, by stopTree. A stage
+// that is a process group of its own (PLAN 5.27, 5.36) gets them as a
+// group. A command function stops as it puts its next value: the reader of
+// its output has already stopped. The helper does this itself for the
+// commands it runs.
+function cutBefore(started, k) {
+  for (let j = k; j > 0; j--) {
+    const before = started[j - 1];
+    if (before.stage.io[1] !== NEXT || started[j].stage.io[0] !== "inherit") return;
+    const { child, state } = before;
+    if (!state?.running || state.cut || child?.pid === undefined) continue;
+    state.cut = true;
+    if (windows) {
+      // No signals: only if it was still there to end, it was stopped.
+      if (stopTree(child)) state.readerStopped = true;
+      continue;
+    }
+    const pid = child.pid;
+    const tree = [...(state.group ? [-pid] : []), ...descendants(pid), pid];
+    signalAll(tree, "SIGPIPE");
+    setTimeout(() => {
+      const left = tree.filter((p) => (p === pid ? state.running : p > 0 && alive(p)));
+      if (left.length === 0 && !state.group) return;
+      const more = left.flatMap((p) => descendants(p));
+      signalAll([...(state.group ? [-pid] : []), ...more, ...left], "SIGTERM");
+      // Not unref'd: what the stage started may outlive it and the script.
+    }, CUT_GRACE);
+  }
 }
 
 // Starts a command function. input is "inherit", {fd} or {source}; out is
@@ -1085,6 +1189,7 @@ async function execute({ stages, fds, file, line }) {
     for (const x of streams) { x.on("close", onGone); x.on("error", onGone); }
     unlisten = () => { for (const x of streams) { x.off("close", onGone); x.off("error", onGone); } };
     onGone();
+    started.forEach((s, k) => s.done.then(() => cutBefore(started, k), () => cutBefore(started, k)));
     const finish = settle(started, statusOf, file, line, () => interrupted, () => gone);
     if (job && !background) {
       // Ctrl-Z: the job goes on without ShlJS waiting; the input ends.

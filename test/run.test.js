@@ -235,7 +235,7 @@ test("pipelines and command functions", () => {
     "F:1", "F:2",
     "3 lines",
     "true 3 [0,3] status: exit status 3",
-    process.platform === "win32" ? "no error" : '5 [5,0] /' + 'NODE/: exit status 5',
+    "no error",
     '5 [5,0] /' + 'NODE/: exit status 5',
     '5 [5,0] /' + 'NODE/: exit status 5',
     "RangeError boom",
@@ -355,6 +355,34 @@ test("alias and unalias (PLAN 5.18)", () => {
     "B x", "l1 loops", "no str", "no u", "",
   ].join("\n"));
   assert.equal(r.status, 0);
+});
+
+test("a stage that ends stops the stages before it (PLAN 5.38)", () => {
+  const started = Date.now();
+  // A mark of this run, in the stages' command lines, that no other
+  // process has (a shell that greps for it would).
+  const mark = `shljs538-${process.pid}-${started}`;
+  const r = spawnSync(process.execPath, [bin, "cut.shljs"], { cwd, encoding: "utf8", timeout: 30000, env: { ...process.env, SHLJS_CUT_MARK: mark } });
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "127 [0,127] nosuchcmd_shljs: command not found",
+    '2 [0,2] /NODE/: exit status 2',
+    "a",
+    "A",
+    "done",
+    "",
+  ].join("\n").replaceAll("/NODE/", process.execPath));
+  assert.equal(r.status, 0);
+  // Each would wait for ever without PLAN 5.38: the stages before write
+  // nothing more. Windows is slow to start and end processes (#92).
+  assert.ok(Date.now() - started < 20000, `took ${Date.now() - started} ms`);
+  if (process.platform !== "win32") {
+    // The helper, which has the stages in its arguments, may not have
+    // exited yet when shljs has read its last line: only the stages count.
+    const ps = spawnSync("ps", ["-axo", "command"], { encoding: "utf8" });
+    const left = ps.stdout.split("\n").filter((l) => l.includes(mark) && !l.includes("shljs-job"));
+    assert.deepEqual(left, [], "a stopped stage is left");
+  }
 });
 
 test("built-ins in a pipeline and with redirections; cd sets PWD (PLAN 5.21)", () => {
