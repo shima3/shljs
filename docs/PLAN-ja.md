@@ -1521,7 +1521,7 @@ PARTLY FIXED は出なかった。
 - 決めていないこと：
   - 親の node がシグナルで死んだとき（SIGKILL、SIGALRM など）、ヘルパーと段が残ること。ヘルパーが親の終わりを見て止める（macOS の kqueue、Linux の `PR_SET_PDEATHSIG`）かは、この案とは別に決める。
 
-### 5.39 `"shljs"` から `version` を出す（2026-12-15、案。同じ日に、ユーザーが進めることを選んだ。S9 が案を書いた）
+### 5.39 `"shljs"` から `version` を出す（2026-12-15、案。同じ日に、ユーザーが進めることを選んだ。S9 が案を書き、S9 が作る）
 
 スクリプトが、自分を走らせている ShlJS のバージョンを取れるようにする（S9 の issue、shima3/shljs#214。M1 のレビューを入れた）。
 
@@ -1550,7 +1550,7 @@ PARTLY FIXED は出なかった。
   1. REFERENCE.md の 4 の終わり（`"shljs"` も出すものの並び）に `version` を足し、17 にブラウザでの版を書く。
   2. `src/runtime.js` と `src/browser/runtime.js` から `version` を出す。`src/server.js` の `/shljs/env` に `version` を足す。
   3. テスト：スクリプトの `version` が `shljs --version` と同じこと。`test/server.test.js` で、`/shljs/env` の `version` とブラウザのランタイムの `version` がサーバーの版と同じこと（M1）。
-- 作る機械は決めていない（S9 か M1）。
+- 作る機械：S9（ユーザーが a を選んだ、2026-12-15、#215）。
 
 ## 6. 決めていないこと
 

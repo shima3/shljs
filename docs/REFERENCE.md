@@ -212,14 +212,24 @@ for await (const x of d) console.log(x);
   `await output.put(x)`.
 
 `"shljs"` also exports `ShellError` (8), `ReaderStopped`, `Interrupted`
-(9), `command` (3) and `cwd` (10).
+(9), `command` (3), `cwd` (10) and `version`, the version of the ShlJS
+that runs the script, as `shljs --version` prints it (12):
+
+```js
+import { version } from "shljs";
+// The major and minor only: a version such as 0.4.0-beta.1 has more.
+const [major, minor] = version.split(".").map(Number);
+if (major === 0 && minor < 4) throw new Error("ShlJS >= 0.4 is required");
+```
+
+It is not a global name, as `env` is (5).
 
 `"shljs"` is not looked up in `node_modules`: the `shljs` command gives
 its own runtime for it when it runs a script (12), so the import works
 with the package installed as `@shima3/shljs` (npm refused the name
 shljs), and needs no entry in `package.json`.
 
-**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36.
+**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36, 5.39.
 
 ## 5. Words and expansion
 
@@ -768,6 +778,9 @@ serve({ web: "web", root: "data", allow: ["printf", "tail"], port: 8080 });
 - `limits` (below), `port` and `host` (8080, `127.0.0.1`) or `listen`,
   `hosts`, `origins` and `refused` (below).
 
+The browser runtime exports `version` (4) too: the version of the ShlJS of
+the server that served it, which it gets with the environment.
+
 In the page, the stages of external commands that follow each other go to
 the server in one request, and command functions run in the browser. The
 built-ins are `cd`, `export`, `wait` and `env` (to show it). Output without
@@ -814,7 +827,7 @@ JavaScript) are a board that several browsers draw on. Both take
 the addresses, `ADDR:PORT` or `NAME:PORT` on one; they print the URLs to
 open. See their READMEs.
 
-**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34;
+**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39;
 shima3/shljs#53, #66, #68–#74.
 
 ## 18. Editors
