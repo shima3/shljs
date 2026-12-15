@@ -30,7 +30,7 @@
 //! When a stage ends, however it ends, the stages before it that still run
 //! and write into the pipe to it get SIGPIPE, with the processes they
 //! started, and SIGTERM if they have not ended 100 ms later; they are told
-//! as killed by SIGPIPE whatever ended them (docs/PLAN-ja.md 5.38,
+//! as killed by SIGPIPE whatever signal ended them (docs/PLAN-ja.md 5.38,
 //! docs/REFERENCE.md 8).
 //!
 //! It uses no crates: a few calls of the C library are declared here.
@@ -464,7 +464,10 @@ pub fn main() {
         if status & 0xff == 0x7f {
             s.stopped[k] = true;
             ended = false;
-        } else if s.cut[k] {
+        } else if s.cut[k] && status & 0x7f != 0 {
+            // Cut, and ended by a signal. One that exited had ended by
+            // itself before the signal came (it was not reaped yet when it
+            // was cut), or failed as it wrote (EPIPE), as in bash.
             s.done[k] = Some(format!("s{SIGPIPE}"));
             s.stopped[k] = false;
         } else if status & 0x7f == 0 {

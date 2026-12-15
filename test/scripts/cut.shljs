@@ -27,7 +27,9 @@ $ ${node} -e ${once} | head -n 1
 $ ${node} -e ${once} | ${up} | head -n 1
 // The stage is a wrapper: the node it started is stopped too (S9's review,
 // #213). The stage after waits a little, so that sh has started node.
-const wrapped = `"${node}" -e "${wait}"; true`;
+// Single quotes: Windows passes double quotes in an argument to sh (MSYS)
+// as backslashes.
+const wrapped = `'${node}' -e '${wait}'; true`;
 const later = "setTimeout(() => {}, 500)";
 $ sh -c ${wrapped} | ${node} -e ${later}
 $ sh -c ${wrapped} | ${up} | ${node} -e ${later}

@@ -188,13 +188,15 @@ export const stoppable = (signal, fn) => stopStore.run(signal, fn);
 // parent of a program that an MSYS program starts is a process that has
 // ended (fork and exec), so taskkill /T does not find it. Another program
 // by taskkill /T /F, which ends the tree of its processes.
+// True if it found the command to stop.
 function stopTree(child) {
-  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return false;
   try {
     if (!windows) process.kill(-child.pid, "SIGTERM");
-    else if (!stopMsys(child.pid)) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else if (!stopMsys(child.pid)) return spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).status === 0;
+    return true;
   } catch {
-    child.kill("SIGTERM");
+    return child.kill("SIGTERM");
   }
 }
 
@@ -899,8 +901,10 @@ function startExternal(stage, input, out, err, owned, kept) {
     // not fail, by an exit status it does, as in bash with pipefail. Windows
     // has no SIGPIPE (above).
     // A command stopped because a stage after it ended (PLAN 5.38) does
-    // not fail, however it ended.
-    return { ...r, inputError: inputError ?? addError, stopped: (windows && state.readerStopped) || state.cut === true };
+    // not fail when a signal ended it. One that ended with a status had
+    // ended by itself before the signal came (it may not have been told to
+    // node yet when it was cut), or failed as it wrote (EPIPE), as in bash.
+    return { ...r, inputError: inputError ?? addError, stopped: (windows && state.readerStopped) || (state.cut === true && !!r.signal) };
   })();
   return { child, state, done };
 }
@@ -986,8 +990,8 @@ function cutBefore(started, k) {
     if (!state?.running || state.cut || child?.pid === undefined) continue;
     state.cut = true;
     if (windows) {
-      state.readerStopped = true;
-      stopTree(child);
+      // No signals: only if it was still there to end, it was stopped.
+      if (stopTree(child)) state.readerStopped = true;
       continue;
     }
     const pid = child.pid;
