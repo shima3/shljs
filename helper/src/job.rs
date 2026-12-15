@@ -28,9 +28,10 @@
 //! starts them (it sets the default before exec).
 //!
 //! When a stage ends, however it ends, the stages before it that still run
-//! and write into the pipe to it get SIGPIPE, and SIGTERM if they have not
-//! ended 100 ms later; they are told as killed by SIGPIPE whatever ended
-//! them (docs/PLAN-ja.md 5.38, docs/REFERENCE.md 8).
+//! and write into the pipe to it get SIGPIPE, with the processes they
+//! started, and SIGTERM if they have not ended 100 ms later; they are told
+//! as killed by SIGPIPE whatever ended them (docs/PLAN-ja.md 5.38,
+//! docs/REFERENCE.md 8).
 //!
 //! It uses no crates: a few calls of the C library are declared here.
 
@@ -50,7 +51,11 @@ extern "C" {
     fn signal(sig: i32, handler: usize) -> usize;
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn pipe(fds: *mut i32) -> i32;
+    #[cfg(target_os = "macos")]
+    fn proc_listchildpids(ppid: i32, buffer: *mut i32, buffersize: i32) -> i32;
 }
+
+const WNOHANG: i32 = 1;
 
 const WUNTRACED: i32 = 2;
 const SIG_DFL: usize = 0;
@@ -182,12 +187,56 @@ struct State {
     told_stopped: bool,
     /// The stages stopped because a stage after them ended.
     cut: Vec<bool>,
+    /// The processes that the cut stages started, gathered as they were cut.
+    started: Vec<i32>,
+}
+
+/// The children of pid: on macOS from libproc, on Linux from /proc (every
+/// task: a child that another thread started is only in that thread's
+/// children). docs/PLAN-ja.md 5.38.
+#[cfg(target_os = "macos")]
+fn children(pid: i32) -> Vec<i32> {
+    let mut buffer = vec![0i32; 1024];
+    let n = unsafe { proc_listchildpids(pid, buffer.as_mut_ptr(), (buffer.len() * 4) as i32) };
+    if n <= 0 {
+        return Vec::new();
+    }
+    // It tells the number of pids (older systems: of bytes); the rest is 0.
+    buffer.truncate((n as usize).min(1024));
+    buffer.into_iter().filter(|&p| p > 0).collect()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn children(pid: i32) -> Vec<i32> {
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return Vec::new() };
+    let mut found = Vec::new();
+    for t in tasks.flatten() {
+        if let Ok(text) = std::fs::read_to_string(t.path().join("children")) {
+            found.extend(text.split_whitespace().filter_map(|w| w.parse::<i32>().ok()));
+        }
+    }
+    found
+}
+
+/// The processes that pid started, and theirs.
+fn descendants(pid: i32) -> Vec<i32> {
+    let mut found = Vec::new();
+    let mut todo = vec![pid];
+    while let Some(p) = todo.pop() {
+        for c in children(p) {
+            if c != pid && !found.contains(&c) {
+                found.push(c);
+                todo.push(c);
+            }
+        }
+    }
+    found
 }
 
 /// Stage k has ended: stops the stages before it that still run and write
-/// into the pipe to it (docs/PLAN-ja.md 5.38).
-fn cut_before(state: &Arc<Mutex<State>>, stages: &[Stage], k: usize) {
-    let mut s = state.lock().unwrap();
+/// into the pipe to it, with the processes they started, gathered before
+/// they lose their parent (docs/PLAN-ja.md 5.38). True if it stopped any.
+fn cut_before(s: &mut State, stages: &[Stage], k: usize) -> bool {
     let mut j = k;
     let mut any = false;
     while j > 0 && matches!(stages[j - 1].io[1], Io::Pipe) && matches!(stages[j].io[0], Io::Pipe) {
@@ -196,24 +245,36 @@ fn cut_before(state: &Arc<Mutex<State>>, stages: &[Stage], k: usize) {
             if let Some(pid) = s.pids[j] {
                 s.cut[j] = true;
                 any = true;
+                let tree = descendants(pid);
+                for &p in &tree {
+                    unsafe { kill(p, SIGPIPE) };
+                }
                 unsafe { kill(pid, SIGPIPE) };
+                s.started.extend(tree);
             }
         }
     }
-    if !any {
-        return;
-    }
-    drop(s);
-    let state = Arc::clone(state);
-    std::thread::spawn(move || {
-        std::thread::sleep(GRACE);
-        let s = state.lock().unwrap();
-        for (i, pid) in s.pids.iter().enumerate() {
-            if let (Some(pid), true, None) = (pid, s.cut[i], &s.done[i]) {
-                unsafe { kill(*pid, SIGTERM) };
-            }
+    any
+}
+
+/// GRACE after the cut: SIGTERM to the cut stages that still run, to the
+/// processes they started, and to those these have started since.
+fn cut_hard(s: &mut State) {
+    let mut more = Vec::new();
+    for (i, pid) in s.pids.iter().enumerate() {
+        if let (Some(pid), true, None) = (pid, s.cut[i], &s.done[i]) {
+            more.extend(descendants(*pid));
+            unsafe { kill(*pid, SIGTERM) };
         }
-    });
+    }
+    let alive: Vec<i32> = s.started.iter().copied().filter(|&p| unsafe { kill(p, 0) } == 0).collect();
+    for &p in &alive {
+        more.extend(descendants(p));
+    }
+    for p in alive.into_iter().chain(more) {
+        unsafe { kill(p, SIGTERM) };
+    }
+    s.started.clear();
 }
 
 pub fn main() {
@@ -324,11 +385,19 @@ pub fn main() {
         fg,
         told_stopped: false,
         cut: vec![false; count],
+        started: Vec::new(),
     }));
+    // When to send SIGTERM to the stages cut and what they started. The
+    // main loop sends it, not another thread, so that no pid that it has
+    // reaped (and the system may give again) gets it.
+    let mut deadline: Option<std::time::Instant> = None;
     // A stage that could not start has ended.
-    for k in 0..count {
-        if pids[k].is_none() {
-            cut_before(&state, &stages, k);
+    {
+        let mut s = state.lock().unwrap();
+        for k in 0..count {
+            if pids[k].is_none() && cut_before(&mut s, &stages, k) {
+                deadline = Some(std::time::Instant::now() + GRACE);
+            }
         }
     }
 
@@ -366,12 +435,23 @@ pub fn main() {
             }
         }
         let mut status = 0;
+        // While stages are cut, it does not block: it sends SIGTERM in time.
+        let hang = if deadline.is_some() { WNOHANG } else { 0 };
         // With --pipes, the commands are the only children, and not a group.
         let pid = if pipes {
-            unsafe { waitpid(-1, &mut status, 0) }
+            unsafe { waitpid(-1, &mut status, hang) }
         } else {
-            unsafe { waitpid(-pgid, &mut status, WUNTRACED) }
+            unsafe { waitpid(-pgid, &mut status, WUNTRACED | hang) }
         };
+        if pid == 0 {
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                deadline = None;
+                cut_hard(&mut state.lock().unwrap());
+            } else {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            continue;
+        }
         if pid < 0 {
             if errno() == 4 {
                 continue; // EINTR
@@ -394,10 +474,8 @@ pub fn main() {
             s.done[k] = Some(format!("s{}", status & 0x7f));
             s.stopped[k] = false;
         }
-        if ended {
-            drop(s);
-            cut_before(&state, &stages, k);
-            s = state.lock().unwrap();
+        if ended && cut_before(&mut s, &stages, k) {
+            deadline = Some(std::time::Instant::now() + GRACE);
         }
         let running = (0..count).filter(|&i| s.done[i].is_none() && !s.stopped[i]).count();
         let all_done = s.done.iter().all(Option::is_some);
@@ -411,6 +489,21 @@ pub fn main() {
         }
     }
 
+    // The stages have ended, but what a cut stage started may not have:
+    // until GRACE has passed, wait for it, then send SIGTERM.
+    if let Some(d) = deadline {
+        loop {
+            let left = state.lock().unwrap().started.iter().any(|&p| unsafe { kill(p, 0) } == 0);
+            if !left {
+                break;
+            }
+            if std::time::Instant::now() >= d {
+                cut_hard(&mut state.lock().unwrap());
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
     let s = state.lock().unwrap();
     if s.fg {
         unsafe { tcsetpgrp(tty_fd.unwrap(), shell) };

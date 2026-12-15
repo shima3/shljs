@@ -359,7 +359,10 @@ test("alias and unalias (PLAN 5.18)", () => {
 
 test("a stage that ends stops the stages before it (PLAN 5.38)", () => {
   const started = Date.now();
-  const r = spawnSync(process.execPath, [bin, "cut.shljs"], { cwd, encoding: "utf8", timeout: 30000 });
+  // A mark of this run, in the stages' command lines, that no other
+  // process has (a shell that greps for it would).
+  const mark = `shljs538-${process.pid}-${started}`;
+  const r = spawnSync(process.execPath, [bin, "cut.shljs"], { cwd, encoding: "utf8", timeout: 30000, env: { ...process.env, SHLJS_CUT_MARK: mark } });
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, [
     "127 [0,127] nosuchcmd_shljs: command not found",
@@ -377,7 +380,7 @@ test("a stage that ends stops the stages before it (PLAN 5.38)", () => {
     // The helper, which has the stages in its arguments, may not have
     // exited yet when shljs has read its last line: only the stages count.
     const ps = spawnSync("ps", ["-axo", "command"], { encoding: "utf8" });
-    const left = ps.stdout.split("\n").filter((l) => l.includes("shljs538") && !l.includes("shljs-job"));
+    const left = ps.stdout.split("\n").filter((l) => l.includes(mark) && !l.includes("shljs-job"));
     assert.deepEqual(left, [], "a stopped stage is left");
   }
 });
