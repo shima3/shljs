@@ -168,6 +168,9 @@ export const assign = (name, value) => new Assign(name, value instanceof Value ?
 // working directory, which go with each request. The first values come
 // from the server once, before the page code runs.
 const first = await (await fetch("/shljs/env")).json();
+// The version of the ShlJS of the server that served this runtime (PLAN
+// 5.39).
+export const version = first.version;
 const store = { ...first.env };
 const env = new Proxy(store, {
   set(target, name, value) { target[name] = String(value); return true; },

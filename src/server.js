@@ -19,7 +19,7 @@ import { createServer } from "node:http";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { constants, devNull } from "node:os";
 import { extname, join, normalize, posix, relative, resolve, sep } from "node:path";
-import { assign, builtin, DataStream, run, ShellError, stoppable, v } from "./runtime.js";
+import { assign, builtin, DataStream, run, ShellError, stoppable, v, version } from "./runtime.js";
 import { transpile } from "./transpile.js";
 
 const browserRuntime = new URL("./browser/runtime.js", import.meta.url);
@@ -146,7 +146,7 @@ export function serve({ web, root, allow, showEnv = [], takeEnv = [], limits = {
       if (req.method === "GET" && url.pathname === "/shljs/env") {
         const env = {};
         for (const n of showEnv) if (process.env[n] !== undefined) env[n] = process.env[n];
-        return json(res, 200, { env, cwd: "/", takeEnv: [...takes] });
+        return json(res, 200, { env, cwd: "/", takeEnv: [...takes], version });
       }
       if (req.method === "POST" && url.pathname === "/shljs/cd") {
         const { cwd, dir } = await body(req);

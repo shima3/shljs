@@ -12,6 +12,10 @@ import { createInterface } from "node:readline";
 import { findHelper } from "./helper.js";
 import { escape as escapePattern } from "./pattern.js";
 
+// The version of this ShlJS, as `shljs --version` prints it (PLAN 5.39):
+// package.json alone has it (PLAN 5.17).
+export const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
 // env is process.env, a global name for scripts (PLAN 3.5): `${env.HOME}`
 // reads a variable, and `env.NAME = "x"` passes it to later commands. A
 // name env that a script declares hides it.

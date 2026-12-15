@@ -1,0 +1,3 @@
+// The version of the ShlJS that runs this script (PLAN 5.39).
+import { version } from "shljs";
+console.log(version);

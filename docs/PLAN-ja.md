@@ -1551,6 +1551,7 @@ PARTLY FIXED は出なかった。
   2. `src/runtime.js` と `src/browser/runtime.js` から `version` を出す。`src/server.js` の `/shljs/env` に `version` を足す。
   3. テスト：スクリプトの `version` が `shljs --version` と同じこと。`test/server.test.js` で、`/shljs/env` の `version` とブラウザのランタイムの `version` がサーバーの版と同じこと（M1）。
 - 作る機械：S9（ユーザーが a を選んだ、2026-12-15、#215）。
+- 作った形（2026-12-15、S9）：`src/runtime.js` が `package.json` を読んで `version` を出す。`src/server.js` は、それを `/shljs/env` の答えに足す。`src/browser/runtime.js` は、その答えの `version` を出す。テストは、`test/scripts/version.shljs`（`--version` のテストの中で、出力が `shljs --version` の版と同じこと）と、`test/server.test.js` の 2 つ（`/shljs/env` の答え、ブラウザのランタイムを別の Node.js で読み込んで出す `version`）。
 
 ## 6. 決めていないこと
 
