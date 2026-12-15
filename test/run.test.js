@@ -103,6 +103,11 @@ test("--version (PLAN 5.17)", () => {
   assert.equal(r.stderr, "");
   assert.equal(r.status, 0);
   assert.equal(run("--version", "x").status, 2);
+  // A script gets the same from "shljs" (PLAN 5.39).
+  const s = run("version.shljs");
+  assert.equal(s.stderr, "");
+  assert.equal(s.stdout, `${version}\n`);
+  assert.equal(s.status, 0);
 });
 
 test(">$ [pattern] and >$ name wait (PLAN 5.11)", () => {

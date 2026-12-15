@@ -65,9 +65,31 @@ async function runStages(line, stages, { env = {}, cwd = "/", file = "page.shljs
 const outs = (xs) => xs.filter((x) => "out" in x).map((x) => x.out);
 const endOf = (xs) => xs.at(-1).end;
 
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+
 test("the environment and the directory that a page starts with", async () => {
   const x = await (await fetch(`${base}/shljs/env`)).json();
-  assert.deepEqual(x, { env: { SHLJS_SHOWN: "shown" }, cwd: "/", takeEnv: ["GREETING"] });
+  assert.deepEqual(x, { env: { SHLJS_SHOWN: "shown" }, cwd: "/", takeEnv: ["GREETING"], version });
+});
+
+test("the browser runtime exports the version of the server (PLAN 5.39)", async () => {
+  // The runtime, in a Node.js of its own: its fetch of a path goes to this
+  // server. Not spawnSync: the server runs in this process.
+  const code = `
+    const real = globalThis.fetch;
+    globalThis.fetch = (u, o) => real(new URL(u, process.argv[1]), o);
+    const { version } = await import(process.argv[2]);
+    console.log(version);
+    process.exit(0);`;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", code, base, new URL("../src/browser/runtime.js", import.meta.url).href], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { err += d; });
+  const status = await new Promise((ok) => child.on("close", ok));
+  assert.equal(err, "");
+  assert.equal(out, `${version}\n`);
+  assert.equal(status, 0);
 });
 
 test("a pipeline, its output and its status", async () => {
