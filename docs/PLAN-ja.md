@@ -1536,7 +1536,7 @@ PARTLY FIXED は出なかった。
   - `versions` は足さない。ShlJS が使うライブラリは acorn だけで、中の部品としてしか使わず、スクリプトには出していない。ヘルパー（shljs-job）は同じパッケージで配り、版も同じ。Node.js の版は `process.versions.node` で取れる。
   - グローバルにはしない。グローバルの `version` は名前を取りすぎる（スクリプトの `const version = ...` とぶつかる）。今スクリプトに置くグローバルは `env` だけ。import なら、使わなければ名前を取らず、`import { version as shljsVersion }` と変えることもできる。グローバルにも置きたくなったら、そのとき `shljs.version`（対話のモードの `shljs` をスクリプトにも置く）を考える。
 - ブラウザ用のランタイム（REFERENCE.md の 17）も `version` を出す（M1）。同じスクリプトがブラウザでも動くので、片方だけだと `import { version }` が SyntaxError になる。
-  - ブラウザでは `package.json` を読めないので、サーバーが `/shljs/env` の答えに `version`（サーバーの ShlJS の版）を足し、ランタイムがそれを出す。ページの `"shljs"` は、そのサーバーが配ったランタイムなので、その版で合っている。REFERENCE.md の 17 にそう書く。
+  - ブラウザでは `package.json` を読めないので、サーバーが `/shljs/env` の答えに、`env` の外（`cwd` と同じ並び。`version` という環境変数とぶつからない）に `version`（サーバーの ShlJS の版）を足し、ランタイムがそれを出す。ページの `"shljs"` は、そのサーバーが配ったランタイムなので、その版で合っている。REFERENCE.md の 17 にそう書く。
   - サーバーに来られる人には、サーバーの ShlJS の版が分かるようになる。版で知られた弱さを探す手がかりにはなるが、今もランタイムそのものを配っていて、中身から版はほぼ分かる。17 の決まり（`Host` と `Origin` を見る、LAN の中だけで使う）のままでよいと考える。
 - 版の比べ方：REFERENCE.md の例は、メジャーとマイナーだけを比べる形にして、そう書き添える（M1）。`version.split(".").map(Number)` では、`0.4.0-beta.1` のような版の 3 つ目が `NaN` になる（今はそういう版を出していない）。
 
