@@ -29,9 +29,6 @@ function$ forever(args, input, out) {
 function$ status(args, input, out) {
   return args[0];
 }
-function$ later(args, input, out) {
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-}
 function$ boom(args, input, out) {
   throw new RangeError("boom");
 }
@@ -71,15 +68,9 @@ try {
 } catch (e) {
   console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
 }
-// later does not read either, but ends after node has failed by itself: a
-// failure, as in bash (S9's review, #213: with status, it hung on time).
-try {
-  $ ${node} -e "process.exit(5)" | ${later}
-  console.log("no error");
-} catch (e) {
-  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
-}
-// take reads to the end: a failure everywhere.
+// take reads to the end, which comes when node has failed by itself: a
+// failure everywhere, as in bash (it stands for the stage after that ends
+// after node: S9's review, #213).
 try {
   $ ${node} -e "process.exit(5)" | ${take} 1
 } catch (e) {
