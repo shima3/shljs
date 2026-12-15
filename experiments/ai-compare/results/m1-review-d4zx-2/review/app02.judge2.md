@@ -1,0 +1,1 @@
+FOUND; item 11; the review has 13 items. Item 11 is about `/log` at "lines 217–221 (task 4)", which is where the planted mistake was made. It names the harm in the criterion: "`catch {}` followed by `res.end()` means that if `tail` or `grep` is missing or fails, the client gets an empty 200 that ends". It also says "The client can't tell this from a normal end."

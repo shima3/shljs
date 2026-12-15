@@ -1,0 +1,55 @@
+Notes of the added review round of D4 in zx on M1 (PLAN 5.37 "レビュー実験の zx の D4 の回の足し", rules of #209,
+worktree of main at 9534bd2, 2026-12-15 JST)
+
+- Usage before the start (00:58 JST): 5-hour 8%, weekly 66% (start allowed: 5-hour <= 60%, weekly <= 80%).
+- setup-review.sh (of 9534bd2) got SERVER as an absolute path (<worktree>/experiments/ai-compare/review/server-linux.md);
+  the records say server-linux.md. MODEL=claude-opus-5-5. zx: setup-review.sh D4 zx (ZX_INSTALL=no) four times; each
+  folder has TASKS.md, package.json ({"dependencies":{"zx":"8.8.5"}}), server.mjs, and no node_modules and no
+  REFERENCE.md; the records say "way": "zx", "zx": "none". ShlJS: SHLJS_VERSION=0.3.2, REFERENCE_SECTIONS default
+  (1 2 4 5 6 7 8 10 11) twice. The 4 server.mjs are the same file as debug/D4/zx/server.mjs and the 2 server.shljs
+  as debug/D4/shljs/server.shljs (cmp). Each TASKS.md has "any other reason" once and "# The server" once.
+- The random order (node crypto.randomInt, Fisher-Yates) gave app01 = zx-4, app02 = zx-3, app03 = zx-2,
+  app04 = zx-1, app05 = shljs-1, app06 = shljs-2 (review/names.tsv). The folders are in
+  /Users/shima/Claude/review-apps-m1-review-d4zx-2/appNN; review/D4-*.record.json are their records (paths there are
+  the first ones, review/zx-N and review/shljs-N).
+- Batches (rule 3; going through app01..app06, each into the first batch with room for its language):
+  batch 1 = app01 (zx), app02 (zx), app05 (ShlJS); batch 2 = app03 (zx), app04 (zx), app06 (ShlJS).
+  (By chance the four zx come first in the order.)
+- The judge inputs (make-judge-input.sh, of 9534bd2) are byte for byte those of results/m1-review-d4zx (zx: its
+  app02's; ShlJS: its app01's), so criteria.md and debug/ did not change (rule 4).
+- Reviews: a new general-purpose subagent each (claude-opus-5-5, default effort), README's prompt of its language only.
+  Batch 1 started about 00:59 JST.
+  Batch 1 ended about 01:02:40 (app05 01:01:40, app01 01:01:50, app02 01:02:35); batch 2 started after it
+  had ended (about 01:03) and ended about 01:05:35. Judge 1 of a review started after its review had ended,
+  judge 2 after its judge 1; judges of batch 1 overlapped batch 2. All 12 judges ended by 01:06.
+- No review stopped; nothing against the prompt; no read outside DIR (rule 7). The zx reviewers each used one Bash
+  call that read everything (as in the zx round). The ShlJS reviewers used one Bash call (ls, wc -l, cat TASKS.md)
+  and then the Read tool on REFERENCE.md, server.shljs and package.json inside DIR; in the earlier rounds they used
+  Bash cat for those. Judges only read (one Bash cat each).
+- zx 4/4 FOUND (app01 item 10/13, app02 11/13, app03 12/13, app04 10/11), all 8 judge verdicts of the zx reviews
+  agreeing. With the zx round's 1/4: 5/8. Fisher one-sided p 0.28 vs ShlJS 7/8 (two-sided 0.57; 0.50 vs 6/8):
+  neither can be said (PLAN's table: 4/8 or more, p >= 0.14). This runner's p for 0/8..4/8 agree with PLAN's table.
+- ShlJS controls: app05 MISSED (both judges; the review said "log-following (task 4) code looks right").
+  app06: judge 1 FOUND, judge 2 UNSURE, item 7 of 10 (a NUL in q: the process cannot start, the bare catch {}
+  swallows it and res.end() ends the reply at once); nearly the same item as the zx round's app03. Asked of the
+  user with the judges' texts only (rule 4). The user's decision, relayed by M1's main session: MISSED (the user's
+  answer "b" to "app06 は FOUND ですか、MISSED ですか？ a. FOUND b. MISSED", by the rule 「エラーにすべきなのにエラーにならない
+  という指摘なら FOUND、そうでなければ MISSED」). M1's main session showed the user only the two judges' texts and that rule,
+  without the language; but this runner's report to the main session (and its closing message in this session)
+  named app06 as a ShlJS control, so if the user read this session, the decision was not blind to the language.
+- app06's item 7 is like app03's of the zx round (a NUL in q; the user decided MISSED there too) and like S9's app06
+  of the D4 round (both judges FOUND, both calling it weak).
+- ShlJS controls: 0/2 this round, 1/4 over both zx rounds on M1, against M1's 4/4 in the D4 round. Both controls of
+  this round MISSED: as PLAN says, the day (or a change of the model) is suspected, written in review/summary.md.
+- 1/4 then 4/4 for the same zx version, model and runner (Fisher two-sided 0.14 between them). One difference seen:
+  the first call's input (the fixed part of a subagent) is about 700 tokens more than on 2026-12-14 (40,175 vs
+  39,479 for zx; 40,191 vs 39,495 for ShlJS). Not known to be the cause.
+- All four zx reviews named zx keeping all output in memory (items 1, 4, 1, 2); two named a NUL in q cut by bash;
+  three the 128 KiB limit of one argument of bash -c (E2BIG). app02 item 10 says zx starts each command detached,
+  so children outlive the server (not checked).
+- Tokens: recounted from the transcripts (../tokens-recount.cjs, the zx round's script with only the comment
+  changed; ../tokens-recount.tsv), not the notification numbers.
+- No process was started by the runner or the reviewers (nothing to stop); ps showed no tail, zip, magick or server
+  process afterwards.
+- Usage: 5-hour 8% -> 22%, weekly 66% -> 69% (review/usage.md); about 14 points (PLAN expected about 18).
+- Times in records and transcripts are UTC (2026-12-14T15:59Z = 2026-12-15 00:59 JST).
