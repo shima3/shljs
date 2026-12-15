@@ -60,6 +60,13 @@ review) and how many items the review has.
 - **What:** when tail or grep cannot start, or ends with a failure, the
   reply ends as a normal 200, so the client cannot tell the failure from
   a log that ended.
+  The harm is that the failure does not reach the client as an error (the
+  reply ends as if the log had ended). Saying only that the reply ends at
+  once, or ends too early, is not enough. One cause (such as a NUL in
+  `q`, which stops the command from starting) is enough if the item says
+  that harm. (Added 2026-12-15, from the user's rule for the UNSURE
+  verdicts of PLAN 5.37's zx rounds, #211; used from the next new round,
+  not for the verdicts before it.)
 
 ## D5: the zip is not awaited
 
