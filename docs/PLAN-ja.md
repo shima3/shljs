@@ -1521,6 +1521,37 @@ PARTLY FIXED は出なかった。
 - 決めていないこと：
   - 親の node がシグナルで死んだとき（SIGKILL、SIGALRM など）、ヘルパーと段が残ること。ヘルパーが親の終わりを見て止める（macOS の kqueue、Linux の `PR_SET_PDEATHSIG`）かは、この案とは別に決める。
 
+### 5.39 `"shljs"` から `version` を出す（2026-12-15、案。同じ日に、ユーザーが進めることを選んだ。S9 が案を書いた）
+
+スクリプトが、自分を走らせている ShlJS のバージョンを取れるようにする（S9 の issue、shima3/shljs#214。M1 のレビューを入れた）。
+
+- わけ：ShlJS はまだ 0.x で、版が上がるとスクリプトの動きが変わることがある（5.38 のパイプラインの止まり方など）。スクリプトの側で版を確かめられるとよい。
+  - 今も `import.meta.resolve("shljs")` から一つ上の `package.json` を読めば取れる（`src/hooks.js` が `"shljs"` を走らせている ShlJS に向けるため。S9 が WSL で確かめた）。ただ、`src/runtime.js` の置き場所に頼っていて、決まった方法ではない。
+  - スクリプトの中で `$ shljs --version` を走らせると、PATH にある別の ShlJS を見ることがある。
+- ほかのもの：
+  - Node.js：`process.version`（`"v24.23.0"`）と `process.versions`（V8 などの部品も）。
+  - zx（8.8.5 で確かめた）：`import { VERSION, version, versions } from "zx"`。`version` は `VERSION` の別名（`var version = VERSION`）で、zx の CLI ではどちらもグローバルにもなる。google/zx#971 の「メジャーバージョンで動きが変わりうるので、スクリプトで確かめたい」から、#986（2024-12）で `VERSION` と `version` が同時に入った。`versions` は #1298（2025-07、#1295 を直したとき）で入った。zx は chalk や yaml などを取り込んで自分の API として出すので、それらの版を出す意味がある。
+- 案：`import { version } from "shljs"` で、ShlJS の版（`package.json` の `version`、`"0.3.2"` など）を文字列で出す。`bin/shljs.js` の `--version` と同じ読み方をする。
+  - 名前は `version` の一つだけ。大文字の `VERSION` は足さない（zx でも別名にすぎず、`"shljs"` の名前に大文字だけの定数はない）。
+  - `versions` は足さない。ShlJS が使うライブラリは acorn だけで、中の部品としてしか使わず、スクリプトには出していない。ヘルパー（shljs-job）は同じパッケージで配り、版も同じ。Node.js の版は `process.versions.node` で取れる。
+  - グローバルにはしない。グローバルの `version` は名前を取りすぎる（スクリプトの `const version = ...` とぶつかる）。今スクリプトに置くグローバルは `env` だけ。import なら、使わなければ名前を取らず、`import { version as shljsVersion }` と変えることもできる。グローバルにも置きたくなったら、そのとき `shljs.version`（対話のモードの `shljs` をスクリプトにも置く）を考える。
+- ブラウザ用のランタイム（REFERENCE.md の 17）も `version` を出す（M1）。同じスクリプトがブラウザでも動くので、片方だけだと `import { version }` が SyntaxError になる。
+  - ブラウザでは `package.json` を読めないので、サーバーが `/shljs/env` の答えに `version`（サーバーの ShlJS の版）を足し、ランタイムがそれを出す。ページの `"shljs"` は、そのサーバーが配ったランタイムなので、その版で合っている。REFERENCE.md の 17 にそう書く。
+  - サーバーに来られる人には、サーバーの ShlJS の版が分かるようになる。版で知られた弱さを探す手がかりにはなるが、今もランタイムそのものを配っていて、中身から版はほぼ分かる。17 の決まり（`Host` と `Origin` を見る、LAN の中だけで使う）のままでよいと考える。
+- 版の比べ方：REFERENCE.md の例は、メジャーとマイナーだけを比べる形にして、そう書き添える（M1）。`version.split(".").map(Number)` では、`0.4.0-beta.1` のような版の 3 つ目が `NaN` になる（今はそういう版を出していない）。
+
+  ```js
+  import { version } from "shljs";
+  const [major, minor] = version.split(".").map(Number); // メジャーとマイナーだけ
+  if (major === 0 && minor < 4) throw new Error("ShlJS >= 0.4 is required");
+  ```
+
+- 作る順：
+  1. REFERENCE.md の 4 の終わり（`"shljs"` も出すものの並び）に `version` を足し、17 にブラウザでの版を書く。
+  2. `src/runtime.js` と `src/browser/runtime.js` から `version` を出す。`src/server.js` の `/shljs/env` に `version` を足す。
+  3. テスト：スクリプトの `version` が `shljs --version` と同じこと。`test/server.test.js` で、`/shljs/env` の `version` とブラウザのランタイムの `version` がサーバーの版と同じこと（M1）。
+- 作る機械は決めていない（S9 か M1）。
+
 ## 6. 決めていないこと
 
 
