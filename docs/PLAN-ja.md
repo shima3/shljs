@@ -1507,6 +1507,14 @@ PARTLY FIXED は出なかった。
   - テスト：`test/scripts/cut.shljs`（前の段は Node.js で、SIGPIPE を無視し、書かずに待つ。後ろの段が起動できない、失敗する、成功する、コマンド関数をはさむ、の 4 つ）。直す前のコードでは 30 秒で打ち切られ、直した後は約 0.7 秒。止めた段が残らないことも見る。
   - 変わった今のテスト：`test/scripts/pipe.shljs` の `node -e "process.exit(5)" | status 0`。status がすぐ終わり、node は止められるので、どの OS でも失敗にならない（今までは Windows だけ）。A で bash と違うと書いた形（`make-files | true`）そのもの。
   - `check-debug.sh` の除くプローブは、実験が npm の ShlJS（0.3.2）を使うので、この版を出した後に見直す。
+- 止めた段の子（2026-12-15、S9 のレビュー、#213。ユーザーが a を選んだ）：
+  - 止めるのが段のプロセスだけだと、段がラッパー（`sh -c`、`npm run`、`npx`）のとき、その子が残った（S9 が WSL で、M1 が macOS で確かめた。`$ sh -c "node -e '...'; true" | sleep 0.5` の node が、親を init にして残った）。前の形では待つだけだったが、これでは返る代わりに残る。
+  - 初めてではない：5.27 では、止めることがあるコマンドを、Unix では自分のプロセスグループで始め、グループごと止めた（`stopTree`、#69）。Windows では MSYS の ps で PGID を引いた（#76）。今回は、普通のパイプラインのすべてで段を止めるので、グループでない段で同じことが出た。
+  - 選んだ案 a：段の子孫まで止める。止める直前に、段の子孫を集め、段と子孫に SIGPIPE を送る。100 ms 後、まだ走っているものと、その子孫を集め直したもの（その間に生まれた子）に SIGTERM を送る（S9）。子孫は、Linux では `/proc/<pid>/task/*/children`（task のすべて。別のスレッドが始めた子は、そのスレッドの `children` にしか出ない）、macOS のヘルパーでは libproc の `proc_listchildpids`、ほかの道では `ps -A -o pid=,ppid=` で集める（S9）。Windows は今の `stopTree`（`taskkill /T` と MSYS の ps）のまま。プロセスグループは変えないので、Ctrl-C（REFERENCE.md の 9）と対話のモードのジョブはそのまま。
+  - 選ばなかった案：b（段ごとのプロセスグループ）は、対話のモードではパイプライン全体が一つのグループなので使えず、モードで動きが変わる。端末の Ctrl-C を送り直す仕組みも要る。c（直さずに書く）は、`npm run dev | grep -m 1 ready` で開発サーバーが知られずに残る（S9）。
+  - 流し先のある形（5.36）では段がグループなので、SIGPIPE もグループに送る（`cutBefore` は段のプロセスにだけ送っていて、親が先に死ぬとグループへの SIGTERM が送られないすき間があった）。
+  - ヘルパーの SIGTERM は、別のスレッドではなく、メインのループが送る（止めた段があるあいだは `waitpid` を WNOHANG で回す）。回収した PID に SIGTERM を送る小さな窓（S9）を閉じるため。
+  - bash との違いが広がる：止めた段の子孫は、ファイルに書いていても止まる（`sh -c "make > build.log; echo done" | head -n 0` の make。bash では最後まで走る）。`setsid` などで自分から切り離したものは止めない。どちらも REFERENCE.md の 8 に書いた（S9）。
 - 決めていないこと：
   - 親の node がシグナルで死んだとき（SIGKILL、SIGALRM など）、ヘルパーと段が残ること。ヘルパーが親の終わりを見て止める（macOS の kqueue、Linux の `PR_SET_PDEATHSIG`）かは、この案とは別に決める。
 

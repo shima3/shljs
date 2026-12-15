@@ -389,9 +389,15 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   `$ tail -n +1 -f app.log | head -1` returns after one line, and
   `$ tail -n +1 -f app.log | nosuchcmd` throws at once (127), even when
   the log does not grow. bash waits for tail there.
-  - An external command gets SIGPIPE; if it has not ended 100 ms later
-    (Node.js and Python ignore SIGPIPE), SIGTERM. On Windows, which has no
-    signals, it is ended (16).
+  - An external command gets SIGPIPE, and so do the commands it started
+    and theirs (`sh -c`, `npm run`); if they have not ended 100 ms later
+    (Node.js and Python ignore SIGPIPE), SIGTERM. One that ignores both
+    runs until it ends by itself. On Windows, which has no signals, they
+    are ended (16).
+  - The commands a stage started are stopped even when they write to a
+    file: `$ sh -c "make > build.log; echo done" | head -n 0` stops make,
+    where bash lets it end. A command that a stage has cut off from itself
+    (`setsid`, a daemon) is not stopped.
   - A command function stops when it next puts a value (4); the stages
     before it are stopped as above, so its input ends.
   - Unlike bash, a stage that writes into the pipe but would end without
