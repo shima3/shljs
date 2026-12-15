@@ -404,6 +404,10 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     writing again, after other work, is stopped before it ends:
     `$ make-files | true`. Run it on its own line, or with `&`, to let it
     end.
+  - A stage that ends by itself, with its exit status, before the signal
+    stops it keeps that status, as in bash: only a stage that a signal ended
+    is not a failure. So whether `$ make-files | true` fails can depend on
+    which ends first.
 - `||` and `&&` catch a `ShellError` only. Any other exception goes on.
 - The failure of a command run with `&` is got by `wait`. If nothing waits
   for it, it is written to the standard error, and does not change the exit

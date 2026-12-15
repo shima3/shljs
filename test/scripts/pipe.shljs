@@ -29,6 +29,9 @@ function$ forever(args, input, out) {
 function$ status(args, input, out) {
   return args[0];
 }
+function$ later(args, input, out) {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
 function$ boom(args, input, out) {
   throw new RangeError("boom");
 }
@@ -60,9 +63,18 @@ try {
   console.log(`${e instanceof ShellError} ${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
 }
 // status does not read and ends at once: node, which writes into the pipe
-// to it, is stopped before it ends, and that is no failure (PLAN 5.38).
+// to it and would fail 5 s later, is stopped first, and that is no failure
+// (PLAN 5.38).
 try {
-  $ ${node} -e "process.exit(5)" | ${status} ${0}
+  $ ${node} -e "setTimeout(() => process.exit(5), 5000)" | ${status} ${0}
+  console.log("no error");
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// later does not read either, but ends after node has failed by itself: a
+// failure, as in bash (S9's review, #213: with status, it hung on time).
+try {
+  $ ${node} -e "process.exit(5)" | ${later}
   console.log("no error");
 } catch (e) {
   console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
