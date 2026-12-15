@@ -59,8 +59,8 @@ try {
 } catch (e) {
   console.log(`${e instanceof ShellError} ${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
 }
-// status does not read: node fails by itself (5) on macOS and Linux, but
-// on Windows a command whose reader stopped is never a failure (PLAN 5.3).
+// status does not read and ends at once: node, which writes into the pipe
+// to it, is stopped before it ends, and that is no failure (PLAN 5.38).
 try {
   $ ${node} -e "process.exit(5)" | ${status} ${0}
   console.log("no error");

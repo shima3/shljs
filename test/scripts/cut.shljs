@@ -1,0 +1,27 @@
+// A stage that ends stops the stages before it (PLAN 5.38). Every stage
+// before writes nothing more, and ignores SIGPIPE (Node.js), so it ends by
+// SIGTERM; without PLAN 5.38 each line would wait for ever.
+const node = process.execPath;
+const wait = "setInterval(() => {}, 1e6) // shljs538";
+const once = "console.log('a'); setInterval(() => {}, 1e6) // shljs538";
+function$ up(args, input, out) {
+  for await (const x of input) await out.put(x.toUpperCase());
+}
+
+// The command after cannot start.
+try {
+  $ ${node} -e ${wait} | nosuchcmd_shljs
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// The command after fails.
+try {
+  $ ${node} -e ${wait} | ${node} -e "process.exit(2)"
+} catch (e) {
+  console.log(`${e.status} ${JSON.stringify(e.statuses)} ${e.message}`);
+}
+// The command after ends well: no failure.
+$ ${node} -e ${once} | head -n 1
+// Through a command function.
+$ ${node} -e ${once} | ${up} | head -n 1
+console.log("done");

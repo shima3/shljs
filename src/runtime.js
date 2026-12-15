@@ -898,9 +898,40 @@ function startExternal(stage, input, out, err, owned, kept) {
     // A command whose reader stopped fails only as it ends: by SIGPIPE it does
     // not fail, by an exit status it does, as in bash with pipefail. Windows
     // has no SIGPIPE (above).
-    return { ...r, inputError: inputError ?? addError, stopped: windows && state.readerStopped };
+    // A command stopped because a stage after it ended (PLAN 5.38) does
+    // not fail, however it ended.
+    return { ...r, inputError: inputError ?? addError, stopped: (windows && state.readerStopped) || state.cut === true };
   })();
   return { child, state, done };
+}
+
+// How long a command that SIGPIPE did not end gets before SIGTERM (PLAN
+// 5.38): Node.js and Python ignore SIGPIPE.
+const CUT_GRACE = 100;
+
+// Stage k of a pipeline has ended: the stages before it that still run and
+// write into the pipe to it are stopped, as if by SIGPIPE (PLAN 5.38,
+// REFERENCE.md 8). An external command gets SIGPIPE, and SIGTERM if it has
+// not ended CUT_GRACE ms later; on Windows it is ended at once. A command
+// function stops as it puts its next value: the reader of its output has
+// already stopped. The helper does this itself for the commands it runs.
+function cutBefore(started, k) {
+  for (let j = k; j > 0; j--) {
+    const before = started[j - 1];
+    if (before.stage.io[1] !== NEXT || started[j].stage.io[0] !== "inherit") return;
+    const { child, state } = before;
+    if (!state?.running || state.cut || child?.pid === undefined) continue;
+    state.cut = true;
+    if (windows) {
+      state.readerStopped = true;
+      stopTree(child);
+      continue;
+    }
+    try {
+      process.kill(child.pid, "SIGPIPE");
+    } catch {}
+    setTimeout(() => { if (state.running) stopTree(child); }, CUT_GRACE).unref();
+  }
 }
 
 // Starts a command function. input is "inherit", {fd} or {source}; out is
@@ -1085,6 +1116,7 @@ async function execute({ stages, fds, file, line }) {
     for (const x of streams) { x.on("close", onGone); x.on("error", onGone); }
     unlisten = () => { for (const x of streams) { x.off("close", onGone); x.off("error", onGone); } };
     onGone();
+    started.forEach((s, k) => s.done.then(() => cutBefore(started, k), () => cutBefore(started, k)));
     const finish = settle(started, statusOf, file, line, () => interrupted, () => gone);
     if (job && !background) {
       // Ctrl-Z: the job goes on without ShlJS waiting; the input ends.

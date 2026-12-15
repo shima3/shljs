@@ -27,6 +27,11 @@
 //! ended. The commands get the default handling of signals, as when Node.js
 //! starts them (it sets the default before exec).
 //!
+//! When a stage ends, however it ends, the stages before it that still run
+//! and write into the pipe to it get SIGPIPE, and SIGTERM if they have not
+//! ended 100 ms later; they are told as killed by SIGPIPE whatever ended
+//! them (docs/PLAN-ja.md 5.38, docs/REFERENCE.md 8).
+//!
 //! It uses no crates: a few calls of the C library are declared here.
 
 use std::fs::File;
@@ -54,6 +59,10 @@ const F_SETFD: i32 = 2;
 const FD_CLOEXEC: i32 = 1;
 const SIGINT: i32 = 2;
 const SIGQUIT: i32 = 3;
+const SIGPIPE: i32 = 13;
+const SIGTERM: i32 = 15;
+/// How long a stage that SIGPIPE did not end gets before SIGTERM.
+const GRACE: std::time::Duration = std::time::Duration::from_millis(100);
 const SIGTTIN: i32 = 21;
 const SIGTTOU: i32 = 22;
 #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
@@ -171,6 +180,40 @@ struct State {
     stopped: Vec<bool>,
     fg: bool,
     told_stopped: bool,
+    /// The stages stopped because a stage after them ended.
+    cut: Vec<bool>,
+}
+
+/// Stage k has ended: stops the stages before it that still run and write
+/// into the pipe to it (docs/PLAN-ja.md 5.38).
+fn cut_before(state: &Arc<Mutex<State>>, stages: &[Stage], k: usize) {
+    let mut s = state.lock().unwrap();
+    let mut j = k;
+    let mut any = false;
+    while j > 0 && matches!(stages[j - 1].io[1], Io::Pipe) && matches!(stages[j].io[0], Io::Pipe) {
+        j -= 1;
+        if s.done[j].is_none() && !s.cut[j] {
+            if let Some(pid) = s.pids[j] {
+                s.cut[j] = true;
+                any = true;
+                unsafe { kill(pid, SIGPIPE) };
+            }
+        }
+    }
+    if !any {
+        return;
+    }
+    drop(s);
+    let state = Arc::clone(state);
+    std::thread::spawn(move || {
+        std::thread::sleep(GRACE);
+        let s = state.lock().unwrap();
+        for (i, pid) in s.pids.iter().enumerate() {
+            if let (Some(pid), true, None) = (pid, s.cut[i], &s.done[i]) {
+                unsafe { kill(*pid, SIGTERM) };
+            }
+        }
+    });
 }
 
 pub fn main() {
@@ -280,7 +323,14 @@ pub fn main() {
         stopped: vec![false; count],
         fg,
         told_stopped: false,
+        cut: vec![false; count],
     }));
+    // A stage that could not start has ended.
+    for k in 0..count {
+        if pids[k].is_none() {
+            cut_before(&state, &stages, k);
+        }
+    }
 
     // ShlJS asks to continue the job, in front or behind.
     {
@@ -330,14 +380,24 @@ pub fn main() {
         }
         let mut s = state.lock().unwrap();
         let Some(k) = s.pids.iter().position(|p| *p == Some(pid)) else { continue };
+        let mut ended = true;
         if status & 0xff == 0x7f {
             s.stopped[k] = true;
+            ended = false;
+        } else if s.cut[k] {
+            s.done[k] = Some(format!("s{SIGPIPE}"));
+            s.stopped[k] = false;
         } else if status & 0x7f == 0 {
             s.done[k] = Some(format!("c{}", (status >> 8) & 0xff));
             s.stopped[k] = false;
         } else {
             s.done[k] = Some(format!("s{}", status & 0x7f));
             s.stopped[k] = false;
+        }
+        if ended {
+            drop(s);
+            cut_before(&state, &stages, k);
+            s = state.lock().unwrap();
         }
         let running = (0..count).filter(|&i| s.done[i].is_none() && !s.stopped[i]).count();
         let all_done = s.done.iter().all(Option::is_some);

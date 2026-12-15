@@ -1486,6 +1486,7 @@ PARTLY FIXED は出なかった。
   - 別に見つけたこと：上の 1 と 2 を `perl -e 'alarm 8; ...'` で打ち切ると（node が SIGALRM で終わる）、ヘルパー（`shljs-job --pipes`）と tail が残った。M1 が PID で止めた。親の node が死んだら、ヘルパーがパイプラインを止めるかは、下の「決めていないこと」に書く。
 - 案：ある段が終わったら、それより前の段でまだ走っていて、標準出力がそのパイプにつながっているもの（間の段を通してつながっているものも）を、SIGPIPE で止まったのと同じに止める。
   - 標準出力をファイルなどに向けた段（`$ producer > out.txt | consumer`、`$ cmd 2> err.txt > out.txt | head -1`）は止めない。bash でも SIGPIPE を受けず、最後まで走るため（S9 のレビュー、#212。A と B のどちらにも要る）。
+    - 作るときに分かったこと（M1）：ShlJS では、出力を向けられるのはパイプラインの最後の段だけ、入力を向けられるのは最初の段だけ（「only the last command of a pipeline can redirect its output」「only the first command ... its input」のエラー）なので、この形は書けない。段の標準出力は、最後の段のほかはいつも次の段へのパイプ（`2>&1` でも）。そこで REFERENCE.md には書かず、コードは念のため、つながっていない段では止めるのをやめる形だけ残した。
   - 前の段の出力は、もう誰も読まない。いずれ次に書いたときに SIGPIPE で止まるはずのものを、書くのを待たずに止める、という形。止まった段は、今の SIGPIPE と同じく失敗としない（REFERENCE.md の 8）。`statuses` には SIGPIPE で止まったと入る。
   - 後ろの段は止めない。終わった段の出力が閉じるので、後ろの段は入力の終わりを受け取って、自分で終わる（`curl ... | tar x` で curl が途中で失敗しても、tar は受け取った分を処理して終わる。bash と同じ）。
   - パイプラインの終わり方は、今と同じく pipefail の決まりで決める。1 は 127（command not found）、2 は 2 の `ShellError` になり、すぐ投げられる。
@@ -1496,10 +1497,16 @@ PARTLY FIXED は出なかった。
   - 案 B：段が失敗で終わったとき（起動できない、0 でない終了状態）だけ止める。bash と違うところは小さいが、`tail -f log | head -1` は今のまま止まる。
   - M1 と S9 は A を勧める。止まらないことを知って避けるのは難しく（AI も人も、tail が書くまで終わらないとは考えない。D4 の base のプローブで M1 自身が当たった）、A で変わる形はまれで、書き方で避けられる（前の段を `&` で別に走らせる）。また、今は前の段のコマンドの作り（GNU の tail か BSD の tail か）で動きが変わるが、A なら OS とコマンドによらず同じに動く（S9）。
 - REFERENCE.md：作る前に、8 に決まりを足す（「ある段が終わると、前の段は SIGPIPE で止まったのと同じに止まる」と、その例）。7 の表は変えない。
-- テスト（`tests/`）：上の 1 と 2 がすぐ投げること、`sleep 30 | nosuchcmd` がすぐ投げること（GNU の tail に頼らずに、Linux でも効いているかを見る。S9）、`yes | head -1` が今と同じこと、A なら `tail -n +1 -f FILE | head -1` がすぐ返ること、SIGPIPE を無視する前の段（`node -e 'setInterval(() => {}, 1e6)' | head -0` など）でもすぐ返ること（S9）、標準出力をファイルに向けた前の段は止めないこと、止めた段のプロセスが残らないこと。macOS（ヘルパー）、Linux（FIFO）、Windows で通す。
+- テスト（`tests/`）：上の 1 と 2 がすぐ投げること、`sleep 30 | nosuchcmd` がすぐ投げること（GNU の tail に頼らずに、Linux でも効いているかを見る。S9）、`yes | head -1` が今と同じこと、A なら `tail -n +1 -f FILE | head -1` がすぐ返ること、SIGPIPE を無視する前の段（`node -e 'setInterval(() => {}, 1e6)' | head -0` など）でもすぐ返ること（S9）、止めた段のプロセスが残らないこと。macOS（ヘルパー）、Linux（FIFO）、Windows で通す。
 - 実験への影響：
   - `check-debug.sh` は、base の ShlJS でも落ちるプローブを除いている（5.37 の zx の D4 の回）。作った後の版では「no grep」が通るはずなので、除くのをやめられるかを確かめる。
   - これまでの回は ShlJS 0.3.2 で走らせた。作った後の版を出したら、それ以後の回は新しい版にそろえ、PLAN にそう書く（ShlJS の版が変わるとレビューやデバッグの入力が変わるため）。
+- 作った形（2026-12-15、M1）：
+  - ヘルパー（`helper/src/job.rs`）：段を回収するたびに、その前で、パイプでつながってまだ走っている段に SIGPIPE を送り、100 ms 後にまだ走っていれば SIGTERM を送る。そうして止めた段は、どう終わっても `s13`（SIGPIPE）と伝える。起動できなかった段（`eN`）も、起動の後に同じくする。macOS の外部コマンドどうしは、これで止まる。
+  - `src/runtime.js` の `cutBefore`：ヘルパーを通らない段（Linux の FIFO、Windows、`> ${res}` などの流し先のある形、コマンド関数をはさむ形）で、同じことをする。止めた段は、`stopped` として失敗にしない。Windows ではすぐ終わらせる。
+  - テスト：`test/scripts/cut.shljs`（前の段は Node.js で、SIGPIPE を無視し、書かずに待つ。後ろの段が起動できない、失敗する、成功する、コマンド関数をはさむ、の 4 つ）。直す前のコードでは 30 秒で打ち切られ、直した後は約 0.7 秒。止めた段が残らないことも見る。
+  - 変わった今のテスト：`test/scripts/pipe.shljs` の `node -e "process.exit(5)" | status 0`。status がすぐ終わり、node は止められるので、どの OS でも失敗にならない（今までは Windows だけ）。A で bash と違うと書いた形（`make-files | true`）そのもの。
+  - `check-debug.sh` の除くプローブは、実験が npm の ShlJS（0.3.2）を使うので、この版を出した後に見直す。
 - 決めていないこと：
   - 親の node がシグナルで死んだとき（SIGKILL、SIGALRM など）、ヘルパーと段が残ること。ヘルパーが親の終わりを見て止める（macOS の kqueue、Linux の `PR_SET_PDEATHSIG`）かは、この案とは別に決める。
 

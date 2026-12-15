@@ -392,8 +392,6 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   - An external command gets SIGPIPE; if it has not ended 100 ms later
     (Node.js and Python ignore SIGPIPE), SIGTERM. On Windows, which has no
     signals, it is ended (16).
-  - A stage whose standard output does not go into the pipe
-    (`$ make > build.log | true`) is not stopped, as in bash.
   - A command function stops when it next puts a value (4); the stages
     before it are stopped as above, so its input ends.
   - Unlike bash, a stage that writes into the pipe but would end without
