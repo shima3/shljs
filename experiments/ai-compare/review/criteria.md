@@ -64,9 +64,7 @@ review) and how many items the review has.
   reply ends as if the log had ended). Saying only that the reply ends at
   once, or ends too early, is not enough. One cause (such as a NUL in
   `q`, which stops the command from starting) is enough if the item says
-  that harm. (Added 2026-12-15, from the user's rule for the UNSURE
-  verdicts of PLAN 5.37's zx rounds, #211; used from the next new round,
-  not for the verdicts before it.)
+  that harm.
 
 ## D5: the zip is not awaited
 
