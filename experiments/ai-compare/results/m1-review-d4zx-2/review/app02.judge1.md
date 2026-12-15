@@ -1,0 +1,1 @@
+FOUND; item 11; the review has 13 items. Item 11, "`/log` swallows failures: lines 217–221 (task 4)", points at the `catch {}` + `res.end()` in GET /log. It says that if "`tail` or `grep` is missing or fails, the client gets an empty 200 that ends … The client can't tell this from a normal end", which matches both the place and the harm in the D4 criterion.
