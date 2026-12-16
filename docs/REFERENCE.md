@@ -224,12 +224,19 @@ if (major === 0 && minor < 4) throw new Error("ShlJS >= 0.4 is required");
 
 It is not a global name, as `env` is (5).
 
+`"shljs"` also exports `greet(mode)`, which the standard rc file (14)
+calls to greet the user of the interactive mode: the version, how to switch
+the modes, the mode `mode` (`"js"` or `"sh"`; the line is left out
+without it) and where this document is, for that version. It prints
+nothing unless both the standard input and the standard output are
+terminals.
+
 `"shljs"` is not looked up in `node_modules`: the `shljs` command gives
 its own runtime for it when it runs a script (12), so the import works
 with the package installed as `@shima3/shljs` (npm refused the name
 shljs), and needs no entry in `package.json`.
 
-**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36, 5.39.
+**Why:** PLAN 3.4, 5.2, 5.5 (as of 4c86a93), 5.36, 5.39, 5.40.
 
 ## 5. Words and expansion
 
@@ -622,7 +629,7 @@ after `$ `. What it declares (constants, functions, command functions,
 aliases) is there for the inputs:
 
 ```js
-import { greet } from "./lib.js";   // ~/.config/shljs/lib.js
+import { today } from "./lib.js";   // ~/.config/shljs/lib.js
 function$ up(args, input, output) {
   for await (const x of input) output.put(x.toUpperCase());
 }
@@ -643,15 +650,18 @@ $ alias ll='ls -l'
   that may fail as `$ ssh-add || true`, or in `try { ... } catch {}`.
 - Without an rc file, the interactive mode runs the standard rc file of
   ShlJS (`lib/rc.shljs` in the package, shown as `(default rc)`), so
-  that glob (20) works:
+  that glob (20) works, and greets you (4):
 
   ```js
   import command { shljs as glob } from "shljs/glob";
+  import { greet } from "shljs";
+  greet(shljs.mode);
   ```
 
-  With an rc file, only that file runs: copy this line into it to keep
-  glob, or choose another (`bash_like`, `zsh_like`, your own). `--norc`
-  runs neither. A missing rc file says nothing.
+  With an rc file, only that file runs: copy the lines you want into it.
+  For glob, copy the first line, or choose another glob (`bash_like`,
+  `zsh_like`, your own); for the greeting, the other two. `--norc` runs
+  neither. A missing rc file says nothing.
 - The interactive mode can import `.shljs` files
   (`await import("./x.shljs")`) and `"shljs"`, as a script can.
 
@@ -677,7 +687,7 @@ shljs.prompt = () => `[${new Date().toTimeString().slice(0, 8)}] ${userInfo().us
 shljs.postexec = ({ ms, failed }) => (failed ? `(failed after ${ms} ms)\n` : "");
 ```
 
-**Why:** PLAN 5.20 (as of 4c86a93), 5.30; shima3/shljs#39–#42.
+**Why:** PLAN 5.20 (as of 4c86a93), 5.30, 5.40; shima3/shljs#39–#42.
 
 ## 15. Job control and the helper
 
@@ -779,7 +789,8 @@ serve({ web: "web", root: "data", allow: ["printf", "tail"], port: 8080 });
   `hosts`, `origins` and `refused` (below).
 
 The browser runtime exports `version` (4) too: the version of the ShlJS of
-the server that served it, which it gets with the environment.
+the server that served it, which it gets with the environment. It does not
+export `greet`, as a page has no interactive mode.
 
 In the page, the stages of external commands that follow each other go to
 the server in one request, and command functions run in the browser. The
@@ -827,7 +838,7 @@ JavaScript) are a board that several browsers draw on. Both take
 the addresses, `ADDR:PORT` or `NAME:PORT` on one; they print the URLs to
 open. See their READMEs.
 
-**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39;
+**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39, 5.40;
 shima3/shljs#53, #66, #68–#74.
 
 ## 18. Editors

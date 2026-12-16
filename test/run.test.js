@@ -489,11 +489,30 @@ test("the rc file: failures and a missing file", () => {
   assert.equal(none.stdout, "> 1\n> ");
 });
 
+test("greet, only when stdin and stdout are terminals (PLAN 5.40)", () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const runtime = new URL("../src/runtime.js", import.meta.url).href;
+  // A child sets isTTY for a while, as a pseudo-terminal is hard to make.
+  const greet = (tty, call) => spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { greet } from ${JSON.stringify(runtime)};
+    process.stdin.isTTY = ${tty[0]}; process.stdout.isTTY = ${tty[1]};
+    ${call};
+  `], { encoding: "utf8" }).stdout;
+  const head = `Welcome to ShlJS ${version}.\nA line of $ alone switches between JavaScript and shell modes.\n`;
+  const tail = `Documentation: https://github.com/shima3/shljs/blob/v${version}/docs/REFERENCE.md\n`;
+  assert.equal(greet([true, true], 'greet("js")'), `${head}It is in JavaScript mode now.\n${tail}`);
+  assert.equal(greet([true, true], 'greet("sh")'), `${head}It is in shell mode now.\n${tail}`);
+  assert.equal(greet([true, true], "greet()"), head + tail);
+  assert.equal(greet([false, true], 'greet("js")'), "");
+  assert.equal(greet([true, false], 'greet("js")'), "");
+});
+
 test("the standard rc file, and no import declarations in an input (PLAN 5.30)", () => {
-  // Without an rc file, the standard one imports glob.
-  const none = withRc({}, "typeof glob\n$ echo a*.shljs\n");
+  // Without an rc file, the standard one imports glob and greet, which
+  // prints nothing here: the input is a pipe.
+  const none = withRc({}, "typeof glob\ntypeof greet\n$ echo a*.shljs\n");
   assert.equal(none.stderr, "");
-  assert.equal(none.stdout, "> 'function'\n> alias.shljs aliasbad.shljs args.shljs arrow.shljs async.shljs\n> ");
+  assert.equal(none.stdout, "> 'function'\n> 'function'\n> alias.shljs aliasbad.shljs args.shljs arrow.shljs async.shljs\n> ");
   // With an rc file, only that file runs.
   const own = withRc({ "rc.shljs": "const ok = 1;\n" }, "typeof glob\n");
   assert.equal(own.stdout, "> 'undefined'\n> ");
