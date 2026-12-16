@@ -372,7 +372,7 @@ shima3/shljs#36（S5）は、`npm install` のとき cargo があればヘルパ
   - a（作った）. 一つのパッケージに四つとも入れる（`helper/bin/darwin-arm64/shljs-job` など）。`helper/bin/` は `helper/.gitignore` で git に入れず、`helper/.npmignore`（`npm pack` は、これがあれば `.gitignore` の代わりに読む）でパッケージに入れる。一つ 0.5 MB ほど（M1 の macOS arm64 で 552 KB）で、合わせて約 2 MB。仕組みがいちばん小さい。
   - b（選ばなかった）. esbuild と同じく、プラットフォームごとのパッケージ（`os`、`cpu` を書いたもの）を `optionalDependencies` にする。npm は合うものだけを入れるので、落とす量が小さい。ただし、パッケージが五つになり、名前（scope）を取る必要がある。
 - 探す順：`SHLJS_JOB_HELPER`、クローンで作ったもの（`helper/target/release/shljs-job`）、配ったもの（`process.platform` と `process.arch` で選ぶ）。クローンで開発する人は、今のとおり cargo で作ったものを使う。`src/repl.js` と `src/runtime.js` の二か所で探していたのを、`src/helper.js` の `findHelper` にまとめた（作った）。`test/jobs.test.js` も、これでヘルパーを探す。
-- `postinstall`（#36、作った）：配ったものが合えば作らない。合うものがなく cargo があれば、今のとおり作る。cargo もなければ、今のとおり一行知らせる。ただし、パッケージとして入れるときはその出力が見えず、npm 11.20 の `-g` ではスクリプトそのものが走らないので、まず読まれない。そこで、cargo の入れ方（rustup、`brew install rust`、`apt install cargo`）は、対話モードの初めの知らせ（`src/repl.js` の「no job control ...」）に添える（S5 のレビュー、shima3/shljs#37）。そこなら、ヘルパーがないとき必ず見える。
+- `postinstall`（#36、作った）：配ったものが合えば作らない。合うものがなく cargo があれば、今のとおり作る。cargo もなければ、今のとおり一行知らせる。ただし、パッケージとして入れるときはその出力が見えず、npm 11.20 の `-g` ではスクリプトそのものが走らないので、まず読まれない。そこで、cargo の入れ方（rustup、`brew install rust`、`apt install cargo`）は、対話モードの初めの知らせ（`src/repl.js` の「no job control ...」）に添える（S5 のレビュー、shima3/shljs#37）。そこなら、ヘルパーがないとき必ず見える。入れ方は、5.41 で rustup だけにした。
 - テスト（作った。`helpers.yml` の `package` のジョブ）：CI で、四つを `helper/bin/` に入れて `npm pack` したものを別のディレクトリに `--ignore-scripts` で入れ、配ったヘルパーでジョブ制御のテストが通ることを確かめる。ランナーで走らせられるのは、そのランナーのアーキテクチャのものだけなので、四つを次のように分ける（S5 のレビュー）。
   - 走らせてテストする：macOS の arm64（`macos-latest`）、Linux の x64（`ubuntu-24.04` など）、Linux の arm64（`ubuntu-24.04-arm` などの arm64 のランナー）。
   - 作るだけ：macOS の x64。`macos-latest` で `--target x86_64-apple-darwin` で作れるが、Rosetta がなければ走らせられない。x64 の macOS のランナー（`macos-13` など）が使えるうちは、そこで走らせてもよい。走らせないなら、`file` で x86_64 の Mach-O であることだけ確かめる。
@@ -1696,6 +1696,13 @@ PARTLY FIXED は出なかった。
   3. テスト：子の Node.js の中で `greet` を呼び、`process.stdin.isTTY` と `process.stdout.isTTY` を一時的に真にして、`greet("js")`、`greet("sh")`、`greet()` の出力を見る（ShlJS を子プロセスにして端末のふりをするには疑似端末が要り、Node.js の標準の機能だけでは作りにくいため。M4）。どちらかが端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないことも見る。
 - 作る機械：S9（ユーザーが a を選んだ、2026-12-16、#218）。
 - 作った形（2026-12-16、S9）：`src/runtime.js` が `greet` を出す。`lib/rc.shljs` に、`greet` の import と `greet(shljs.mode);` を足した。REFERENCE.md の 14 の rc の例は、`greet` とぶつからないよう、import する名前を `today` に変えた。テストは `test/run.test.js` の 2 つ：子の Node.js で `isTTY` を変えて `greet` を呼ぶもの、標準の rc がパイプの入力では何も出さず `greet` を置くこと。S9 が WSL で、`script` の疑似端末から、両方のモードであいさつが出ること、`shljs > log.txt` ではファイルに入らないことを確かめた。
+### 5.41 cargo の入れ方は rustup だけを挙げる（2026-12-17、ユーザーが選んだ。M1 が作る）
+
+ヘルパーがないときの対話モードの知らせ（5.19）は、cargo の入れ方として rustup、`brew install rust`、`apt install cargo` の 3 つを挙げていた。ユーザーが「ややこしい」と言い、rustup だけにすることを選んだ（a、2026-12-17）。
+
+- わけ：rustup は macOS、Linux、WSL、FreeBSD のどれでも同じ一行（https://rustup.rs）で、ホームの下に入るので sudo が要らず、いつも最新の Rust になる。brew や apt で入れたい人は、自分で選べる。並べると、どれを選べばよいかを読む人が考えることになる。
+- 知らせ：`... which needs Rust's cargo (https://rustup.rs)`。
+- cargo が要るのは、クローンから入れる人と、配ったヘルパーのない OS の人だけ（5.19）。npm のパッケージを macOS か Linux（x64、arm64）に入れる人と、Windows の人には要らない。
 
 ## 6. 決めていないこと
 

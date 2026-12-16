@@ -80,7 +80,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
     // cargo, since npm install does not show what its script said.
     const helper = findHelper();
     if (helper) runtime.enableJobControl(helper);
-    else process.stderr.write(`shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with \`npm run build-helper\` in ${packageDir}, which needs Rust's cargo (rustup, \`brew install rust\` or \`apt install cargo\`)\n`);
+    else process.stderr.write(`shljs: no job control (Ctrl-Z, jobs, fg, bg): build the helper with \`npm run build-helper\` in ${packageDir}, which needs Rust's cargo (https://rustup.rs)\n`);
   }
   // `import ... from "shljs"` and the import of .shljs files, from the rc
   // file and from inputs (`await import("./x.shljs")`).
