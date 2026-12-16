@@ -1578,7 +1578,7 @@ PARTLY FIXED は出なかった。
 
   ```
   Welcome to ShlJS 0.3.2.
-  A line of $ alone switches between JavaScript mode and shell mode.
+  A line of $ alone switches between JavaScript and shell modes.
   It is in JavaScript mode now.
   Documentation: https://github.com/shima3/shljs/blob/v0.3.2/docs/REFERENCE.md
   ```

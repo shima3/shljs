@@ -498,7 +498,7 @@ test("greet, only when stdin and stdout are terminals (PLAN 5.40)", () => {
     process.stdin.isTTY = ${tty[0]}; process.stdout.isTTY = ${tty[1]};
     ${call};
   `], { encoding: "utf8" }).stdout;
-  const head = `Welcome to ShlJS ${version}.\nA line of $ alone switches between JavaScript mode and shell mode.\n`;
+  const head = `Welcome to ShlJS ${version}.\nA line of $ alone switches between JavaScript and shell modes.\n`;
   const tail = `Documentation: https://github.com/shima3/shljs/blob/v${version}/docs/REFERENCE.md\n`;
   assert.equal(greet([true, true], 'greet("js")'), `${head}It is in JavaScript mode now.\n${tail}`);
   assert.equal(greet([true, true], 'greet("sh")'), `${head}It is in shell mode now.\n${tail}`);
