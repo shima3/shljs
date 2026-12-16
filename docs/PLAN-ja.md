@@ -1553,7 +1553,7 @@ PARTLY FIXED は出なかった。
 - 作る機械：S9（ユーザーが a を選んだ、2026-12-15、#215）。
 - 作った形（2026-12-15、S9）：`src/runtime.js` が `package.json` を読んで `version` を出す。`src/server.js` は、それを `/shljs/env` の答えに足す。`src/browser/runtime.js` は、その答えの `version` を出す。テストは、`test/scripts/version.shljs`（`--version` のテストの中で、出力が `shljs --version` の版と同じこと）と、`test/server.test.js` の 2 つ（`/shljs/env` の答え、ブラウザのランタイムを別の Node.js で読み込んで出す `version`）。
 
-### 5.40 対話モードのあいさつ：`"shljs"` から `greet` を出す（2026-12-16、案。同じ日に、ユーザーが案を書くことを選んだ。S9 が案を書く）
+### 5.40 対話モードのあいさつ：`"shljs"` から `greet` を出す（2026-12-16、案。同じ日に、ユーザーが案を書くことを選び、進めることを選んだ。S9 が案を書き、S9 が作る）
 
 対話モードを始めたときに、ShlJS の版と、モードの切り替え方を出す（ユーザーの案。S9 の issue、shima3/shljs#217。M4 のレビューと提案を入れた）。
 
@@ -1600,6 +1600,8 @@ PARTLY FIXED は出なかった。
   1. REFERENCE.md の 4（`"shljs"` が出すもの）に `greet` を足す。14 の標準の rc の中身を 3 行にする。17 に `greet` を出さないことを書く。
   2. `src/runtime.js` に `greet` を足す。`lib/rc.shljs` を 3 行にする。
   3. テスト：同じプロセスの中で `greet` を呼び、`process.stdin.isTTY` と `process.stdout.isTTY` を一時的に真にして、`greet("js")`、`greet("sh")`、`greet()` の出力を見る（子プロセスで端末のふりをするには疑似端末が要り、Node.js の標準の機能だけでは作りにくいため。M4）。どちらかが端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないことも見る。
+- 作る機械：S9（ユーザーが a を選んだ、2026-12-16、#218）。
+- 作った形（2026-12-16、S9）：`src/runtime.js` が `greet` を出す。`lib/rc.shljs` に、`greet` の import と `greet(shljs.mode);` を足した。REFERENCE.md の 14 の rc の例は、`greet` とぶつからないよう、import する名前を `today` に変えた。テストは `test/run.test.js` の 2 つ：子の Node.js で `isTTY` を変えて `greet` を呼ぶもの、標準の rc がパイプの入力では何も出さず `greet` を置くこと。S9 が WSL で、`script` の疑似端末から、両方のモードであいさつが出ること、`shljs > log.txt` ではファイルに入らないことを確かめた。
 
 ## 6. 決めていないこと
 

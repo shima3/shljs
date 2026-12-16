@@ -16,6 +16,20 @@ import { escape as escapePattern } from "./pattern.js";
 // package.json alone has it (PLAN 5.17).
 export const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
+// The greeting of the interactive mode, which the standard rc file calls
+// with shljs.mode (PLAN 5.40); only when both stdin and stdout are terminals.
+export function greet(mode) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+  const lines = [
+    `Welcome to ShlJS ${version}.`,
+    "A line of $ alone switches between JavaScript mode and the shell mode.",
+  ];
+  if (mode === "js") lines.push("It is in JavaScript mode now.");
+  else if (mode === "sh") lines.push("It is in shell mode now.");
+  lines.push(`Documentation: https://github.com/shima3/shljs/blob/v${version}/docs/REFERENCE.md`);
+  process.stdout.write(lines.join("\n") + "\n");
+}
+
 // env is process.env, a global name for scripts (PLAN 3.5): `${env.HOME}`
 // reads a variable, and `env.NAME = "x"` passes it to later commands. A
 // name env that a script declares hides it.
