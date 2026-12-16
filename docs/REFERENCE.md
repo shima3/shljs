@@ -695,7 +695,8 @@ Job control works in the interactive mode from a terminal, on macOS and
 Linux, with the helper `shljs-job` (Rust, in `helper/`). `npm install`
 builds it when Rust's cargo is there, and goes on without it when not; the
 interactive mode then says at its start that there is no job control, how
-to get cargo, and the folder of ShlJS where to build it later:
+to get cargo (rustup, https://rustup.rs), and the folder of ShlJS where to
+build it later:
 
 ```sh
 npm run build-helper
@@ -731,7 +732,7 @@ the name shljs; the command and `import ... from "shljs"` are as before.
   with "Socket is not connected". On Linux, they are joined by FIFOs made
   in a temporary directory.
 
-**Why:** PLAN 5.6, 5.7, 5.10, 5.11, 5.15, 5.19, 5.25 (as of 4c86a93);
+**Why:** PLAN 5.6, 5.7, 5.10, 5.11, 5.15, 5.19, 5.25 (as of 4c86a93), 5.41;
 shima3/shljs#36, #37, #58, #83.
 
 ## 16. Windows
