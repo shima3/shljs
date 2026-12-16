@@ -15,7 +15,9 @@
 # may be Claude Code's ugrep, not the grep of the PATH; PLAN 5.37), for the
 # record; this script cannot see it. SERVER: a file that says what server
 # the app runs on, put at the end of TASKS.md (setup-review.sh); without
-# it, the operating system of this machine.
+# it, the operating system of this machine. EMIT=yes (shljs only): no
+# REFERENCE.md, but server.emit.js, what shljs --emit prints for
+# server.shljs (PLAN 5.37, the D4 round with the emitted JavaScript).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -27,6 +29,8 @@ bug=$1 way=$2 dir=${3-}
 sections=${REFERENCE_SECTIONS:-1 2 4 5 6 7 8 10 11}
 case "$sections" in *[!0-9\ ]*) echo "$0: REFERENCE_SECTIONS are numbers, such as \"1 2 5\"" >&2; exit 2 ;; esac
 from=${SHLJS_FROM:-npm}
+emit=${EMIT:-no}
+case "$emit" in no) ;; yes) [ "${2-}" = shljs ] || { echo "$0: EMIT=yes is for shljs only" >&2; exit 2; } ;; *) echo "$0: EMIT is yes or no" >&2; exit 2 ;; esac
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 case "$dir/" in "$repo"/*) rmdir "$dir"; echo "$0: $dir is in the repository" >&2; exit 2 ;; esac
@@ -107,10 +111,15 @@ fi
 if [ "$way" = shljs ]; then
   sed -i.bak 's|^//   node server.js \[PORT \[DATA\]\]|//   shljs server.shljs [PORT [DATA]]|' "$dir/$file"
   rm "$dir/$file.bak"
-  awk -v keep=" $sections " '
-    NR == 1 { print; print ""; print "This copy has only the sections of the reference that this work needs: " substr(keep, 2, length(keep) - 2) "."; print "A number in brackets, such as (13), may name a section that is not here."; print ""; next }
-    /^## / { on = 0; if (match($0, /^## [0-9]+\./)) { n = substr($0, 4, RLENGTH - 4); on = index(keep, " " n " ") > 0 } }
-    on' "$dir/node_modules/@shima3/shljs/docs/REFERENCE.md" > "$dir/REFERENCE.md"
+  if [ "$emit" = yes ]; then
+    (cd "$dir" && node_modules/.bin/shljs --emit server.shljs > server.emit.js)
+    sections=none
+  else
+    awk -v keep=" $sections " '
+      NR == 1 { print; print ""; print "This copy has only the sections of the reference that this work needs: " substr(keep, 2, length(keep) - 2) "."; print "A number in brackets, such as (13), may name a section that is not here."; print ""; next }
+      /^## / { on = 0; if (match($0, /^## [0-9]+\./)) { n = substr($0, 4, RLENGTH - 4); on = index(keep, " " n " ") > 0 } }
+      on' "$dir/node_modules/@shima3/shljs/docs/REFERENCE.md" > "$dir/REFERENCE.md"
+  fi
   shljs=$(node -p 'require(process.argv[1]).version' "$dir/node_modules/@shima3/shljs/package.json")
 fi
 record="$(dirname "$dir")/$(basename "$dir").record.json"
@@ -127,6 +136,7 @@ cat > "$record" <<JSON
   "os": "$(uname -sr)",
   "model": "${MODEL:-}",
   "reference_sections": "$([ "$way" = shljs ] && echo "$sections" || echo none)",
+  "emit": "$emit",
   "missing": "$missing",
   "grep_of_path": "$(command grep --version 2>&1 | head -1 | sed 's/["\\]/ /g')",
   "grep_of_bash": "$(printf '%s' "${GREP_OF_BASH-}" | sed 's/["\\]/ /g')"
