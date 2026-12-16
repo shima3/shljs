@@ -1578,7 +1578,7 @@ PARTLY FIXED は出なかった。
 
   ```
   Welcome to ShlJS 0.3.2.
-  A line of $ alone switches between JavaScript mode and the shell mode.
+  A line of $ alone switches between JavaScript mode and shell mode.
   It is in JavaScript mode now.
   Documentation: https://github.com/shima3/shljs/blob/v0.3.2/docs/REFERENCE.md
   ```
@@ -1599,7 +1599,7 @@ PARTLY FIXED は出なかった。
 - 作る順：
   1. REFERENCE.md の 4（`"shljs"` が出すもの）に `greet` を足す。14 の標準の rc の中身を 3 行にする。17 に `greet` を出さないことを書く。
   2. `src/runtime.js` に `greet` を足す。`lib/rc.shljs` を 3 行にする。
-  3. テスト：同じプロセスの中で `greet` を呼び、`process.stdin.isTTY` と `process.stdout.isTTY` を一時的に真にして、`greet("js")`、`greet("sh")`、`greet()` の出力を見る（子プロセスで端末のふりをするには疑似端末が要り、Node.js の標準の機能だけでは作りにくいため。M4）。どちらかが端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないことも見る。
+  3. テスト：子の Node.js の中で `greet` を呼び、`process.stdin.isTTY` と `process.stdout.isTTY` を一時的に真にして、`greet("js")`、`greet("sh")`、`greet()` の出力を見る（ShlJS を子プロセスにして端末のふりをするには疑似端末が要り、Node.js の標準の機能だけでは作りにくいため。M4）。どちらかが端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないことも見る。
 - 作る機械：S9（ユーザーが a を選んだ、2026-12-16、#218）。
 - 作った形（2026-12-16、S9）：`src/runtime.js` が `greet` を出す。`lib/rc.shljs` に、`greet` の import と `greet(shljs.mode);` を足した。REFERENCE.md の 14 の rc の例は、`greet` とぶつからないよう、import する名前を `today` に変えた。テストは `test/run.test.js` の 2 つ：子の Node.js で `isTTY` を変えて `greet` を呼ぶもの、標準の rc がパイプの入力では何も出さず `greet` を置くこと。S9 が WSL で、`script` の疑似端末から、両方のモードであいさつが出ること、`shljs > log.txt` ではファイルに入らないことを確かめた。
 

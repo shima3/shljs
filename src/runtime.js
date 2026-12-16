@@ -22,7 +22,7 @@ export function greet(mode) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return;
   const lines = [
     `Welcome to ShlJS ${version}.`,
-    "A line of $ alone switches between JavaScript mode and the shell mode.",
+    "A line of $ alone switches between JavaScript mode and shell mode.",
   ];
   if (mode === "js") lines.push("It is in JavaScript mode now.");
   else if (mode === "sh") lines.push("It is in shell mode now.");
