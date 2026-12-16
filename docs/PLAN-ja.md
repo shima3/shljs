@@ -1478,7 +1478,7 @@ PARTLY FIXED は出なかった。
   1. REFERENCE.md を読めないとき、変換した JavaScript があれば、D4 の ShlJS の版を直せるか（FIXED の数）。
   2. トークンは、REFERENCE.md を渡した ShlJS より少なく、N に近づくか。
 - M4 の回との違い：
-  1. **説明を消す。** `setup-debug.sh` でフォルダを作った後、runner が、`node_modules/@shima3/shljs` の中の `docs/` と、すべての `.md`（`README.md` など）を消す。走らせるのに要る `bin/`、`src/`、`lib/`、`helper/` は残す。ソースのコメントは残るので、ランタイムを読めば、ある程度の説明は読める。それを読んだかは、M4 の回の決まり 5 と同じく数える。消した後に `find node_modules/@shima3/shljs -name '*.md'` が何も出さないことを確かめ、`notes.txt` に書く。
+  1. **説明を消す。** `setup-debug.sh` でフォルダを作った後、runner が、`node_modules/@shima3/shljs` の中の `docs/` と、すべての `.md`（`README.md` など）を消す。走らせるのに要る `bin/`、`src/`、`lib/`、`helper/` と、`editors/`、`package.json` は残す（消すのは `docs/` と `.md` だけ）。ソースのコメントは残るので、ランタイムを読めば、ある程度の説明は読める。それを読んだかは、M4 の回の決まり 5 と同じく数える。消した後に `find node_modules/@shima3/shljs -name '*.md'` が何も出さないことを確かめ、`notes.txt` に書く。
   2. **機械と版。** S9（WSL 2、Ubuntu 24.04.5、GNU tail と GNU grep）。ShlJS は、S9 の D4 の回（`results/s9-debug-d4/`、#181）と同じ 0.3.2（`SHLJS_VERSION=0.3.2`）。同じ機械の、REFERENCE.md の節を渡した回と比べるためである。M4 の回の 0.3.0 とは違う。
   3. **対照。** 対照の D4-shljs-5 は、S9 の D4 の回と同じ条件（REFERENCE.md の節を渡し、`node_modules` の説明は消さない）。日の違いを見るため。
 - 決まり（走らせる前に書く。変えるときは走らせる前に PR で）：
@@ -1488,7 +1488,8 @@ PARTLY FIXED は出なかった。
   4. 比べ方（検定はしない。4 本ずつでは差が出ないため）：
      - 問い 1：FIXED の数を、S9 の D4 の回（N 0/4、ShlJS 2/4）、M4 の回（変換した JavaScript 1/4、対照 1/1）、今回の対照と並べる。直せなかったときは、その形を、M4 の回の 3 本（起動のときに `tail -n 0` を走らせ、127 以外を投げ直す）と結果 13 の 3 の二つの形と比べて書く。
      - 問い 2：トークン（total_tokens と、output / input / cache creation / cache read）の平均を、S9 の D4 の回の N（42,872）と ShlJS（56,925）、M4 の回、今回の対照と並べる。直せなかった回も含めた平均と、FIXED だけの平均の両方を書く。
-  5. ほかに書くもの：M4 の回の決まり 5 と同じ（`server.emit.js` を読んだか、いつ読んだか、`--emit` を走らせたか、`node_modules` の中を読んだか、`run` が失敗で投げることをどこから知ったか、書き方の間違いで走らせ直したか）。加えて、説明を探しに行ったか（`node_modules` の中の `.md` を探したか、`--help` を走らせたか）、ランタイムのソース（`src/runtime.js`、`src/transpile.js`）をどれだけ読んだか。`try {` と同じ行にコマンド行を書く間違いと、`$ ${c}` に配列を渡す間違いは、出たかを分けて書く（段階（案）の 1 の候補）。
+  5. ほかに書くもの：M4 の回の決まり 5 と同じ（`server.emit.js` を読んだか、いつ読んだか、`--emit` を走らせたか、`node_modules` の中を読んだか、`run` が失敗で投げることをどこから知ったか、書き方の間違いで走らせ直したか）。加えて、説明を探しに行ったか（`node_modules` の中の `.md` を探したか、`--help` を走らせたか、ウェブで読んだか）、ランタイムのソース（`src/runtime.js`、`src/transpile.js`）をどれだけ読んだか。`try {` と同じ行にコマンド行を書く間違いと、`$ ${c}` に配列を渡す間違いは、出たかを分けて書く（段階（案）の 1 の候補）。
+     - ウェブ：`package.json` の `repository` と `homepage`、`editors/` に `https://github.com/shima3/shljs` があるので、AI は WebFetch、WebSearch、`curl` などで GitHub の REFERENCE.md を読める。指示文は変えない。読んだ回は止めずに数え、M4 の回の 3 本と同じく「元の条件ではない」と書く（M4 のレビュー、#222）。
   6. 止まった回は走らせ直して数えない。終わりの決まり（300 回の呼び出しか 1 M トークン）は段階 2 と同じ。
   7. runner とサブエージェントが起こしたプロセスは、PID で止める。
 - 使用量の見込み：M4 の回が 5 本で 5 時間の 13 %（7 % → 20 %）。説明がないと迷って長くなるかもしれないので、5 時間が 70 % 以下、週が 80 % 以下のときだけ始め、1 本ごとに読む（`usage.md`）。5 時間が 90 % を超えたら止めて、ユーザーに聞く。
