@@ -49,6 +49,24 @@ npm install -g @shima3/shljs
 
 The package has the helper of job control built for macOS (arm64, x64) and Linux (x64, arm64). npm 11 warns that it did not run the install script of the package (`allowScripts`); you need not allow it on those systems, nor on Windows, which has no job control (docs/REFERENCE.md, 16).
 
+On Windows, ShlJS is easier to run in WSL (Windows Subsystem for Linux), where it is ShlJS for Linux: with job control and signals, and with `grep`, `sed` and the other commands in Ubuntu from the start, without Git Bash. In PowerShell run as administrator, install WSL with Ubuntu, and restart Windows:
+
+```powershell
+wsl --install
+```
+
+Ubuntu has no Node.js at first. Install it and npm, which is a package of its own there, with `apt`, see that the version is 22.15 or later, and install ShlJS with `sudo`, since the global folder of npm (`/usr/local`) belongs to root:
+
+```sh
+sudo apt install nodejs npm
+node --version
+sudo npm install -g @shima3/shljs
+```
+
+The `nodejs` of `apt` is 22.22 on Ubuntu 26.04 but 18 on Ubuntu 24.04. If it is older than 22.15, install Node.js as [nodejs.org](https://nodejs.org/en/download) says for Linux instead, with nvm for one; with nvm, npm installs under your home folder, so run `npm install -g @shima3/shljs` without `sudo`.
+
+Keep your files under your home folder in Ubuntu (`~/`): files on the drives of Windows (`/mnt/c/...`) are slow to reach from WSL. To work with the files and programs of Windows from PowerShell, run ShlJS on Windows itself, with the commands of Git Bash in the `PATH` (docs/REFERENCE.md, 16).
+
 To work on ShlJS, or to run the newest code, clone it and install it with npm:
 
 ```sh
