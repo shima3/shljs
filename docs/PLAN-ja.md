@@ -1722,6 +1722,10 @@ PARTLY FIXED は出なかった。
   5. Linux と WSL：クローンを `~/` に置く（`/mnt/c/...` は遅く、テストは多くのファイルを読み書きする。S9）。`apt` の Node.js では `npm install -g .` に sudo が要り、リンクが root のものになるので、nvm か `bin/shljs.js` を使う（M1、S9）。
   6. Windows：ヘルパーはない。テストの前に Git Bash のコマンドを `PATH` に入れる（S9）。
 - 改行（S9 の問い）：Git for Windows の既定（`core.autocrlf=true`）では、クローンのファイルが CRLF になる。CI の `actions/checkout` は LF のままなので、CI が通っても手元で通るとは限らない。S5 が Windows の CRLF のクローン（4053 ファイルが CRLF）で `npm test` を走らせて確かめた（2026-12-17）。結果：Git Bash の Node.js 26.13.1 で 117 pass、0 fail、11 skipped（ジョブ制御、Emacs など、Windows で走らないもの）。CRLF のままでよいので、`.gitattributes` は足さず、手順にも `core.autocrlf=false` は書かない。
+- 確かめた版（ユーザーの言葉「どの版でインストールを確認したか分かる方が良い。最新版を入れたい人のためにはリンクを示す」、M1 が伝えた、2026-12-17）：nvm と rustup の入れ方は、確かめた版と、確かめた機械、OS、日付を書き、新しい版のためにリンクを残す。S5 が WSL（Ubuntu 26.04.1、x86_64）で確かめた（ユーザーが a を選んだ、2026-12-17）。
+  - nvm 0.42.0（2026-12-12 の最新版）の install.sh で入れ、Node.js 24.24.0 と 22.15.1 を入れた。`npm prefix -g` はホームの下になり、`npm install -g .` は sudo なしで通った。
+  - rustup 1.29.3 の sh.rustup.rs で入れ、cargo と rustc は 1.100.1。新しいクローンで `npm install` がヘルパーを作った。
+  - `npm test` は、両方の版で 124 pass、0 fail、4 skipped。ただし、WSL が足す Windows の `PATH` に、WSL から入れないフォルダ（別の Windows ユーザーのもの）があると、ない命令が「command not found」（127）でなく「permission denied」（126、EACCES）になり、6 つのテストが失敗した（S5 の WSL で起きた）。nvm や rustup とは関わらず、`/usr/bin/node` でも同じ。`/mnt/` のフォルダを `PATH` から外すと通るので、そのやり方と `/etc/wsl.conf` の `appendWindowsPath = false` を DEVELOPMENT.md に書いた。
 
 ## 6. 決めていないこと
 

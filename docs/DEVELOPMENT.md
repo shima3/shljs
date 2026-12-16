@@ -9,10 +9,21 @@ together (pull requests, the `wait-` labels, merging) is in
 ## Install from a clone
 
 ShlJS needs Node.js 22.15 or later (`engines` in package.json); CI tests
-22.15, 24 and 26. Install Node.js with nvm or another version manager, as
-[nodejs.org](https://nodejs.org/en/download) says: it installs under your
-home folder, so `npm install -g` needs no `sudo`, and you can switch to the
-versions CI tests.
+22.15, 24 and 26. Install Node.js with nvm or another version manager: it
+installs under your home folder, so `npm install -g` needs no `sudo`, and
+you can switch to the versions CI tests. On macOS, Linux and WSL, nvm
+installs so (checked with nvm 0.42.0, Node.js 24.24.0 and 22.15.1, by S5 in
+WSL with Ubuntu 26.04.1 x86_64, 2026-12-17):
+
+```sh
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
+. ~/.nvm/nvm.sh      # or open a new terminal
+nvm install 24       # and nvm install 22.15, nvm install 26
+nvm use 24           # switch to another one with nvm use 22.15
+```
+
+For a newer nvm, see the [README of nvm](https://github.com/nvm-sh/nvm#installing-and-updating);
+for other ways, [nodejs.org](https://nodejs.org/en/download). Then:
 
 ```sh
 git clone https://github.com/shima3/shljs.git
@@ -28,19 +39,28 @@ command `shljs` among npm's global commands, as a link to the clone: after
 install script of shljs (`allowScripts`); you need not allow it, since
 `npm install` has built the helper.
 
-To try ShlJS without `npm install -g .`, write `bin/shljs.js` in place of
-`shljs` (`bin/shljs.js hello.shljs`). This needs no `sudo` when the global
-folder of npm belongs to root, as with the Node.js of `apt` (below).
+To try ShlJS without `npm install -g .`, write `node bin/shljs.js` in place
+of `shljs` (`node bin/shljs.js hello.shljs`; `node` makes it run on Windows
+too, where `.js` is often not tied to Node.js). This needs no `sudo` when
+the global folder of npm belongs to root, as with the Node.js of `apt`
+(below).
 
 ## The helper of job control
 
 Job control on macOS and Linux needs the helper `shljs-job`, written in Rust
 in `helper/` (docs/REFERENCE.md, 15). In a clone, build it with Rust's
-cargo; install cargo with [rustup](https://rustup.rs) (PLAN 5.41). Then:
+cargo; install cargo with rustup (PLAN 5.41), which installs under your
+home folder too (checked with rustup 1.29.3, cargo and rustc 1.100.1, by S5
+in WSL with Ubuntu 26.04.1 x86_64, 2026-12-17):
 
 ```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"   # or open a new terminal
 npm run build-helper
 ```
+
+The script of rustup installs its newest version; for other ways, see
+[rustup.rs](https://rustup.rs).
 
 `npm install` runs this when cargo is there, and goes on without the helper
 when not. Without it, ShlJS runs with no job control, and `npm test` skips
@@ -66,8 +86,9 @@ pull request and every push of `main`. The comment at the top of that file
 lists what CI does not run, such as the interactive mode from a real
 terminal: check those by hand when you change them.
 [.github/workflows/helpers.yml](../.github/workflows/helpers.yml) builds the
-helpers that the package ships and tests them; it runs when a version is
-published.
+helpers that the package ships and tests them; it runs for a pull request
+or a push of `main` that changes the helper (the paths are at the top of
+that file), and before a version is published.
 
 ## macOS
 
@@ -84,10 +105,25 @@ read and write many files.
 The Node.js of `apt` may be too old (18 on Ubuntu 24.04), and its global
 folder of npm (`/usr/local`) belongs to root, so `npm install -g .` needs
 `sudo` and makes the link as root. Use nvm instead, or try ShlJS with
-`bin/shljs.js`.
+`node bin/shljs.js`.
 
 Without cargo, you can still work on ShlJS: `npm test` passes and skips the
 tests of job control.
+
+WSL adds the `PATH` of Windows to the one of Ubuntu. If a folder there
+cannot be entered from WSL (one of another user of Windows, say), a missing
+command fails with "permission denied" (126) in place of "command not
+found" (127), and six tests fail. Take the folders of Windows out of the
+`PATH` for the tests:
+
+```sh
+PATH=$(echo "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | paste -sd:) npm test
+```
+
+or set `appendWindowsPath = false` under `[interop]` in `/etc/wsl.conf`.
+In WSL with Ubuntu 26.04.1, `npm test` so passed with the helper built by
+rustup, on Node.js 24.24.0 and 22.15.1 (124 pass, 4 skipped; S5,
+2026-12-17).
 
 ## Windows
 
