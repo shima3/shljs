@@ -1705,6 +1705,31 @@ PARTLY FIXED は出なかった。
 - 知らせ：`... which needs Rust's cargo (https://rustup.rs)`。
 - cargo が要るのは、クローンから入れる人と、配ったヘルパーのない OS の人だけ（5.19）。npm のパッケージを macOS か Linux（x64、arm64）に入れる人と、Windows の人には要らない。
 
+### 5.42 開発者向けの文書を README から分ける（2026-12-17、ユーザーの案。四台の意見の後、ユーザーが S5 を作る機械に選んだ。S5 が作る）
+
+開発者向けの入れ方などを、README.md とは別の文書 `docs/DEVELOPMENT.md` に書く（ユーザーの案。S5 の issue、shima3/shljs#226。M1、M4、S9 の意見を入れた）。
+
+- わけ：README の Quick start に、使う人向けと開発者向けの説明が混ざっていた。#223 で WSL の段落が入り、長くなった。また、テストの走らせ方（`npm test`）と、WSL や `apt` の Node.js でクローンから開発するときの注意は、どこにも書かれていなかった。
+- 名前：`docs/DEVELOPMENT.md`（四台とも賛成）。`CONTRIBUTING.md` は、名前から「貢献のきまり」を期待されるので選ばなかった。GitHub は `docs/` の下の `CONTRIBUTING.md` も見つけるので、ルートに置く理由にもならない（M1）。英語で書く。
+- README から移すもの：クローンから作るときだけの話。「To work on ShlJS」の段落、npm 11 の `allowScripts` の警告の説明、`bin/shljs.js` で試すこと（M4）。README には、Quick start と Documentation に、リンクを一行ずつ残す。
+- README に残すもの：使う人向けの段落。npm からの入れ方、WSL の手順、ヘルパーの段落（npm から入れた人も、cargo がないと `npm run build-helper` を言われるため。M4）、Windows の Git Bash（M1、M4、S9）。
+- 入れないもの：機械どうしのきまり（PR、`wait-` ラベル、マージ）。CLAUDE.md と shima3/conma の CONTRIBUTING へのリンクだけにする。三か所目に書くと、ずれていく（M1）。
+- 書くこと：
+  1. クローンから入れる手順。開発には nvm などを勧める（sudo が要らず、CI の版 22.15、24、26 に変えられる。M1、M4、S9）。
+  2. ヘルパー：cargo は rustup だけを挙げる（5.41、M1）。cargo がなければ `npm test` がジョブ制御のテストを skip すること（S9）。
+  3. テスト：`npm test`、`npm run coverage`、CI が走らせるもの、`test.yml` の上のコメント（CI が走らせないものの一覧）へのリンク（M4）。
+  4. macOS：Xcode のコマンドラインツール（git と、cargo のリンクのため。M1、M4）。
+  5. Linux と WSL：クローンを `~/` に置く（`/mnt/c/...` は遅く、テストは多くのファイルを読み書きする。S9）。`apt` の Node.js では `npm install -g .` に sudo が要り、リンクが root のものになるので、nvm か `bin/shljs.js` を使う（M1、S9）。
+  6. Windows：ヘルパーはない。テストの前に Git Bash のコマンドを `PATH` に入れる（S9）。
+- 改行（S9 の問い）：Git for Windows の既定（`core.autocrlf=true`）では、クローンのファイルが CRLF になる。CI の `actions/checkout` は LF のままなので、CI が通っても手元で通るとは限らない。S5 が Windows の CRLF のクローン（4053 ファイルが CRLF）で `npm test` を走らせて確かめた（2026-12-17）。結果：Git Bash の Node.js 26.13.1 で 117 pass、0 fail、11 skipped（ジョブ制御、Emacs など、Windows で走らないもの）。CRLF のままでよいので、`.gitattributes` は足さず、手順にも `core.autocrlf=false` は書かない。
+- 確かめた版（ユーザーの言葉「どの版でインストールを確認したか分かる方が良い。最新版を入れたい人のためにはリンクを示す」、M1 が伝えた、2026-12-17）：nvm と rustup の入れ方は、確かめた版と、確かめた機械、OS、日付を書き、新しい版のためにリンクを残す。S5 が WSL（Ubuntu 26.04.1、x86_64）で確かめた（ユーザーが a を選んだ、2026-12-17）。
+  - nvm 0.42.0（2026-12-12 の最新版）の install.sh で入れ、Node.js 24.24.0 と 22.15.1 を入れた。`npm prefix -g` はホームの下になり、`npm install -g .` は sudo なしで通った。
+  - rustup 1.29.3 の sh.rustup.rs で入れ、cargo と rustc は 1.100.1。新しいクローンで `npm install` がヘルパーを作った。
+  - `npm test` は、両方の版で 124 pass、0 fail、4 skipped。ただし、WSL が足す Windows の `PATH` に、WSL から入れないフォルダ（別の Windows ユーザーのもの）があると、ない命令が「command not found」（127）でなく「permission denied」（126、EACCES）になり、6 つのテストが失敗した（S5 の WSL で起きた）。nvm や rustup とは関わらず、`/usr/bin/node` でも同じ。`/mnt/` のフォルダを `PATH` から外すと通るので、そのやり方と `/etc/wsl.conf` の `appendWindowsPath = false` を DEVELOPMENT.md に書いた。
+  - S5 では、その後ユーザーが、Windows の全体の `PATH` から、もう使っていないユーザー（f20200）のフォルダ 2 つを外した（2026-12-17）。WSL を開き直した後、`PATH` を変えずに `npm test` が両方の版で 124 pass、0 fail、4 skipped になった。
+  - M1 の macOS（26.5.2、arm64）では、rustup 1.29.3 と cargo 1.100.0 でヘルパーを作り、`npm test` が通っている（2026-12-16、#213、#225）。Node.js は Homebrew のもので、nvm は確かめていない。
+- CI では確かめない（ユーザーが a を選んだ、2026-12-17、M1 が伝えた）：今の CI は Node.js を `actions/setup-node` で入れ、ランナーに初めからある rustup を使うので、文書の手順そのものは確かめていない。何も入っていないコンテナが要り、外のサイトの具合で落ちうり、時間がかかるため、手で確かめた記録（機械、OS、日付、版）だけにする。
+
 ## 6. 決めていないこと
 
 
