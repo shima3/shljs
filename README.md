@@ -55,12 +55,15 @@ On Windows, ShlJS is easier to run in WSL (Windows Subsystem for Linux), where i
 wsl --install
 ```
 
-Then, in Ubuntu, see the version of Node.js. The `nodejs` of `apt` may be older than 22.15; if it is, or if there is none, install Node.js as [nodejs.org](https://nodejs.org/en/download) says for Linux (with nvm, for one), and install ShlJS as above:
+Ubuntu has no Node.js at first. Install it and npm, which is a package of its own there, with `apt`, see that the version is 22.15 or later, and install ShlJS with `sudo`, since the global folder of npm (`/usr/local`) belongs to root:
 
 ```sh
+sudo apt install nodejs npm
 node --version
-npm install -g @shima3/shljs
+sudo npm install -g @shima3/shljs
 ```
+
+The `nodejs` of `apt` is 22.22 on Ubuntu 26.04 but 18 on Ubuntu 24.04. If it is older than 22.15, install Node.js as [nodejs.org](https://nodejs.org/en/download) says for Linux instead, with nvm for one; with nvm, npm installs under your home folder, so run `npm install -g @shima3/shljs` without `sudo`.
 
 Keep your files under your home folder in Ubuntu (`~/`): files on the drives of Windows (`/mnt/c/...`) are slow to reach from WSL. To work with the files and programs of Windows from PowerShell, run ShlJS on Windows itself, with the commands of Git Bash in the `PATH` (docs/REFERENCE.md, 16).
 
