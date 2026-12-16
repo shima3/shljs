@@ -1,0 +1,17 @@
+{
+  "bug": "D4",
+  "way": "shljs",
+  "dir": "/home/shima/ai-compare-runs/s9-debug-emit/D4-shljs-6",
+  "date": "2026-12-16T16:23:09Z",
+  "node": "v24.23.0",
+  "shljs": "0.3.2",
+  "shljs_from": "npm",
+  "zx": "none",
+  "os": "Linux 6.6.87.2-microsoft-standard-WSL2",
+  "model": "claude-opus-5-5",
+  "reference_sections": "1 2 4 5 6 7 8 10 11",
+  "emit": "no",
+  "missing": "tail",
+  "grep_of_path": "grep (GNU grep) 3.11",
+  "grep_of_bash": "ugrep 7.8.4 x86_64-pc-linux-gnu +sse2; -P:pcre2jit; -z:zlib,bzip2,zstd,brotli,7z,tar/pax/cpio/zip"
+}
