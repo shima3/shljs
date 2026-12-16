@@ -67,16 +67,7 @@ The `nodejs` of `apt` is 22.22 on Ubuntu 26.04 but 18 on Ubuntu 24.04. If it is 
 
 Keep your files under your home folder in Ubuntu (`~/`): files on the drives of Windows (`/mnt/c/...`) are slow to reach from WSL. To work with the files and programs of Windows from PowerShell, run ShlJS on Windows itself, with the commands of Git Bash in the `PATH` (docs/REFERENCE.md, 16).
 
-To work on ShlJS, or to run the newest code, clone it and install it with npm:
-
-```sh
-git clone https://github.com/shima3/shljs.git
-cd shljs
-npm install
-npm install -g .
-```
-
-`npm install` installs acorn and, on macOS and Linux, builds the helper of job control if Rust's cargo is there (see below). `npm install -g .` puts the command `shljs` among npm's global commands, as a link to the clone: after `git pull`, it runs the new code. npm 11 warns there that it did not run the install script of shljs (`allowScripts`); you need not allow it, since `npm install` has built the helper. To try ShlJS without it, write `bin/shljs.js` in place of `shljs`.
+To work on ShlJS, or to run the newest code, install it from a clone: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 Write a script, `hello.shljs`:
 
@@ -124,7 +115,7 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux needs the helper. If
 - the browser runtime and its server (17);
 - the editors and the benchmarks (18, 19).
 
-The plan, the design and the reasons are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese).
+The plan, the design and the reasons are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese). How to work on ShlJS from a clone (install, the helper, the tests) is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## License
 

@@ -1705,6 +1705,24 @@ PARTLY FIXED は出なかった。
 - 知らせ：`... which needs Rust's cargo (https://rustup.rs)`。
 - cargo が要るのは、クローンから入れる人と、配ったヘルパーのない OS の人だけ（5.19）。npm のパッケージを macOS か Linux（x64、arm64）に入れる人と、Windows の人には要らない。
 
+### 5.42 開発者向けの文書を README から分ける（2026-12-17、ユーザーの案。四台の意見の後、ユーザーが S5 を作る機械に選んだ。S5 が作る）
+
+開発者向けの入れ方などを、README.md とは別の文書 `docs/DEVELOPMENT.md` に書く（ユーザーの案。S5 の issue、shima3/shljs#226。M1、M4、S9 の意見を入れた）。
+
+- わけ：README の Quick start に、使う人向けと開発者向けの説明が混ざっていた。#223 で WSL の段落が入り、長くなった。また、テストの走らせ方（`npm test`）と、WSL や `apt` の Node.js でクローンから開発するときの注意は、どこにも書かれていなかった。
+- 名前：`docs/DEVELOPMENT.md`（四台とも賛成）。`CONTRIBUTING.md` は、名前から「貢献のきまり」を期待されるので選ばなかった。GitHub は `docs/` の下の `CONTRIBUTING.md` も見つけるので、ルートに置く理由にもならない（M1）。英語で書く。
+- README から移すもの：クローンから作るときだけの話。「To work on ShlJS」の段落、npm 11 の `allowScripts` の警告の説明、`bin/shljs.js` で試すこと（M4）。README には、Quick start と Documentation に、リンクを一行ずつ残す。
+- README に残すもの：使う人向けの段落。npm からの入れ方、WSL の手順、ヘルパーの段落（npm から入れた人も、cargo がないと `npm run build-helper` を言われるため。M4）、Windows の Git Bash（M1、M4、S9）。
+- 入れないもの：機械どうしのきまり（PR、`wait-` ラベル、マージ）。CLAUDE.md と shima3/conma の CONTRIBUTING へのリンクだけにする。三か所目に書くと、ずれていく（M1）。
+- 書くこと：
+  1. クローンから入れる手順。開発には nvm などを勧める（sudo が要らず、CI の版 22.15、24、26 に変えられる。M1、M4、S9）。
+  2. ヘルパー：cargo は rustup だけを挙げる（5.41、M1）。cargo がなければ `npm test` がジョブ制御のテストを skip すること（S9）。
+  3. テスト：`npm test`、`npm run coverage`、CI が走らせるもの、`test.yml` の上のコメント（CI が走らせないものの一覧）へのリンク（M4）。
+  4. macOS：Xcode のコマンドラインツール（git と、cargo のリンクのため。M1、M4）。
+  5. Linux と WSL：クローンを `~/` に置く（`/mnt/c/...` は遅く、テストは多くのファイルを読み書きする。S9）。`apt` の Node.js では `npm install -g .` に sudo が要り、リンクが root のものになるので、nvm か `bin/shljs.js` を使う（M1、S9）。
+  6. Windows：ヘルパーはない。テストの前に Git Bash のコマンドを `PATH` に入れる（S9）。
+- 改行（S9 の問い）：Git for Windows の既定（`core.autocrlf=true`）では、クローンのファイルが CRLF になる。CI の `actions/checkout` は LF のままなので、CI が通っても手元で通るとは限らない。S5 が Windows の CRLF のクローン（4053 ファイルが CRLF）で `npm test` を走らせて確かめた（2026-12-17）。結果：Git Bash の Node.js 26.13.1 で 117 pass、0 fail、11 skipped（ジョブ制御、Emacs など、Windows で走らないもの）。CRLF のままでよいので、`.gitattributes` は足さず、手順にも `core.autocrlf=false` は書かない。
+
 ## 6. 決めていないこと
 
 
