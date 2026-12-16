@@ -30,7 +30,7 @@ sections=${REFERENCE_SECTIONS:-1 2 4 5 6 7 8 10 11}
 case "$sections" in *[!0-9\ ]*) echo "$0: REFERENCE_SECTIONS are numbers, such as \"1 2 5\"" >&2; exit 2 ;; esac
 from=${SHLJS_FROM:-npm}
 emit=${EMIT:-no}
-case "$emit" in no) ;; yes) [ "${2-}" = shljs ] || { echo "$0: EMIT=yes is for shljs only" >&2; exit 2; } ;; *) echo "$0: EMIT is yes or no" >&2; exit 2 ;; esac
+case "$emit" in no) ;; yes) [ "$way" = shljs ] || { echo "$0: EMIT=yes is for shljs only" >&2; exit 2; } ;; *) echo "$0: EMIT is yes or no" >&2; exit 2 ;; esac
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 case "$dir/" in "$repo"/*) rmdir "$dir"; echo "$0: $dir is in the repository" >&2; exit 2 ;; esac
