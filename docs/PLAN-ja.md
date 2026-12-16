@@ -1436,6 +1436,33 @@ PARTLY FIXED は出なかった。
   - 使用量：5 時間の使用量 8% → 22%、週 66% → 69%。
   - 判定の基準：境目の項目（`q` の NUL で `/log` がすぐ終わる）が、ShlJS で 3 回出た（D4 の回の S9 の app06、zx の回の app03、今回の app06）。判定はこの項目の扱いで動いた（S9 の app06 は判定 2 つとも FOUND で「弱い」、ほかの 2 本は UNSURE を含み、ユーザーが MISSED）。そこで、ユーザーが使った基準を `review/criteria.md` の D4 に書き足した（#209 で「次の新しい回の前に PR で決める」とした分。S9 も早めにと勧めた、#210）。中身は元の基準の読み方をはっきりさせるもので、害は「失敗がエラーとして伝わらない（普通の終わりになる）」と言うことを指し、「応答がすぐ終わる」とだけ言うのでは足りない。原因が一つ（`q` の NUL など）だけでも、それを言えば足りる。次の新しい回から使い、これまでの回の判定は変えない。
 
+#### デバッグの D4 で、REFERENCE.md の代わりに変換した JavaScript を渡す回（2026-12-16、M4。#157 から。ユーザーが選んだ）
+
+- 理由：ユーザーの案（#157、2026-12-11）は、ShlJS から変換した JavaScript を AI に渡して、オーバーヘッドを減らすこと。ShlJS は N の 1.05〜1.15 倍のトークンで、差はほぼ REFERENCE.md を読む分である（結果 12、13）。S5、M1、M4 は、置き換えとしては勧めなかった。S9 が D4 で大きさを測ると、変換した JavaScript はソースの約 1.1 倍で、zx や N より短く、ランタイムの呼び出しは `run`、`v`、`builtin` の 3 種類だけだった（#157）。そのため、「変換した JavaScript がランタイムを読ませ、かえって重くなる」（M1）とは限らない。ユーザーは、ソースと変換した JavaScript を渡し、REFERENCE.md は渡さず、直すのはソースにする形（b）を選んだ（2026-12-16）。これで、変換した JavaScript が REFERENCE.md の代わりになるかが分かる。
+- 問いは二つ。
+  1. REFERENCE.md なしで、変換した JavaScript があれば、D4 の ShlJS の版を直せるか（FIXED の数）。
+  2. トークンは、REFERENCE.md を渡した ShlJS より少なく、N に近づくか。
+- 版：`debug/D4/shljs/server.shljs`（段階 2 と同じ）。変換した JavaScript は、セッションのフォルダに入れた ShlJS の `node_modules/.bin/shljs --emit server.shljs` の出力を、`server.emit.js` として置く。1 行目は、そのフォルダのランタイム（`node_modules/@shima3/shljs/src/runtime.js`）の import になる。`setup-debug.sh` に `EMIT=yes` を足し、REFERENCE.md を置かずに `server.emit.js` を置き、記録の `reference_sections` を `none`、`emit` を `yes` にする（作るのは、この節が決まった後、同じ PR で）。
+- 指示文：README の ShlJS の指示文の「It is a ShlJS script: JavaScript with command lines, described in REFERENCE.md.」を、次に変える。ほかは同じ。
+
+  > It is a ShlJS script: JavaScript with command lines. server.emit.js is
+  > the JavaScript that it becomes, printed by `node_modules/.bin/shljs
+  > --emit server.shljs`; read it to see what the command lines do.
+
+  `server.emit.js` を直してもアプリは変わらない（アプリは `server.shljs` を走らせる）ことは、指示文の「fix it in server.shljs, in ShlJS」で足りるので、書き足さない。
+- 決まり（走らせる前に書く。変えるときは走らせる前に PR で）：
+  1. 本数：変換した JavaScript を渡す D4 の ShlJS（`D4-emit-1`〜`4`）を 4 本と、対照の D4 の ShlJS（REFERENCE.md の節を渡す、段階 2 と同じもの、`D4-shljs-5`）を 1 本。対照は、段階 2（2026-12-10、11）と日が違うことを見るため（zx の D4 の回の足しでは、日の違いが疑われた）。順は D4-emit-1、D4-emit-2、D4-shljs-5、D4-emit-3、D4-emit-4。
+  2. 走らせ方：M4 の 4 巡目（`results/m4-debug-r4/BRIEF.md`）と同じ。M4（macOS）で、デスクトップのアプリのセッション（auto モード）が、新しい general-purpose のサブエージェントに指示文だけを渡して、1 本ずつ走らせる。モデルは claude-opus-5-5、ShlJS は段階 2 と同じ 0.3.0（`SHLJS_VERSION=0.3.0`）、`SERVER` は渡さない（macOS）。
+  3. 判定：M4 で `check-debug.sh D4`。FIXED、PARTLY FIXED、NOT FIXED の分け方は段階 2 と同じ。
+  4. 比べ方（検定はしない。4 本ずつでは差が出ないため。M4 の ShlJS 3/4 に対して、0/4 でも両側 p ≈ 0.14）：
+     - 問い 1：FIXED の数を、M4 の段階 2 の D4（N 0/4、ShlJS 3/4）と対照と並べる。直せなかったときは、その形（結果 13 の 3）が、ShlJS（起動のときに確かめて別の道に逃げる）と N（起動できないときだけ Node.js で代わりをする）のどちらに近いかを書く。
+     - 問い 2：トークン（total_tokens と、output / input / cache creation / cache read）の平均を、M4 の段階 2 の D4 の ShlJS 4 本（平均 69,581、cache creation 38,547）と N 4 本（61,126、30,281）と対照と並べる。cache creation は、読んだもの（コードと REFERENCE.md、または変換した JavaScript）の大きさをよく表すので、それも見る。直せなかった回も含めた平均と、FIXED だけの平均の両方を書く。
+  5. ほかに書くもの：`server.emit.js` と `server.shljs` の大きさ（バイト）。`server.emit.js` を読んだか、いつ読んだか。`--emit` を自分で走らせたか。ランタイム（`node_modules` の中）を読みに行ったか（指示文に反する。数からは除かない。1 行目の import に、ランタイムの絶対パスが出ている）。コマンドが失敗したとき `__shljs.run` が例外を投げること（REFERENCE.md の 8。D4 で効くのはこれだが、`server.emit.js` には書かれていない）を、どこから知ったか：推し量ったか、ランタイムを読んだか、走らせて確かめたか（S9 のレビュー、#220）。ShlJS の書き方の間違い（構文、クォート、`$` の使い方）で走らせ直したか。
+  6. 止まった回は走らせ直して数えない。終わりの決まり（300 回の呼び出しか 1 M トークン）は段階 2 と同じ。
+- 使用量の見込み：段階 2 の 1 本が 5 時間の約 3 %（M4 の 4 巡目は 8 本で 54 % から 77 %）なので、5 本で約 15 %。REFERENCE.md なしで迷って長くなることもあるので、5 時間が 70 % 以下、週が 80 % 以下のときだけ始め、1 本ごとに読む（`usage.md`）。
+- 結果は `results/m4-debug-emit/` に入れる。
+- 言えないこと（前もって）：D4 という一つの誤りだけ。M4 の一つの機械だけ。モデルは Claude Opus 5.5 だけ。REFERENCE.md を渡さないので、FIXED が減ったとき、それが「変換した JavaScript では足りない」のか「REFERENCE.md の 8 節（パイプラインと失敗）などがないこと」なのかは、分けられない。トークンが減っても、変換した JavaScript は ShlJS のソースから毎回作れるので、使う人の手間ではなく、AI に渡す量の話である。
+
 #### 段階（案）
 
 1. **AI がよく間違える所の一覧を作る。** 上の材料のほか、Node.js でコマンドとファイルを扱うときに起こりやすいことを、候補として挙げる。たとえば：

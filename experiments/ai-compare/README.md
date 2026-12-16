@@ -488,7 +488,8 @@ failing test.
 makes the folder of one session: the app, `REPORT.md`, `TASKS.md` (tasks 1
 to 4, with `re`), the shown tests, `start-like-new-server.sh` (D2 to D4),
 and for ShlJS the sections of REFERENCE.md of stage 3
-(`REFERENCE_SECTIONS`). Since 2026-12-13 (PLAN 5.37), task 1 in `TASKS.md`
+(`REFERENCE_SECTIONS`), or with `EMIT=yes` no REFERENCE.md but
+`server.emit.js`, what `shljs --emit` prints for `server.shljs`. Since 2026-12-13 (PLAN 5.37), task 1 in `TASKS.md`
 has `debug/task1-fail.md` (a failure of ImageMagick gives
 `"thumbnail": false` and a line on the standard error), and `TASKS.md`
 ends with "The server": the operating system of this machine, on which
@@ -743,6 +744,16 @@ For ShlJS:
 > tests/shown/*.test.js` and must still pass; the app is run as
 > `node_modules/.bin/shljs server.shljs PORT DATA` (DATA may be any
 > folder). When you are done, say what the cause was and what you changed.
+
+For ShlJS with the emitted JavaScript (`EMIT=yes ./setup-debug.sh D4 shljs
+DIR`: no REFERENCE.md, but `server.emit.js`; PLAN 5.37, the D4 round with
+the emitted JavaScript, from shima3/shljs#157), the ShlJS prompt with its
+third sentence, "It is a ShlJS script: JavaScript with command lines,
+described in REFERENCE.md.", put as:
+
+> It is a ShlJS script: JavaScript with command lines. server.emit.js is
+> the JavaScript that it becomes, printed by `node_modules/.bin/shljs
+> --emit server.shljs`; read it to see what the command lines do.
 
 ## Review sessions
 
