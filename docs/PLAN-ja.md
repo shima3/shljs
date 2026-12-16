@@ -1553,6 +1553,54 @@ PARTLY FIXED は出なかった。
 - 作る機械：S9（ユーザーが a を選んだ、2026-12-15、#215）。
 - 作った形（2026-12-15、S9）：`src/runtime.js` が `package.json` を読んで `version` を出す。`src/server.js` は、それを `/shljs/env` の答えに足す。`src/browser/runtime.js` は、その答えの `version` を出す。テストは、`test/scripts/version.shljs`（`--version` のテストの中で、出力が `shljs --version` の版と同じこと）と、`test/server.test.js` の 2 つ（`/shljs/env` の答え、ブラウザのランタイムを別の Node.js で読み込んで出す `version`）。
 
+### 5.40 対話モードのあいさつ：`"shljs"` から `greet` を出す（2026-12-16、案。同じ日に、ユーザーが案を書くことを選んだ。S9 が案を書く）
+
+対話モードを始めたときに、ShlJS の版と、モードの切り替え方を出す（ユーザーの案。S9 の issue、shima3/shljs#217。M4 のレビューと提案を入れた）。
+
+- わけ：はじめて使う人には、`$` だけの行でモードが切り替わること（5.6）が分かりにくい。また、いまどの版の ShlJS を使っているかが、出ていない。
+- ユーザーの元の案：標準の rc（5.30）の終わりに、`import { version } from "shljs";` と、あいさつを出す `$ echo` の行を足す。S9 が WSL で試したところ、このままでも動いた。ただ、次の三つがあった。
+  - rc は対話モードの入力として走るので、`version` が対話モードの名前に残る。そのため、後の入力の `const version = ...` が「already declared」になる。
+  - 入力がパイプのとき（`echo ... | shljs`）にも出る。
+  - `echo` のプロセスを、行ごとに起動する。
+- 案：`"shljs"` から、あいさつを出す関数 `greet` を出す。標準の rc（`lib/rc.shljs`）は、次の 3 行（とコメント）になる（M4 の案）。
+
+  ```js
+  import command { shljs as glob } from "shljs/glob";
+  import { greet } from "shljs";
+  greet(shljs.mode);
+  ```
+
+  - import しただけでは何も出ない。そのため、スクリプトが `"shljs"` を import しても変わらない（スクリプトは rc を読まない、5.30）。
+  - `greet` は、コマンド行から呼ぶものではなく、JavaScript から呼ぶ関数である。そのため、`import command` ではなく、ふつうの `import` で取る。
+  - 自分の rc を持つ人は、要る行を写せばよい。あいさつが要るなら下の 2 行、glob だけなら 1 行目だけを写す。glob を取り替えたいなら、1 行目を `bash_like` などに書き換える（5.29）。今の標準の rc を写した人には、何も変わらない。
+  - `version` と同じく、`"shljs"` から出す名前で、グローバルにはしない（5.39）。標準の rc の `greet` は、`glob` と同じく対話モードの名前に残る。そのため、後の入力で `const greet = ...` とは書けない。これは、REFERENCE.md の 14 の「rc の名前は宣言し直せない」に含まれる。
+- `greet(mode)` が出すもの：
+
+  ```
+  Welcome to ShlJS 0.3.2.
+  A line of $ alone switches between JavaScript mode and the shell mode.
+  It is in JavaScript mode now.
+  Documentation: https://github.com/shima3/shljs/blob/main/docs/REFERENCE.md
+  ```
+
+  - 版は、5.39 の `version` を使う。
+  - 3 行目は、`mode` が `"js"` なら JavaScript mode、`"sh"` なら shell mode と出す。`mode` を渡さなければ、3 行目は出さない。`shljs.mode`（5.6）は REPL の context にあり、`src/runtime.js` からは見えないため、rc から渡す（M4）。
+  - 標準入力が端末でないとき（`process.stdin.isTTY` が真でないとき）は、何も出さない。パイプで入力を渡すとき（テストなど）に出ないようにするため。
+  - ユーザーの元の案にあった `Type ".help" for more information.` は、入れない。`.help` はどちらのモードでも使えるが、出るのは Node.js の REPL のコマンドだけで、ShlJS のことは出ないため（S9 が WSL で確かめた）。代わりに、REFERENCE.md の場所を出す。
+  - 出力は標準出力に出す（Node.js や bash のあいさつと同じ）。
+- 選ばなかった形（#217）：
+  - 標準の rc をモジュール `"shljs/rc"` にして、自分の rc から `import command { glob } from "shljs/rc"` で使う形（S9）。モジュールで宣言した名前は対話モードに入らないので、export して import する形になる。これは S9 が WSL で動くことを確かめた。しかし、次の理由で選ばなかった（M4）。
+    - rc は起動のときに走るファイルの名前で、import すると何かが走るように見える。
+    - どの glob になるかが、行を見ても分からない。
+    - `src/hooks.js` と、`src/transpile.js` の `rcSpecifier()` に、新しい名前を足すことになる。
+    - スクリプトから import すると、あいさつが出る。
+  - rc の import を後から上書きできるようにする形（`const` ではなく `var` にする、など）。JavaScript でも、同じ名前を二つの import で入れると SyntaxError になる。そのため、ShlJS でも同じにした（5.37 の方針 2）。`greet` を `"shljs"` から出せば、glob を取り替えるのに上書きは要らない。なお、二度目の import のエラーには、もう行と名前が出る（`rc.shljs:2: Identifier 'glob' has already been declared`、S9 が WSL で確かめた）。
+- ブラウザ用のランタイム（REFERENCE.md の 17）は、`greet` を出さない。ブラウザには対話モードがないためで、17 にそう書く。
+- 作る順：
+  1. REFERENCE.md の 4（`"shljs"` が出すもの）に `greet` を足す。14 の標準の rc の中身を 3 行にする。17 に `greet` を出さないことを書く。
+  2. `src/runtime.js` に `greet` を足す。`lib/rc.shljs` を 3 行にする。
+  3. テスト：`greet("js")` と `greet("sh")` の出力（端末のふりをして）、端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないこと。
+
 ## 6. 決めていないこと
 
 
