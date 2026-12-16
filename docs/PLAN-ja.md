@@ -1696,6 +1696,7 @@ PARTLY FIXED は出なかった。
   3. テスト：子の Node.js の中で `greet` を呼び、`process.stdin.isTTY` と `process.stdout.isTTY` を一時的に真にして、`greet("js")`、`greet("sh")`、`greet()` の出力を見る（ShlJS を子プロセスにして端末のふりをするには疑似端末が要り、Node.js の標準の機能だけでは作りにくいため。M4）。どちらかが端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないことも見る。
 - 作る機械：S9（ユーザーが a を選んだ、2026-12-16、#218）。
 - 作った形（2026-12-16、S9）：`src/runtime.js` が `greet` を出す。`lib/rc.shljs` に、`greet` の import と `greet(shljs.mode);` を足した。REFERENCE.md の 14 の rc の例は、`greet` とぶつからないよう、import する名前を `today` に変えた。テストは `test/run.test.js` の 2 つ：子の Node.js で `isTTY` を変えて `greet` を呼ぶもの、標準の rc がパイプの入力では何も出さず `greet` を置くこと。S9 が WSL で、`script` の疑似端末から、両方のモードであいさつが出ること、`shljs > log.txt` ではファイルに入らないことを確かめた。
+
 ### 5.41 cargo の入れ方は rustup だけを挙げる（2026-12-17、ユーザーが選んだ。M1 が作る）
 
 ヘルパーがないときの対話モードの知らせ（5.19）は、cargo の入れ方として rustup、`brew install rust`、`apt install cargo` の 3 つを挙げていた。ユーザーが「ややこしい」と言い、rustup だけにすることを選んだ（a、2026-12-17）。
