@@ -1580,12 +1580,12 @@ PARTLY FIXED は出なかった。
   Welcome to ShlJS 0.3.2.
   A line of $ alone switches between JavaScript mode and the shell mode.
   It is in JavaScript mode now.
-  Documentation: https://github.com/shima3/shljs/blob/main/docs/REFERENCE.md
+  Documentation: https://github.com/shima3/shljs/blob/v0.3.2/docs/REFERENCE.md
   ```
 
-  - 版は、5.39 の `version` を使う。
+  - 版は、5.39 の `version` を使う。URL の版の印（`v0.3.2`）も、`v${version}` から作る。main ではなく、使っている版の REFERENCE.md を指すため（M4。版の印は GitHub にある）。
   - 3 行目は、`mode` が `"js"` なら JavaScript mode、`"sh"` なら shell mode と出す。`mode` を渡さなければ、3 行目は出さない。`shljs.mode`（5.6）は REPL の context にあり、`src/runtime.js` からは見えないため、rc から渡す（M4）。
-  - 標準入力が端末でないとき（`process.stdin.isTTY` が真でないとき）は、何も出さない。パイプで入力を渡すとき（テストなど）に出ないようにするため。
+  - 標準入力と標準出力の両方が端末のとき（`process.stdin.isTTY` と `process.stdout.isTTY` が真のとき）だけ出す。パイプで入力を渡すとき（テストなど）と、`shljs > log.txt` のように出力だけを向け直したときに、出ないようにするため（後の方は M4）。
   - ユーザーの元の案にあった `Type ".help" for more information.` は、入れない。`.help` はどちらのモードでも使えるが、出るのは Node.js の REPL のコマンドだけで、ShlJS のことは出ないため（S9 が WSL で確かめた）。代わりに、REFERENCE.md の場所を出す。
   - 出力は標準出力に出す（Node.js や bash のあいさつと同じ）。
 - 選ばなかった形（#217）：
@@ -1599,7 +1599,7 @@ PARTLY FIXED は出なかった。
 - 作る順：
   1. REFERENCE.md の 4（`"shljs"` が出すもの）に `greet` を足す。14 の標準の rc の中身を 3 行にする。17 に `greet` を出さないことを書く。
   2. `src/runtime.js` に `greet` を足す。`lib/rc.shljs` を 3 行にする。
-  3. テスト：`greet("js")` と `greet("sh")` の出力（端末のふりをして）、端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないこと。
+  3. テスト：同じプロセスの中で `greet` を呼び、`process.stdin.isTTY` と `process.stdout.isTTY` を一時的に真にして、`greet("js")`、`greet("sh")`、`greet()` の出力を見る（子プロセスで端末のふりをするには疑似端末が要り、Node.js の標準の機能だけでは作りにくいため。M4）。どちらかが端末でないときに何も出ないこと、`echo ... | shljs` で何も出ないことも見る。
 
 ## 6. 決めていないこと
 
