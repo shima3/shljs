@@ -1726,6 +1726,9 @@ PARTLY FIXED は出なかった。
   - nvm 0.42.0（2026-12-12 の最新版）の install.sh で入れ、Node.js 24.24.0 と 22.15.1 を入れた。`npm prefix -g` はホームの下になり、`npm install -g .` は sudo なしで通った。
   - rustup 1.29.3 の sh.rustup.rs で入れ、cargo と rustc は 1.100.1。新しいクローンで `npm install` がヘルパーを作った。
   - `npm test` は、両方の版で 124 pass、0 fail、4 skipped。ただし、WSL が足す Windows の `PATH` に、WSL から入れないフォルダ（別の Windows ユーザーのもの）があると、ない命令が「command not found」（127）でなく「permission denied」（126、EACCES）になり、6 つのテストが失敗した（S5 の WSL で起きた）。nvm や rustup とは関わらず、`/usr/bin/node` でも同じ。`/mnt/` のフォルダを `PATH` から外すと通るので、そのやり方と `/etc/wsl.conf` の `appendWindowsPath = false` を DEVELOPMENT.md に書いた。
+  - S5 では、その後ユーザーが、Windows の全体の `PATH` から、もう使っていないユーザー（f20200）のフォルダ 2 つを外した（2026-12-17）。WSL を開き直した後、`PATH` を変えずに `npm test` が両方の版で 124 pass、0 fail、4 skipped になった。
+  - M1 の macOS（26.5.2、arm64）では、rustup 1.29.3 と cargo 1.100.0 でヘルパーを作り、`npm test` が通っている（2026-12-16、#213、#225）。Node.js は Homebrew のもので、nvm は確かめていない。
+- CI では確かめない（ユーザーが a を選んだ、2026-12-17、M1 が伝えた）：今の CI は Node.js を `actions/setup-node` で入れ、ランナーに初めからある rustup を使うので、文書の手順そのものは確かめていない。何も入っていないコンテナが要り、外のサイトの具合で落ちうり、時間がかかるため、手で確かめた記録（機械、OS、日付、版）だけにする。
 
 ## 6. 決めていないこと
 

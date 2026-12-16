@@ -51,7 +51,8 @@ Job control on macOS and Linux needs the helper `shljs-job`, written in Rust
 in `helper/` (docs/REFERENCE.md, 15). In a clone, build it with Rust's
 cargo; install cargo with rustup (PLAN 5.41), which installs under your
 home folder too (checked with rustup 1.29.3, cargo and rustc 1.100.1, by S5
-in WSL with Ubuntu 26.04.1 x86_64, 2026-12-17):
+in WSL with Ubuntu 26.04.1 x86_64, 2026-12-17; and by M1 on macOS 26.5.2
+arm64, rustup 1.29.3 and cargo 1.100.0, 2026-12-16):
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
