@@ -5,7 +5,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, mkdtempSync, open, openSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, existsSync, mkdtempSync, open, openSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -1368,6 +1368,10 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
     process.exit(status & 255);
   }
   if (name === "jobs" || name === "fg" || name === "bg") return runJobBuiltin(name, args, fail, print);
+  if (name === "bashroom") {
+    if (args.length > 0) throw fail("takes no arguments", 2, args);
+    return runBashroom(file, line, fail);
+  }
   if (name === "wait") {
     if (args.length > 0) throw fail("arguments are not supported yet; wait waits for all", 2, args);
     // The first failure is thrown; the others go to the standard error.
@@ -1382,11 +1386,122 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
   }
 }
 
+// bashroom (PLAN 5.44): a real interactive bash, with the terminal as it is.
+// The rc file that ShlJS gives it reads ~/.bashrc and the functions and
+// aliases of the room before, writes down the environment (start), and when
+// bash ends writes the environment (env, last), the working directory (pwd)
+// and the functions and aliases (defs) in $SHLJS_ROOM. The environment is
+// NAME=value ending with NUL each, from compgen -e: the env of macOS has no
+// -0 (M1, shima3/shljs#230). On Windows ($OSTYPE msys or cygwin) the PATH
+// and the working directory are written in the form of Windows (cygpath).
+const ROOM_RC = `# The rc file of bashroom (ShlJS, PLAN 5.44).
+[ -f ~/.bashrc ] && . ~/.bashrc
+[ -f "$SHLJS_ROOM/defs" ] && . "$SHLJS_ROOM/defs"
+# Git Bash says msys here, and cygwin in the CI of GitHub (windows-latest).
+__shljs_windows() { case "$OSTYPE" in msys*|cygwin*) return 0;; esac; return 1; }
+__shljs_env() {
+  local n
+  for n in $(compgen -e); do
+    if [ "$n" = PATH ] && __shljs_windows; then
+      printf '%s=%s\\0' "$n" "$(cygpath -w -p "$PATH")"
+    else
+      printf '%s=%s\\0' "$n" "\${!n}"
+    fi
+  done
+}
+__shljs_leave() {
+  { declare -f; alias -p; } > "$SHLJS_ROOM/defs"
+  if __shljs_windows; then cygpath -m "$PWD"; else printf '%s\\n' "$PWD"; fi > "$SHLJS_ROOM/pwd"
+  __shljs_env > "$SHLJS_ROOM/env"
+}
+__shljs_env > "$SHLJS_ROOM/start"
+trap __shljs_leave EXIT
+`;
+// The folder of the room: one for the process, removed when it ends.
+let roomDir = null;
+// The bash of the room: the first bash in the PATH; on Windows that of Git
+// Bash (the folder of msys-2.0.dll), not the bash.exe of WSL.
+function findBash() {
+  if (windows) {
+    const d = msysBinDir();
+    return d && existsSync(join(d, "bash.exe")) ? join(d, "bash.exe") : null;
+  }
+  for (const d of (process.env.PATH ?? "").split(delimiter)) {
+    if (!d) continue;
+    const p = join(d, "bash");
+    try {
+      if (statSync(p).isFile()) {
+        accessSync(p, fsConstants.X_OK);
+        return p;
+      }
+    } catch {
+      // Not here: the next folder.
+    }
+  }
+  return null;
+}
+const readEnvFile = (path) => new Map(readFileSync(path, "utf8").split("\0").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+// The names that bash sets itself, or that ShlJS gives it.
+const ROOM_KEEP = new Set(["SHLVL", "_", "PWD", "OLDPWD", "SHLJS_ROOM"]);
+async function runBashroom(file, line, fail) {
+  const bash = findBash();
+  if (!bash) throw fail("bash: command not found", 127, []);
+  if (roomDir === null) {
+    roomDir = mkdtempSync(join(tmpdir(), "shljs-room-"));
+    writeFileSync(join(roomDir, "rc"), ROOM_RC);
+    const made = roomDir;
+    process.on("exit", () => rmSync(made, { recursive: true, force: true }));
+  }
+  // bash of Git Bash takes C:/... but not C:\... in these.
+  const at = (f) => join(roomDir, f).replaceAll("\\", "/");
+  for (const f of ["start", "env", "pwd"]) rmSync(at(f), { force: true });
+  const p = await prepare(file, line, [[[new Value(bash), "--rcfile", at("rc"), "-i"], []]], null);
+  p.stages[0].env = { SHLJS_ROOM: at(""), BASH_SILENCE_DEPRECATION_WARNING: "1" };
+  let error = null;
+  try {
+    await execute(p);
+  } catch (e) {
+    error = e;
+  }
+  // The status that bash ends with is not a failure, but a bash that did
+  // not start is.
+  if (!existsSync(at("start"))) throw error ?? fail("bash did not read the rc file of ShlJS", 1, []);
+  if (!existsSync(at("env")) || !existsSync(at("pwd"))) {
+    process.stderr.write("shljs: bashroom: bash ended without writing its state (by exec, a signal, or a trap on EXIT of your own); nothing came back\n");
+    return;
+  }
+  // The environment variables set, changed or unset in the room; not what
+  // ~/.bashrc set, and not those that Git Bash wrote in its own form.
+  const start = readEnvFile(at("start"));
+  const end = readEnvFile(at("env"));
+  for (const [n, value] of end) if (!ROOM_KEEP.has(n) && start.get(n) !== value) process.env[n] = value;
+  for (const n of start.keys()) if (!ROOM_KEEP.has(n) && !end.has(n)) delete process.env[n];
+  // The working directory, as cd sets it.
+  const dir = readFileSync(at("pwd"), "utf8").replace(/\n$/, "");
+  const store = cwdStore.getStore();
+  if (store) {
+    store.dir = dir;
+    return;
+  }
+  const before = process.cwd();
+  if (resolve(dir) === before) return;
+  try {
+    process.chdir(dir);
+  } catch (e) {
+    process.stderr.write(`shljs: bashroom: ${dir}: ${e.message}\n`);
+    return;
+  }
+  if (!windows) {
+    process.env.OLDPWD = before;
+    process.env.PWD = process.cwd();
+  }
+}
+
 // The aliases (PLAN 5.18): name -> {words, shown}. words are what replace
 // the first word: strings (literal words) and Values; shown is the
 // definition as alias prints it.
 const aliases = new Map();
-const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env"]);
+const BUILTIN_NAMES = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env", "bashroom"]);
 const ALIAS_NAME = /^[^\s=/'"`$\\|&;<>()]+$/;
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 // A word as a shell would read it back: quoted unless it is plain (PLAN

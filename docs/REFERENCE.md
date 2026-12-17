@@ -460,13 +460,13 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 ## 10. Built-in commands
 
 `cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias`, `unalias`,
-`builtin` and `env`.
+`builtin`, `env` and `bashroom`.
 
 - `jobs` and `alias` without definitions can be in a pipeline and take
   redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`), but cannot end
   in `&`.
-- `export`, `exit`, `wait`, `fg`, `bg`, `unalias` and `alias` that defines
-  change the state of ShlJS, and cannot be in a pipeline, take
+- `export`, `exit`, `wait`, `fg`, `bg`, `unalias`, `alias` that defines
+  and `bashroom` change the state of ShlJS, and cannot be in a pipeline, take
   redirections or end in `&`. In a pipeline or with `&`, bash runs them
   in a subshell, where they would change nothing, but ShlJS runs them in
   its own process, where they would; a redirection is refused with them
@@ -504,10 +504,31 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   first of them (in the order they started); the other failures are
   written to the standard error. It takes no arguments yet.
 - `alias` and `unalias`: 13. `jobs`, `fg` and `bg`: 15.
+- `bashroom` (it takes no arguments) enters a real interactive bash, with
+  the terminal as it is: its line editing, history, completion, Ctrl-C,
+  job control and full-screen commands are those of bash. When bash ends
+  (`exit` or Ctrl-D), its working directory becomes that of ShlJS, and the
+  environment variables that were set, changed or unset in it go into
+  `process.env`; what `~/.bashrc` sets does not. Its functions and aliases
+  come back the next time `bashroom` enters bash. Variables that were not
+  exported, `set` and `shopt` options and jobs left in bash do not come
+  back, and nothing does when bash ends by `exec` or a signal, or when a
+  `trap ... EXIT` of your own in the room replaces that of ShlJS. The status
+  that bash ends with is not a failure; only a bash that cannot start is
+  (`bashroom: bash: command not found`, status 127).
+  - The bash is the first `bash` in the `PATH` (macOS and Linux), or the
+    `bash.exe` of Git Bash in the `PATH` (Windows; not the `bash.exe` of
+    WSL).
+  - `bashroom` gives bash `--rcfile` and `-i`, and the environment variables
+    `SHLJS_ROOM` (a temporary folder of ShlJS) and
+    `BASH_SILENCE_DEPRECATION_WARNING=1`. The rc file reads `~/.bashrc`.
+  - Job control in the room is that of bash: Ctrl-C and Ctrl-Z work there
+    without the helper (15) too, on macOS and Linux.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93).
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44;
+shima3/shljs#230.
 
 ## 11. await
 
@@ -768,7 +789,8 @@ and PowerShell.
   Ctrl-D or Ctrl-Z alone (Enter after it). An external command that reads
   the console ends as that command does (Node.js does not end on Ctrl-Z).
 - There are no signals and no job control. External commands in a pipeline
-  are joined by ShlJS, which passes the bytes on.
+  are joined by ShlJS, which passes the bytes on. In `bashroom` (10),
+  Ctrl-Z does nothing.
 - Glob (section 20) separates names with `/` only: write `C:/Users/*`, not
   `C:\Users\*` (there `\` keeps the next character as it is). A pattern of
   Git Bash (`/c/Users/*`) is read through the conversion of `cd`, and the
@@ -777,7 +799,7 @@ and PowerShell.
   line is at most 32767 characters on Windows: for many names, pass them
   through a pipe (`$ glob 'build/*.o' | xargs rm`).
 
-**Why:** PLAN 5.3, 5.8 (as of 4c86a93), 6; shima3/shljs#1–#4, #59, #60.
+**Why:** PLAN 5.3, 5.8 (as of 4c86a93), 6, 5.44; shima3/shljs#1–#4, #59, #60.
 
 ## 17. The browser runtime and its server
 
@@ -809,7 +831,8 @@ export `greet`, as a page has no interactive mode.
 
 In the page, the stages of external commands that follow each other go to
 the server in one request, and command functions run in the browser. The
-built-ins are `cd`, `export`, `wait` and `env` (to show it). Output without
+built-ins are `cd`, `export`, `wait` and `env` (to show it); `bashroom` is
+an error, as the page has no terminal. Output without
 a redirection goes to `console.log` and `console.error`. Command functions
 or `<$` feeding an external command, file redirections of command
 functions, aliases and job control are not made. A `~` at the start of a
@@ -855,8 +878,8 @@ JavaScript) are a board that several browsers draw on. Both take
 the addresses, `ADDR:PORT` or `NAME:PORT` on one; they print the URLs to
 open. See their READMEs.
 
-**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39, 5.40, 5.43;
-shima3/shljs#53, #66, #68–#74.
+**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39, 5.40, 5.43,
+5.44; shima3/shljs#53, #66, #68–#74.
 
 ## 18. Editors
 

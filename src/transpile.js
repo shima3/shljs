@@ -510,7 +510,7 @@ class Scanner {
   }
 }
 
-const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env"]);
+const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env", "bashroom"]);
 // A quoted name is an external command, also that of a built-in (PLAN 5.22).
 const isBuiltin = (w) => w.type === "literal" && !w.quoted && BUILTINS.has(w.text);
 // `alias -f NAME...` (PLAN 5.18): each NAME as NAME=${NAME}.
@@ -882,6 +882,11 @@ function checkBuiltin(sc, words, st, stages, pos, background) {
   // cd changes the working directory of its stage there (PLAN 5.21), and
   // env runs a command.
   if (name === "cd" || name === "env") return;
+  // bashroom (PLAN 5.44): a page has no terminal.
+  if (name === "bashroom") {
+    if (sc.browser) throw sc.error("bashroom is not made in the browser runtime, as the page has no terminal", pos);
+    if (words.length > 1) throw sc.error("bashroom takes no arguments", pos);
+  }
   if (aliasF(words)) {
     const names = words.slice(2);
     if (names.length === 0) throw sc.error("alias -f needs the names of command functions", pos);
