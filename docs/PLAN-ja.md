@@ -1773,7 +1773,7 @@ bash ユーザーが対話型で bash の文法を全部使えるように、本
   3. そのときの環境変数を書き留める（下の差のもと）。
   4. 出るとき（`trap EXIT`）に、環境変数、作業フォルダ、関数と別名を一時フォルダに書く。
   - 環境変数は `compgen -e` で名前を出し、`NUL` で区切って書く。macOS の `env` には `-0` がない（M1）。
-  - Windows（`$OSTYPE` が `msys`）では、作業フォルダを `pwd -W`（`C:/Users/...` の形）で書き、`PATH` を `cygpath -w -p` で Windows の形にして書く。
+  - Windows（`$OSTYPE` が `msys` か `cygwin`。Git Bash の bash は、S5 では `msys`、GitHub の CI では `cygwin` と言った）では、作業フォルダを `cygpath -m`（`C:/Users/...` の形）で書き、`PATH` を `cygpath -w -p` で Windows の形にして書く。
   - プロンプトのたびには書かない。出るときだけ書けば足り、Windows でプロンプトごとに `cygpath` を走らせる待ちもない。
 - 持ち帰るもの：
   - 作業フォルダ：ShlJS の作業フォルダにする（`process.chdir`）。macOS と Linux では、`cd` と同じく `PWD` と `OLDPWD` も変える。

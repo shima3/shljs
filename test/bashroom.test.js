@@ -84,7 +84,9 @@ test("bashroom takes no arguments, does not go in a pipeline, and is not in the 
 // On Windows, Path is the name of PATH in process.env; the test of no bash
 // above sets PATH, which is the same name there.
 if (windows) test("the bash of the room on Windows is that of Git Bash", () => {
-  const r = run("$ bashroom\n", "echo $OSTYPE\nexit\n");
+  // Git Bash says msys on S5, and cygwin in the CI of GitHub.
+  const r = run("$ bashroom\nconsole.log(process.cwd());\n", "echo $OSTYPE\ncd sub\nexit\n");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "msys");
+  assert.match(r.stdout, /^(msys|cygwin)\r?\n/);
+  assert.equal(r.stdout.split(/\r?\n/)[1], join(base, "sub"));
 });

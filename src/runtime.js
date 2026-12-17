@@ -1392,15 +1392,17 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
 // bash ends writes the environment (env, last), the working directory (pwd)
 // and the functions and aliases (defs) in $SHLJS_ROOM. The environment is
 // NAME=value ending with NUL each, from compgen -e: the env of macOS has no
-// -0 (M1, shima3/shljs#230). On Windows (msys) the PATH and the working
-// directory are written in the form of Windows.
+// -0 (M1, shima3/shljs#230). On Windows ($OSTYPE msys or cygwin) the PATH
+// and the working directory are written in the form of Windows (cygpath).
 const ROOM_RC = `# The rc file of bashroom (ShlJS, PLAN 5.44).
 [ -f ~/.bashrc ] && . ~/.bashrc
 [ -f "$SHLJS_ROOM/defs" ] && . "$SHLJS_ROOM/defs"
+# Git Bash says msys here, and cygwin in the CI of GitHub (windows-latest).
+__shljs_windows() { case "$OSTYPE" in msys*|cygwin*) return 0;; esac; return 1; }
 __shljs_env() {
   local n
   for n in $(compgen -e); do
-    if [ "$n" = PATH ] && [ "$OSTYPE" = msys ]; then
+    if [ "$n" = PATH ] && __shljs_windows; then
       printf '%s=%s\\0' "$n" "$(cygpath -w -p "$PATH")"
     else
       printf '%s=%s\\0' "$n" "\${!n}"
@@ -1409,7 +1411,7 @@ __shljs_env() {
 }
 __shljs_leave() {
   { declare -f; alias -p; } > "$SHLJS_ROOM/defs"
-  if [ "$OSTYPE" = msys ]; then pwd -W; else printf '%s\\n' "$PWD"; fi > "$SHLJS_ROOM/pwd"
+  if __shljs_windows; then cygpath -m "$PWD"; else printf '%s\\n' "$PWD"; fi > "$SHLJS_ROOM/pwd"
   __shljs_env > "$SHLJS_ROOM/env"
 }
 __shljs_env > "$SHLJS_ROOM/start"
