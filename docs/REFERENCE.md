@@ -512,7 +512,8 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   `process.env`; what `~/.bashrc` sets does not. Its functions and aliases
   come back the next time `bashroom` enters bash. Variables that were not
   exported, `set` and `shopt` options and jobs left in bash do not come
-  back, and nothing does when bash ends by `exec` or a signal. The status
+  back, and nothing does when bash ends by `exec` or a signal, or when a
+  `trap ... EXIT` of your own in the room replaces that of ShlJS. The status
   that bash ends with is not a failure; only a bash that cannot start is
   (`bashroom: bash: command not found`, status 127).
   - The bash is the first `bash` in the `PATH` (macOS and Linux), or the
@@ -521,6 +522,8 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   - `bashroom` gives bash `--rcfile` and `-i`, and the environment variables
     `SHLJS_ROOM` (a temporary folder of ShlJS) and
     `BASH_SILENCE_DEPRECATION_WARNING=1`. The rc file reads `~/.bashrc`.
+  - Job control in the room is that of bash: Ctrl-C and Ctrl-Z work there
+    without the helper (15) too, on macOS and Linux.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 

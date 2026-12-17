@@ -1467,7 +1467,7 @@ async function runBashroom(file, line, fail) {
   // not start is.
   if (!existsSync(at("start"))) throw error ?? fail("bash did not read the rc file of ShlJS", 1, []);
   if (!existsSync(at("env")) || !existsSync(at("pwd"))) {
-    process.stderr.write("shljs: bashroom: bash ended without writing its state (by exec or a signal); nothing came back\n");
+    process.stderr.write("shljs: bashroom: bash ended without writing its state (by exec, a signal, or a trap on EXIT of your own); nothing came back\n");
     return;
   }
   // The environment variables set, changed or unset in the room; not what

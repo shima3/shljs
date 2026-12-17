@@ -66,7 +66,7 @@ test("bashroom without bash, and after exec (PLAN 5.44)", () => {
   const gone = run('$ bashroom\nconsole.log("after", process.cwd() === ' + JSON.stringify(base) + ");\n", "cd sub\nexec true\n");
   assert.equal(gone.status, 0, gone.stderr);
   assert.equal(gone.stdout.trim(), "after true");
-  assert.match(gone.stderr, /bashroom: bash ended without writing its state \(by exec or a signal\); nothing came back/);
+  assert.match(gone.stderr, /bashroom: bash ended without writing its state \(by exec, a signal, or a trap on EXIT of your own\); nothing came back/);
 });
 
 test("bashroom takes no arguments, does not go in a pipeline, and is not in the browser runtime (PLAN 5.44)", () => {
