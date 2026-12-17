@@ -541,8 +541,9 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // source). items is a list of {op, stages}: op is null for the first, else
 // "&&", "||" or ";" before it; stages is the pipeline, as {words, redirs}
 // each. background is true for a `&` at the end. A word is {type:
-// "literal", text}, {type: "expr", text}, {type: "template", text} or, in
-// `export NAME=${...}`, {type: "assign", name, value}. The `NAME=value` words
+// "literal", text}, {type: "expr", text}, {type: "template", text},
+// {type: "home"} (a `~`, PLAN 5.43) or, in `export NAME=${...}`, {type:
+// "assign", name, value}. The `NAME=value` words
 // at the beginning of a stage (PLAN 5.12) are in its env, as {name, value}
 // with value a word. A redirection is {fd, op, target, at}: op is "<",
 // ">", ">>", "<$", ">$" or ">&" (2>&1, with target 1); target is a word, or
@@ -624,12 +625,17 @@ function parseCommandLine(sc, pos) {
     if (k < 0) throw sc.error("NAME=value needs a command after it; to set an environment variable, write export NAME=value or env.NAME = value", at);
     stages.push({ words: words.slice(k), env: words.slice(0, k).map(({ name, value }) => ({ name, value })), redirs, at });
   };
+  // The built-in that the words so far begin with (after `builtin`), or null.
+  const headHere = () => {
+    const at0 = words.length > 1 && isBuiltin(words[0]) && words[0].text === "builtin" ? 1 : 0;
+    return words.length > at0 && isBuiltin(words[at0]) ? words[at0].text : null;
+  };
   const addSpecial = (value, at) => {
     // `export NAME=${...}` (PLAN 5.4), `alias NAME=${...}` (5.18), and
     // `NAME=${...}` before a command (5.12).
     // (`builtin export NAME=${...}` too, PLAN 5.21.)
+    const head = headHere();
     const at0 = words.length > 1 && isBuiltin(words[0]) && words[0].text === "builtin" ? 1 : 0;
-    const head = words.length > at0 && isBuiltin(words[at0]) ? words[at0].text : null;
     const exporting = head === "export" || head === "alias" || (head === "env" && envCommandAt(words.slice(at0)) === words.length - at0);
     const m = word && !word.quoted && word.value.type === "literal" && (head === "alias" ? /^([^\s=]+)=$/ : /^([A-Za-z_][A-Za-z0-9_]*)=$/).exec(word.value.text);
     if (m && (exporting || beforeCommand()) && !pending) {
@@ -787,6 +793,19 @@ function parseCommandLine(sc, pos) {
     if (c === "(" || c === ")") {
       throw sc.error(`'${c}' in a command line is not supported; quote it to pass it as text`, i);
     }
+    // `~` alone or before `/`, at the start of a word or just after the `=`
+    // of `NAME=` before a command or after export, is the home (PLAN 5.43):
+    // a value joined with the rest of the word, as ${...}.
+    if (c === "~" && /^[\s;|&<>/]?$/.test(src[i + 1] ?? "")) {
+      const afterAssign = word && !word.quoted && word.value.type === "literal" && /^[A-Za-z_][A-Za-z0-9_]*=$/.test(word.value.text)
+        && !pending && (beforeCommand() || headHere() === "export");
+      if (!word || afterAssign) {
+        if (sc.browser) throw sc.error("~ is not made in the browser runtime, as the page does not know the home of the server; write ${env.HOME} if the server shows HOME, or quote it ('~') to pass it as text", i);
+        addSpecial({ type: "home" }, i);
+        i++;
+        continue;
+      }
+    }
     addLiteral(c, i);
     i++;
   }
@@ -908,6 +927,7 @@ function stageTemplate(st) {
 const wordCode = (w, line) => {
   if (w.type === "assign") return `__shljs.assign(${JSON.stringify(w.name)}, ${wordCode(w.value, line)})`;
   if (w.type === "literal") return JSON.stringify(w.text);
+  if (w.type === "home") return "__shljs.v(__shljs.home())";
   // One string (PLAN 5.36); the values are Values, to tell them from text.
   if (w.type === "join") return `__shljs.joined(__shljs_file, ${line}, ${joinParts(w, false)}, ${JSON.stringify(w.text)})`;
   // A mark, which transpile puts back, noting where it went for the source
@@ -919,7 +939,7 @@ const wordCode = (w, line) => {
 
 // The parts of a joined word as an array: text, and Values. With pat, the
 // text is as glob takes it, with \ before the quoted wildcards.
-const joinParts = (w, pat) => `[${w.parts.map((p) => (p.type === "literal" ? JSON.stringify(pat ? p.pat : p.text) : p.type === "expr" ? wordCode(p) : `__shljs.v(${wordCode(p)})`)).join(", ")}]`;
+const joinParts = (w, pat) => `[${w.parts.map((p) => (p.type === "literal" ? JSON.stringify(pat ? p.pat : p.text) : p.type === "expr" || p.type === "home" ? wordCode(p) : `__shljs.v(${wordCode(p)})`)).join(", ")}]`;
 
 // The JavaScript for a command line. how(name) tells how a name is declared
 // where it stands (see scope.js).

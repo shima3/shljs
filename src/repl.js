@@ -332,12 +332,17 @@ async function feed(input, buffering, setReady) {
 // The file names that complete the last word of line: [names, word].
 export function completeFile(line) {
   const word = /[^\s'"]*$/.exec(line)[0];
+  // A `~` alone becomes `~/`, as in bash (M1's review, #229).
+  if (word === "~") return [["~/"], word];
   const slash = word.lastIndexOf("/");
   const dir = slash < 0 ? "" : word.slice(0, slash + 1);
   const start = word.slice(slash + 1);
+  // `~/` at the start is the home, as on the command line (PLAN 5.43); the
+  // names keep the `~`, as in bash.
+  const read = dir.startsWith("~/") ? runtime.home() + dir.slice(1) : dir === "" ? "." : dir;
   let entries;
   try {
-    entries = readdirSync(dir === "" ? "." : dir, { withFileTypes: true });
+    entries = readdirSync(read, { withFileTypes: true });
   } catch {
     return [[], word];
   }

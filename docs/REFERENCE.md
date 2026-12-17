@@ -269,6 +269,19 @@ shljs), and needs no entry in `package.json`.
   of `tmpdir()` and `join()`. A promise is an error too (an `await`
   forgotten). `NAME=a${x}` before a command and after `export` is a value
   joined so too.
+- `~` at the start of a word, outside quotes, alone or before `/`, is the
+  home directory: `$ cd ~/src`, `$ ls ~`, `> ~/log`, `$ ~/bin/tool`. It is
+  the value of `HOME`, or `os.homedir()` without it, as for `cd` with no
+  argument; on Windows in the form `C:/Users/...`, whether `HOME` is
+  `/c/Users/...` (Git Bash) or `C:\Users\...`. It is a value joined with
+  the rest of the word (as `${...}`), so `~/src/*.js` is a pattern and a
+  `*` in the name of the home is not. `NAME=~/x` before a command and
+  after `export` takes it too, just after `=`. Elsewhere `~` stays as it
+  is: in quotes (`"~"`), after `\`, in a value, inside a word (`a~b`,
+  `--prefix=~/x`, `PATH=~/a:~/b` after the `:`), and in `~user`, `~+` and
+  `~-`, which are not made. In the browser runtime (17) it is an error.
+  The interactive mode completes `~/` with the names in the home, and
+  leaves `~` on the line.
 - `'...'` and `"..."` are quotes; `${...}` in `"..."` is not expanded. In
   `"..."`, `\` works only before `"`, `\`, `$`, `` ` `` and a newline, as in
   bash, and stays before other characters (`printf "%s\n"`). Outside quotes,
@@ -284,7 +297,7 @@ shljs), and needs no entry in `package.json`.
   `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
   the syntax of sh, which ShlJS does not take.
 
-**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93), 5.29, 5.36; the value `undefined` is open (PLAN 6).
+**Why:** PLAN 3.5, 5.1, 5.4, 5.12 (as of 4c86a93), 5.29, 5.36, 5.43; the value `undefined` is open (PLAN 6).
 
 ## 6. Redirections
 
@@ -346,6 +359,7 @@ try {
 - Lines are read as UTF-8 (on Windows, 16), without `\n` or `\r\n` at
   their ends; a last line without a newline is a line.
 - A line has one `>$` at most.
+- `~` at the start of the file is the home directory (`> ~/log`, 5).
 - A pattern as the file (`> out*.txt`, `< *.log`) must give one name; none
   or two or more are an error (`ambiguous redirect`, status 1).
 - `>$ name` assigns to the variable if a scope that the line sees declares
@@ -373,7 +387,7 @@ $ git pull >$ [first, ...]               // the first line; the rest read and dr
   (`$ grep -c x f >$ [n] && echo ${n}`); a pipeline that does not run
   (after `&&` or `||`) sets nothing.
 
-**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93), 5.29, 5.36.
+**Why:** PLAN 3.6, 5.2, 5.11 (as of 4c86a93), 5.29, 5.36, 5.43.
 
 ## 7. Between the stages of a pipeline
 
@@ -798,7 +812,9 @@ the server in one request, and command functions run in the browser. The
 built-ins are `cd`, `export`, `wait` and `env` (to show it). Output without
 a redirection goes to `console.log` and `console.error`. Command functions
 or `<$` feeding an external command, file redirections of command
-functions, aliases and job control are not made.
+functions, aliases and job control are not made. A `~` at the start of a
+word (5) is an error, as the page does not know the home of the server;
+write `${env.HOME}` if the server shows `HOME`.
 
 What the server runs:
 
@@ -839,7 +855,7 @@ JavaScript) are a board that several browsers draw on. Both take
 the addresses, `ADDR:PORT` or `NAME:PORT` on one; they print the URLs to
 open. See their READMEs.
 
-**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39, 5.40;
+**Why:** PLAN 5.14, 5.24, 5.26, 5.27, 5.28 (as of 4c86a93), 5.34, 5.39, 5.40, 5.43;
 shima3/shljs#53, #66, #68–#74.
 
 ## 18. Editors
