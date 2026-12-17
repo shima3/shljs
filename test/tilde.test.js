@@ -94,6 +94,7 @@ test("the interactive mode completes ~/ in the home (PLAN 5.43)", () => {
   try {
     assert.deepEqual(completeFile("$ ls ~/a"), [["~/a.txt"], "~/a"]);
     assert.deepEqual(completeFile("$ cat ~/b").at(0), ["~/b.txt"]);
+    assert.deepEqual(completeFile("$ ls ~"), [["~/"], "~"]);
   } finally {
     if (saved === undefined) delete process.env.HOME;
     else process.env.HOME = saved;
