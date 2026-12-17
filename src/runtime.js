@@ -1515,6 +1515,20 @@ function joinText(file, line, parts, text, put = (x) => x) {
   }).join("");
 }
 export const joined = (file, line, parts, text) => joinText(file, line, parts, text);
+// The home for a `~` at the start of a word (PLAN 5.43): HOME, or
+// homedir() without it, as for cd with no argument. On Windows, in the form
+// C:/Users/..., also from the HOME of Git Bash (/c/Users/...). Worked out
+// once for each value of HOME, since windowsPath may run cygpath.
+let homeFor = null;
+let homeIs = "";
+export function home() {
+  const h = process.env.HOME ?? homedir();
+  if (h !== homeFor) {
+    homeFor = h;
+    homeIs = windows ? windowsPath(h).replaceAll("\\", "/") : h;
+  }
+  return homeIs;
+}
 // The same with a wildcard written outside quotes: a pattern word, where
 // the values are text (with \ before their wildcards). On Windows, a \ in
 // a value is a /, as a path of tmpdir() and join() has it: glob takes \

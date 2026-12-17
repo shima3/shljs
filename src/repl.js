@@ -335,9 +335,12 @@ export function completeFile(line) {
   const slash = word.lastIndexOf("/");
   const dir = slash < 0 ? "" : word.slice(0, slash + 1);
   const start = word.slice(slash + 1);
+  // `~/` at the start is the home, as on the command line (PLAN 5.43); the
+  // names keep the `~`, as in bash.
+  const read = dir.startsWith("~/") ? runtime.home() + dir.slice(1) : dir === "" ? "." : dir;
   let entries;
   try {
-    entries = readdirSync(dir === "" ? "." : dir, { withFileTypes: true });
+    entries = readdirSync(read, { withFileTypes: true });
   } catch {
     return [[], word];
   }
