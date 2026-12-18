@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the folder of one debugging session (docs/PLAN-ja.md 5.37, stage 2;
 # README.md, "Debugging tasks").
-#   ./setup-debug.sh D1|D2|...|D9|D6f n|shljs|zx DIR
+#   ./setup-debug.sh D1|D2|...|D9|D6f n|shljs|zx|bashroom DIR
 # DIR gets the app with the planted mistake (server.js, server.shljs or
 # server.mjs for zx), REPORT.md (the symptom, the same for all), TASKS.md
 # (what the app does: tasks 1 to 4), the shown tests of tasks 1 to 4, and
@@ -18,25 +18,47 @@
 # it, the operating system of this machine. EMIT=yes (shljs only): no
 # REFERENCE.md, but server.emit.js, what shljs --emit prints for
 # server.shljs (PLAN 5.37, the D4 round with the emitted JavaScript).
+# bashroom: the ShlJS version whose command lines are bashroom lines (PLAN
+# 5.37, the debugging round in bashroom), D1 to D4; its REFERENCE.md is
+# REFERENCE_FILE (debug/REFERENCE-bashroom.md by default), not sections.
+# REFERENCE_FILE (shljs or bashroom): a file put as REFERENCE.md as it is,
+# in place of the sections. SHLJS_FROM=git: ShlJS from GitHub at the
+# commit SHLJS_COMMIT (npm install github:shima3/shljs#SHA), so that every
+# session and machine has the same ShlJS (the user's choice, 2026-12-18).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 case "${1-}" in D[1-9] | D6f) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2 ;; esac
-case "${2-}" in n|shljs|zx) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2 ;; esac
+case "${2-}" in n|shljs|zx|bashroom) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx|bashroom DIR" >&2; exit 2 ;; esac
 bug=$1 way=$2 dir=${3-}
-[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2; }
+[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx|bashroom DIR" >&2; exit 2; }
+# ShlJS is installed for shljs and bashroom.
+uses_shljs=no
+case $way in shljs|bashroom) uses_shljs=yes ;; esac
 [ -e "$dir" ] && { echo "$0: $dir is there already" >&2; exit 2; }
 sections=${REFERENCE_SECTIONS:-1 2 4 5 6 7 8 10 11}
 case "$sections" in *[!0-9\ ]*) echo "$0: REFERENCE_SECTIONS are numbers, such as \"1 2 5\"" >&2; exit 2 ;; esac
 from=${SHLJS_FROM:-npm}
+case "$from" in
+  npm|checkout) ;;
+  git) case "${SHLJS_COMMIT-}" in "" | *[!0-9a-f]*) echo "$0: SHLJS_FROM=git needs SHLJS_COMMIT, the SHA of a commit (hex)" >&2; exit 2 ;; esac ;;
+  *) echo "$0: SHLJS_FROM is npm, checkout or git" >&2; exit 2 ;;
+esac
 emit=${EMIT:-no}
 case "$emit" in no) ;; yes) [ "$way" = shljs ] || { echo "$0: EMIT=yes is for shljs only" >&2; exit 2; } ;; *) echo "$0: EMIT is yes or no" >&2; exit 2 ;; esac
+reference=${REFERENCE_FILE-}
+[ "$way" = bashroom ] && [ -z "$reference" ] && reference=$here/debug/REFERENCE-bashroom.md
+if [ -n "$reference" ]; then
+  [ "$uses_shljs" = yes ] || { echo "$0: REFERENCE_FILE is for shljs and bashroom" >&2; exit 2; }
+  [ -f "$reference" ] || { echo "$0: no file $reference" >&2; exit 2; }
+  reference=$(cd "$(dirname "$reference")" && pwd)/$(basename "$reference")
+fi
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 case "$dir/" in "$repo"/*) rmdir "$dir"; echo "$0: $dir is in the repository" >&2; exit 2 ;; esac
 
 file=server.js
-[ "$way" = shljs ] && file=server.shljs
+[ "$uses_shljs" = yes ] && file=server.shljs
 [ "$way" = zx ] && file=server.mjs
 [ -f "$here/debug/$bug/$way/$file" ] || { rmdir "$dir"; echo "$0: no $way version of $bug" >&2; exit 2; }
 cp "$here/debug/$bug/$way/$file" "$dir/$file"
@@ -90,7 +112,7 @@ fi
 
 shljs=none
 commit=
-if [ "$way" = shljs ] && [ "$from" = checkout ]; then
+if [ "$uses_shljs" = yes ] && [ "$from" = checkout ]; then
   commit=$(git -C "$repo" rev-parse --short HEAD)
   tgz="$(dirname "$dir")/$(basename "$dir").shljs.tgz"
   tmp=$(mktemp -d)
@@ -98,7 +120,10 @@ if [ "$way" = shljs ] && [ "$from" = checkout ]; then
   mv "$tmp/$name" "$tgz"
   rmdir "$tmp"
   (cd "$dir" && npm install --no-audit --no-fund --silent "$tgz")
-elif [ "$way" = shljs ]; then
+elif [ "$uses_shljs" = yes ] && [ "$from" = git ]; then
+  commit=$SHLJS_COMMIT
+  (cd "$dir" && npm install --no-audit --no-fund --silent "github:shima3/shljs#$SHLJS_COMMIT")
+elif [ "$uses_shljs" = yes ]; then
   (cd "$dir" && npm install --no-audit --no-fund --silent "@shima3/shljs@${SHLJS_VERSION:-latest}")
 fi
 # zx from npm, the version of package.json; not with ZX_INSTALL=no
@@ -108,12 +133,15 @@ if [ "$way" = zx ] && [ "${ZX_INSTALL-}" != no ]; then
   (cd "$dir" && npm install --no-audit --no-fund --silent)
   zx=$(node -p 'require(process.argv[1]).version' "$dir/node_modules/zx/package.json")
 fi
-if [ "$way" = shljs ]; then
+if [ "$uses_shljs" = yes ]; then
   sed -i.bak 's|^//   node server.js \[PORT \[DATA\]\]|//   shljs server.shljs [PORT [DATA]]|' "$dir/$file"
   rm "$dir/$file.bak"
   if [ "$emit" = yes ]; then
     (cd "$dir" && node_modules/.bin/shljs --emit server.shljs > server.emit.js)
     sections=none
+  elif [ -n "$reference" ]; then
+    cp "$reference" "$dir/REFERENCE.md"
+    sections="file $(basename "$reference")"
   else
     awk -v keep=" $sections " '
       NR == 1 { print; print ""; print "This copy has only the sections of the reference that this work needs: " substr(keep, 2, length(keep) - 2) "."; print "A number in brackets, such as (13), may name a section that is not here."; print ""; next }
@@ -135,7 +163,7 @@ cat > "$record" <<JSON
   "zx": "$zx",
   "os": "$(uname -sr)",
   "model": "${MODEL:-}",
-  "reference_sections": "$([ "$way" = shljs ] && echo "$sections" || echo none)",
+  "reference_sections": "$([ "$uses_shljs" = yes ] && echo "$sections" || echo none)",
   "emit": "$emit",
   "missing": "$missing",
   "grep_of_path": "$(command grep --version 2>&1 | head -1 | sed 's/["\\]/ /g')",

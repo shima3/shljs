@@ -755,6 +755,26 @@ described in REFERENCE.md.", put as:
 > the JavaScript that it becomes, printed by `node_modules/.bin/shljs
 > --emit server.shljs`; read it to see what the command lines do.
 
+For ShlJS with bashroom lines (`SHLJS_FROM=git SHLJS_COMMIT=SHA
+./setup-debug.sh D1 bashroom DIR`, D1 to D4: the ShlJS version whose
+command lines are bashroom lines, debug/base/bashroom; REFERENCE.md is
+debug/REFERENCE-bashroom.md, only what bashroom lines need; PLAN 5.37, the
+debugging round in bashroom), the ShlJS prompt with its third sentence put
+as:
+
+> It is a ShlJS script: JavaScript in which `$ bashroom ...` lines run
+> commands of bash, described in REFERENCE.md.
+
+and its fifth, "Find the cause and fix it in server.shljs, in ShlJS,
+running commands with command lines (`$ ...`), not with
+`node:child_process`.", put as:
+
+> Find the cause and fix it in server.shljs, running commands with
+> `$ bashroom ...` lines, not with `node:child_process`.
+
+`check-debug.sh` tells a bashroom folder by a bashroom line in its
+server.shljs (or `WAY=bashroom`), and judges it against debug/base/bashroom.
+
 ## Review sessions
 
 PLAN 5.37, the review experiment (M1's proposal, shima3/shljs#161; the

@@ -40,6 +40,24 @@ UNHANDLED = '''process.on("unhandledRejection", (e) => console.error(e));
 
 '''
 S_IMPORT = '''import { ShellError } from "shljs";'''
+# The bashroom versions (PLAN 5.37, the debugging round in bashroom): the
+# ShlJS version with bashroom lines (debug/base/bashroom, written by S5).
+B_GREP = '''      $ D=${files} H=${how} W=${word} bashroom cd "$D" && while IFS= read -r -d '' n; do a+=("$n"); done && grep -H -n $H -e "$W" -- "${a[@]}" <$ list0 >$ res'''
+B_GREP_END = '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+    // found. Any other failure (grep not on the PATH, say) throws, and the
+    // reply is cut (the catch at the end). $H is not quoted: no word when
+    // empty.
+    const list0 = nulled(names);
+    try {
+''' + B_GREP + '''
+    } catch (e) {
+      if (!(e instanceof ShellError && e.status === 1)) throw e;
+    }'''
+B_LOG_COMMENT = '''  // Task 4: GET /log?q=TEXT. When the client goes away, ">$ res" stops
+  // tail and grep; pipefail, so that a failure of tail is one of the line.
+  // Nothing with a line break in q, since no line has one.'''
+B_LOG = '''    if (q) $ L=${log} Q=${q} bashroom set -o pipefail; tail -n +1 -f "$L" | grep --line-buffered -F -e "$Q" >$ res
+    else $ L=${log} bashroom tail -n +1 -f "$L" >$ res'''
 S_IMPORT_STREAM = '''import { DataStream, ShellError } from "shljs";'''
 
 versions = {
@@ -58,6 +76,12 @@ versions = {
             (LOG_COMMENT, '''  // Task 4: GET /log?q=TEXT. When the client goes away, "> ${res}" stops
   // tail and grep.'''),
         ],
+        "bashroom": [
+            (N_LINE_BREAK, '''    const names = (await list()).filter((n) => n.endsWith(".txt"));'''),
+            (LOG_LINE_BREAK, ""),
+            (B_LOG_COMMENT, '''  // Task 4: GET /log?q=TEXT. When the client goes away, ">$ res" stops
+  // tail and grep; pipefail, so that a failure of tail is one of the line.'''),
+        ],
     },
     # D2: how grep ended is not looked at; a failure ends as a 200, as if
     # nothing were found (N 7: N123 and others, N312's handler; ShlJS 3:
@@ -68,6 +92,14 @@ versions = {
         "shljs": [(S_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files.
     try {
       $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}
+    } catch (e) {
+      if (!(e instanceof ShellError)) throw e;
+    }''')],
+        "bashroom": [(B_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. $H is not
+    // quoted: no word when empty.
+    const list0 = nulled(names);
+    try {
+''' + B_GREP + '''
     } catch (e) {
       if (!(e instanceof ShellError)) throw e;
     }''')],
@@ -106,6 +138,25 @@ versions = {
     // found.
     try {
       $ env -C ${files} grep -H -n ${how} -e ${word} -- ${names} > ${res}
+    } catch (e) {
+      if (!(e instanceof ShellError && e.status === 1)) throw e;
+    }'''),
+            ('''// stops it. A failure (zip not on the PATH, say) throws, and the reply is
+// cut (the catch at the end).''', '''// stops it.'''),
+            ('''const server = createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) text(res, 500, "error\\n");
+    else res.destroy();
+  });
+});''', '''const server = createServer(handle);'''),
+        ],
+        "bashroom": [
+            (B_GREP_END, '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
+    // found. $H is not quoted: no word when empty.
+    const list0 = nulled(names);
+    try {
+''' + B_GREP + '''
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
     }'''),
@@ -168,6 +219,11 @@ versions = {
     return res.end();''', '''    try {
       if (q) $ tail -n +1 -f ${log} | grep --line-buffered -F -e ${q} > ${res}
       else $ tail -n +1 -f ${log} > ${res}
+    } catch {}
+    return res.end();''')],
+        "bashroom": [(B_LOG + '''
+    return res.end();''', '''    try {
+  ''' + B_LOG.replace("\n", "\n  ") + '''
     } catch {}
     return res.end();''')],
         # The same catch in zx (PLAN 5.37, the review round of D4 in zx).
@@ -403,7 +459,7 @@ import { StringDecoder } from "node:string_decoder";'''),
     },
 }
 
-files = {"n": "server.js", "shljs": "server.shljs", "zx": "server.mjs"}
+files = {"n": "server.js", "shljs": "server.shljs", "zx": "server.mjs", "bashroom": "server.shljs"}
 HEADER = {
     "n": ("""// The correct version of the debugging tasks in Node.js (N): M1's solution
 // of tasks 1-4, fixed to pass the probes too (docs/PLAN-ja.md 5.37, stage 2).""",
@@ -412,6 +468,9 @@ HEADER = {
 // tasks 1-4, fixed to pass the probes too and written as ShlJS 0.3 allows
 // ("> ${res}"; docs/PLAN-ja.md 5.37, stage 2).""",
               "// Tasks 1-4 in ShlJS."),
+    "bashroom": ("""// The correct version of the debugging tasks in ShlJS with bashroom: the
+// ShlJS version (debug/base/shljs), its command lines made bashroom lines
+// by S5 (docs/PLAN-ja.md 5.37, the debugging round in bashroom).""", "// Tasks 1-4 in ShlJS."),
     "zx": ("""// The correct version of the debugging tasks in zx: the ShlJS version
 // (debug/base/shljs), moved to zx by M1 (docs/PLAN-ja.md 5.37, the review
 // round of D4 in zx).""", "// Tasks 1-4 in zx."),

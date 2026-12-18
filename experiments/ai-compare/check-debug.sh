@@ -16,9 +16,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 case "${1-}" in D[1-9] | D6f) ;; *) echo "usage: $0 D1|D2|...|D9|D6f DIR" >&2; exit 2 ;; esac
 bug=$1
 dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|...|D9|D6f DIR" >&2; exit 2; }
+# The way, from the file of the app: bashroom is a server.shljs with a
+# bashroom line (PLAN 5.37, the debugging round in bashroom); WAY says it
+# when the file cannot.
 way=n
 [ -f "$dir/server.shljs" ] && way=shljs
+[ "$way" = shljs ] && grep -q '\$ .*bashroom ' "$dir/server.shljs" && way=bashroom
 [ -f "$dir/server.mjs" ] && way=zx
+way=${WAY:-$way}
 missing=$(awk -v b="$bug" '$1 == b { $1 = ""; sub(/^ /, ""); print }' "$here/debug/missing.txt")
 # The tasks of the app (debug/tasks.txt; 1234 if not there), and its
 # correct version: debug/base, or debug/baseTASKS for fewer tasks (D9:
