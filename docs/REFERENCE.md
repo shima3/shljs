@@ -583,8 +583,16 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     "Connection reset by peer").
     If `f` throws, the command is stopped (SIGTERM) and the error is
     thrown.
-  - `$ bashroom cmd ...` without `|$ ` (or the redirections below) is an
-    error.
+- `$ bashroom cmd ...` without `|$ ` or the redirections below runs the
+  bash command with the standard input, output and error of ShlJS, and
+  waits for it, as a command line does: `$ T=${tmp} bashroom rm -f "$T"`.
+  The whole line, to its end, goes to bash (`#` starts a comment of bash
+  there; a `// ...` of JavaScript would go to bash too). A status other
+  than 0 is a failure (`bashroom: exit status N`). A `&` at the end (or
+  before a comment of bash) is an error, as the line could not wait:
+  write `>$ x &` to run it while the script goes on. In a comment of bash
+  (a `#` that begins a word, outside quotes), `|$ `, `<$ `, `>$ `, `2>$ `
+  and quotes are not looked at, in all forms of `bashroom`.
 - `bashroom cmd ... <$ x >$ y 2>$ z` joins the standard input, output and
   error of the bash command to variables, each one at most, at the end of
   the line only (after the first `<$ `, `>$ ` or `2>$ ` outside the quotes
@@ -653,7 +661,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51, 5.52;
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51, 5.52, 5.53;
 shima3/shljs#230–#232.
 
 ## 11. await
