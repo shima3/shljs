@@ -42,7 +42,7 @@ UNHANDLED = '''process.on("unhandledRejection", (e) => console.error(e));
 S_IMPORT = '''import { ShellError } from "shljs";'''
 # The bashroom versions (PLAN 5.37, the debugging round in bashroom): the
 # ShlJS version with bashroom lines (debug/base/bashroom, written by S5).
-B_GREP = '''      $ D=${files} H=${how} W=${word} bashroom cd "$D" && while IFS= read -r -d '' n; do a+=("$n"); done && grep -H -n $H -e "$W" -- "${a[@]}" <$ list0 >$ res'''
+B_GREP = '''      $ D=${files} H=${how} W=${word} bashroom cd "$D" && a=() && while IFS= read -r -d '' n; do a+=("$n"); done && grep -H -n $H -e "$W" -- "${a[@]}" <$ list0 >$ res'''
 B_GREP_END = '''    // grep prints "NAME:N:LINE", run in the folder of the files. 1: nothing
     // found. Any other failure (grep not on the PATH, say) throws, and the
     // reply is cut (the catch at the end). $H is not quoted: no word when

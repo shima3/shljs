@@ -56,7 +56,7 @@ async function sendZip(res, names) {
   // -nw: no wildcards; -j: the names without the folder; "--" against a
   // leading "-".
   const paths = nulled(names.map((n) => join(files, n)));
-  $ bashroom while IFS= read -r -d '' p; do a+=("$p"); done && zip -q -nw -j - -- "${a[@]}" <$ paths >$ res
+  $ bashroom a=() && while IFS= read -r -d '' p; do a+=("$p"); done && zip -q -nw -j - -- "${a[@]}" <$ paths >$ res
   res.end();
 }
 
@@ -183,7 +183,7 @@ async function handle(req, res) {
     // empty.
     const list0 = nulled(names);
     try {
-      $ D=${files} H=${how} W=${word} bashroom cd "$D" && while IFS= read -r -d '' n; do a+=("$n"); done && grep -H -n $H -e "$W" -- "${a[@]}" <$ list0 >$ res
+      $ D=${files} H=${how} W=${word} bashroom cd "$D" && a=() && while IFS= read -r -d '' n; do a+=("$n"); done && grep -H -n $H -e "$W" -- "${a[@]}" <$ list0 >$ res
     } catch (e) {
       if (!(e instanceof ShellError && e.status === 1)) throw e;
     }
