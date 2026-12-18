@@ -564,9 +564,11 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     read to its end, it is closed, as by `break`, so that a command that
     does not end (`yes`) ends; unless `f` left a `data` listener or a pipe
     on it (`input.on("data", ...)`, `input.pipe(...)`), which reads on:
-    then the command is waited for. A status other than 0 is a failure
-    (`bashroom: exit status N`); after `f` stops reading `input` (`break`),
-    the status is not looked at (on Linux the command may write
+    then the command is waited for.
+  - A status other than 0 is a failure (`bashroom: exit status N`), but not
+    after `input` was closed before its end, by `break` or as `f` did not
+    read it: `$ bashroom exit 3 |$ () => {}` is no failure, as
+    `exit 3 | true` of bash (on Linux the command may also write
     "Connection reset by peer").
     If `f` throws, the command is stopped (SIGTERM) and the error is
     thrown.
