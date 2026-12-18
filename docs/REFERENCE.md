@@ -294,7 +294,8 @@ shljs), and needs no entry in `package.json`.
   it. `$NAME` is not expanded: `$ echo $HOME` prints `$HOME`.
 - `NAME=value` before a command gives it an environment variable for that
   command only, as in bash: `$ LANG=C sort f`, `$ TZ=${tz} date`. It works
-  for external commands, and is an error before a command function.
+  for external commands and before `bashroom cmd ...` (10), and is an
+  error before a command function.
 - ShlJS does not set `SHELL`: the commands get the value that ShlJS got.
   `SHELL` names the login shell, and programs run `$SHELL -c "..."` with
   the syntax of sh, which ShlJS does not take.
@@ -546,8 +547,14 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     followed: put such commands in a script or a function of bash.
   - The command is on the same line, and goes to bash as it is written:
     words, glob, `~`, `${...}` and redirections of ShlJS are not made there
-    (`${x}` is a parameter of bash). Pass values in environment variables
-    (`env.X = ...`).
+    (`${x}` is a parameter of bash). Pass values in environment variables,
+    by `NAME=value` of ShlJS before `bashroom`, for this command only, as
+    before an external command (5): `$ Q=${q} bashroom grep -F -e "$Q" -- f
+    >$ out`. The words there are those of ShlJS (`${...}`, quotes, `~`),
+    and the rest of the line, from `bashroom`, is bash; quote the variable
+    in bash (`"$Q"`), and the value goes as it is, a line break or a `'`
+    too. `env.X = ...` passes a value to all later commands. `NAME=value`
+    before `bashroom` alone (with no command) is an error.
   - `f` is a JavaScript expression: a name, or `(input, output) => { ... }`,
     whose command lines are made as usual. It ends at a `;`, at a closing
     bracket, or at the end of a line where the expression can end (after
@@ -632,8 +639,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 
     ```js
     res.writeHead(200, { "content-type": "text/plain" });
-    env.Q = q;
-    $ bashroom grep -F -e "$Q" -- data.txt >$ res
+    $ Q=${q} bashroom grep -F -e "$Q" -- data.txt >$ res
     res.end();
     ```
 
@@ -647,7 +653,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51;
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51, 5.52;
 shima3/shljs#230–#232.
 
 ## 11. await

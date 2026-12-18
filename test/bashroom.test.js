@@ -82,7 +82,7 @@ test("bashroom alone takes no arguments, does not go in a pipeline, and is not i
   assert.throws(() => t("$ bashroom |$ f"), /needs a command of bash before \|\$/);
   assert.throws(() => t("$ bashroom a |$ "), /\|\$ needs a function after it/);
   assert.throws(() => t("$ bashroom a |$ f", { runtimeUrl: "rt", browser: true }), /bashroom is not made in the browser runtime/);
-  assert.throws(() => t("$ A=1 bashroom"), /the built-in command bashroom cannot take NAME=value before it/);
+  assert.throws(() => t("$ A=1 bashroom"), /NAME=value before bashroom needs a command of bash after it/);
   assert.throws(() => t("$ env bashroom"), /env cannot run the built-in command bashroom/);
   assert.throws(() => t("$ bashroom", { runtimeUrl: "rt", browser: true }), /bashroom is not made in the browser runtime/);
   assert.match(t("$ bashroom"), /__shljs\.builtin\("bashroom"\)/);
@@ -153,8 +153,8 @@ test("bashroom cmd |$ f: failures, break, a throw, and the functions of the room
 test("bashroom cmd |$ f in the transpiled code: await and async (PLAN 5.45)", () => {
   const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
   const code = t("function g() {\n  $ bashroom ls |$ (i, o) => {\n    $ echo in\n  }\n}\n$ bashroom ls |$ h; x();\n");
-  assert.match(code, /async function g\(\) \{\n  await __shljs\.bashroomPipe\(__shljs_file, 2, "ls", __shljs\.commandValue\(async \(i, o\) => \{\n    await __shljs\.run\(__shljs_file, 3, \["echo", "in"\], \[\]\);\n  \}\)\n\);\}/);
-  assert.match(code, /await __shljs\.bashroomPipe\(__shljs_file, 6, "ls", h\); x\(\);/);
+  assert.match(code, /async function g\(\) \{\n  await __shljs\.bashroomPipe\(__shljs_file, 2, "ls", null, __shljs\.commandValue\(async \(i, o\) => \{\n    await __shljs\.run\(__shljs_file, 3, \["echo", "in"\], \[\]\);\n  \}\)\n\);\}/);
+  assert.match(code, /await __shljs\.bashroomPipe\(__shljs_file, 6, "ls", null, h\); x\(\);/);
 });
 
 test("bashroom cmd |$ f: a function written there is async with for await; unread input is closed (PLAN 5.45)", () => {
@@ -372,4 +372,34 @@ test("bashroom cmd >$ w: a Writable that closes first is no failure; errors (PLA
   ].join("\n")), "returned true\nleft false\n");
   const r = (src) => run(src, "");
   assert.match(r('import { Writable } from "node:stream";\nconst w = new Writable();\n$ bashroom cat <$ w\n').stderr, /bashroom: <\$ takes undefined, a string, a Buffer, a Readable or an iterable, not/);
+});
+
+test("NAME=value bashroom cmd: a value of ShlJS goes to the command only (PLAN 5.52)", () => {
+  assert.equal(ok([
+    "const q = \"a b\\nc'd\";",
+    "const name = \"x\";",
+    // |$ and >$; a fixed value, a value joined with text; quoted in bash.
+    "$ Q=${q} R=lit bashroom printf '%s|%s\\n' \"$Q\" \"$R\" |$ async (input) => { for await (const c of input) process.stdout.write(c); }",
+    'let out = "";',
+    "$ Q=${q} N=pre-${name}.txt bashroom printf '[%s][%s]' \"$Q\" \"$N\" >$ out",
+    "console.log(JSON.stringify(out), env.Q === undefined, env.N === undefined);",
+    // A value written in bash after bashroom stays bash.
+    'let o2 = "";',
+    "$ bashroom Q=bash printenv Q >$ o2",
+    "console.log(JSON.stringify(o2));",
+    "",
+  ].join("\n")), [
+    "a b", "c'd|lit",
+    "\"[a b\\nc'd][pre-x.txt]\" true true",
+    '"bash\\n"',
+    "",
+  ].join("\n"));
+  const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
+  assert.match(t("let o;\n$ Q=${q} bashroom a >$ o"), /bashroomIO\(__shljs_file, 2, "a", \{ 1: o \}, \{  \}, false, \[\["Q", __shljs\.v\(\(q\)\)\]\]\)\);/);
+  assert.match(t("$ Q=x bashroom a |$ f"), /bashroomPipe\(__shljs_file, 1, "a", \[\["Q", "x"\]\], /);
+  assert.match(t("$ bashroom a |$ f"), /bashroomPipe\(__shljs_file, 1, "a", null, /);
+  assert.throws(() => t("$ Q=x bashroom"), /NAME=value before bashroom needs a command of bash after it/);
+  assert.throws(() => t("$ env Q=x bashroom a |$ f"), /bashroom/);
+  // bashroom as a later word is a word.
+  assert.match(t("$ Q=x echo bashroom"), /__shljs\.run\(/);
 });
