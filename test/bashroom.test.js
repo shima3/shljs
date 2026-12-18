@@ -274,7 +274,7 @@ test("a writer started as const w = (async () => ...)() lets the reader read (PL
     'import { DataStream } from "shljs";',
     "const d = new DataStream();",
     "const w = (async () => {",
-    "  $ yes > ${d}",
+    "  $ bashroom yes >$ d",
     "})();",
     "let n = 0;",
     "for await (const l of d) if (++n === 3) break;",
