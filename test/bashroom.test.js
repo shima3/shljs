@@ -75,7 +75,7 @@ test("bashroom alone takes no arguments, does not go in a pipeline, and is not i
   // After bashroom, the rest of the line is a command of bash, which needs
   // |$ and a function (PLAN 5.45).
   for (const src of ["$ bashroom x", "$ bashroom | cat", "$ bashroom > out.txt", "$ bashroom &", "$ bashroom a |$b", "$ bashroom a ||$ b"]) {
-    assert.throws(() => t(src), /\$ bashroom with a command needs \|\$ and a function after it/, src);
+    assert.throws(() => t(src), /\$ bashroom with a command needs \|\$ and a function, or <\$, >\$ or 2>\$ and a name, after it/, src);
   }
   assert.throws(() => t("$ builtin bashroom x"), /bashroom takes no arguments/);
   assert.throws(() => t("$ bashroom 'a |$ f"), /an unterminated quote of bash/);
@@ -177,4 +177,78 @@ test("bashroom cmd |$ f: a function written there is async with for await; unrea
     'console.log("done");',
     "",
   ].join("\n")), "a\nb\narrow 1\nfunction 2\nasync 3\ndid not read\ng got a\nb\ndone\n");
+});
+
+test("bashroom cmd <$ x >$ y 2>$ z: the value of each variable tells how (PLAN 5.46)", () => {
+  assert.equal(ok([
+    'import { DataStream } from "shljs";',
+    // Strings, a Buffer and a constant input.
+    'let sorted = "";',
+    'const text = "b\\na\\nb\\n";',
+    "$ bashroom sort -u <$ text >$ sorted",
+    "console.log(JSON.stringify(sorted));",
+    "let buf = Buffer.alloc(0);",
+    "$ bashroom printf 'x\\ny' >$ buf",
+    "console.log(Buffer.isBuffer(buf), JSON.stringify(buf.toString()));",
+    'let e = "";',
+    "$ bashroom echo err >&2 2>$ e",
+    "console.log(JSON.stringify(e));",
+    // An iterable as lines of the input; a data stream to append to.
+    'const pq = ["p", "q"];',
+    "const d = new DataStream();",
+    "$ bashroom tr a-z A-Z <$ pq >$ d",
+    "$ bashroom echo three >$ d",
+    "d.close();",
+    'for await (const l of d) console.log("line", l);',
+    // undefined: streams, and the line returns at once; wait waits.
+    "$ bashroom sort -r <$ i >$ o",
+    'i.end("a\\nc\\nb\\n");',
+    'for await (const c of o) process.stdout.write("stream " + c);',
+    "$ wait",
+    // The reader of a data stream stops first: no failure.
+    "const y = new DataStream();",
+    '(async () => { for await (const l of y) { console.log("yes", l); break; } })().then(() => {});',
+    "$ bashroom yes >$ y",
+    // A failure: thrown by the line, or by wait.
+    "let z;",
+    "try {",
+    '  $ bashroom exit 3 <$ text',
+    '} catch (err) { console.log("caught", err.message); }',
+    "$ bashroom exit 4 >$ z",
+    "try {",
+    "  $ wait",
+    '} catch (err) { console.log("wait threw", err.message); }',
+    "",
+  ].join("\n")), [
+    '"a\\nb\\n"',
+    'true "x\\ny"',
+    '"err\\n"',
+    "line P", "line Q", "line three",
+    "stream c", "b", "a",
+    "yes y",
+    "caught bashroom: exit status 3",
+    "wait threw bashroom: exit status 4",
+    "",
+  ].join("\n"));
+});
+
+test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
+  const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
+  assert.throws(() => t("$ bashroom a >$ x >$ y"), /bashroom takes >\$ once/);
+  assert.throws(() => t("$ bashroom a >$ x y"), /after <\$, >\$ or 2>\$ of bashroom, only <\$ NAME, >\$ NAME and 2>\$ NAME can be written/);
+  assert.throws(() => t("$ bashroom >$ x"), /needs a command of bash before <\$, >\$ or 2>\$/);
+  assert.throws(() => t("if (c) $ bashroom a >$ nn"), /bashroom: nn is not declared/);
+  // <<$ and >>$ stay bash; a2>$ is >$ after the word a2.
+  assert.throws(() => t("$ bashroom a <<$ x"), /needs \|\$ and a function/);
+  assert.match(t("$ bashroom a2>$ x"), /"a2", \{ 1: x \}/);
+  assert.match(t("$ bashroom a 2>$ x"), /"a", \{ 2: x \}/);
+  assert.match(t("$ bashroom a '>$ q' >$ x"), /"a '>\$ q'", \{ 1: x \}/);
+  // Declared with let where not declared; a constant is not assigned.
+  assert.match(t("$ bashroom a <$ i >$ o"), /let i, o; \(\{ 0: i, 1: o \} = await __shljs\.bashroomIO\(/);
+  assert.match(t("const c = 1;\nlet o;\n$ bashroom a <$ c >$ o"), /;\(\{ 1: o \} = await __shljs\.bashroomIO\(__shljs_file, 3, "a", \{ 0: c, 1: o \}, \{ 0: "c" \}\)\);/);
+  // Runtime errors: values that cannot be, and a constant to replace.
+  const r = (src) => run(src, "");
+  assert.match(r("let x = 1;\n$ bashroom true >$ x\n").stderr, /bashroom: >\$ takes undefined, a string, a Buffer or a data stream, not/);
+  assert.match(r('const s = "";\n$ bashroom true >$ s\n').stderr, /s is a constant; >\$ replaces a string or a Buffer/);
+  assert.match(r('let s = "";\n$ bashroom true <$ i >$ s\n').stderr, />\$ with a string or a Buffer cannot be on a line that returns at once/);
 });

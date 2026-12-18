@@ -1565,6 +1565,140 @@ export async function bashroomPipe(file, line, text, fn) {
   if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
 }
 
+// `$ bashroom cmd ... <$ x >$ y 2>$ z` (PLAN 5.46): io has the values of the
+// variables written, by fd (0, 1, 2); returns their new values. undefined
+// gets the stream of the child, and the line returns at once, as a line with
+// `&` (wait waits for it); a string or a Buffer is the input, or is replaced
+// by the output; a data stream gives or gets lines. Run as `|$` (5.45).
+// fixed has the names of the constants (and imports) by fd, which are not
+// assigned.
+export async function bashroomIO(file, line, text, io, fixed = {}) {
+  const where = { command: ["bashroom", text], file, line };
+  const bad = (message) => new TypeError(`${file}:${line}: bashroom: ${message}`);
+  const sign = { 0: "<$", 1: ">$", 2: "2>$" };
+  const fds = Object.keys(io).map(Number);
+  const bytes = (x) => x instanceof Uint8Array;
+  const iterable = (x) => x !== null && typeof x === "object" && (typeof x[Symbol.iterator] === "function" || typeof x[Symbol.asyncIterator] === "function");
+  for (const fd of fds) {
+    const x = io[fd];
+    if (x === undefined || typeof x === "string" || bytes(x)) continue;
+    if (fd === 0 && iterable(x)) continue;
+    if (fd !== 0 && x instanceof DataStream) {
+      if (x.closed) throw bad(`${sign[fd]} takes a data stream that is not closed`);
+      continue;
+    }
+    throw bad(`${sign[fd]} takes undefined, a string, a Buffer or ${fd === 0 ? "an iterable" : "a data stream"}, not ${describe(x)}`);
+  }
+  for (const [fd, name] of Object.entries(fixed)) {
+    if (io[fd] === undefined) throw bad(`${name} is a constant, and undefined; ${sign[fd]} puts a stream in an undefined variable: declare it with let`);
+    if (fd !== "0" && !(io[fd] instanceof DataStream)) throw bad(`${name} is a constant; ${sign[fd]} replaces a string or a Buffer: declare it with let, or put a data stream in it`);
+  }
+  const streams = fds.some((fd) => io[fd] === undefined);
+  for (const fd of fds) {
+    if (streams && fd !== 0 && (typeof io[fd] === "string" || bytes(io[fd]))) {
+      throw bad(`${sign[fd]} with a string or a Buffer cannot be on a line that returns at once, as another variable is undefined (a stream); use a data stream`);
+    }
+  }
+  const bash = findBash();
+  if (!bash) throw new ShellError("bashroom: bash: command not found", { status: 127, ...where });
+  makeRoomDir();
+  const room = roomDir.replaceAll("\\", "/");
+  const dir = cwdStore.getStore() ? cwd() : null;
+  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room } }, dir);
+  const child = spawn(bash, [`${room}/pipe`], {
+    ...(dir === null ? {} : { cwd: dir }),
+    env: windows ? windowsEnv(env) : env,
+    stdio: [0, 1, 2].map((fd) => (fd in io ? "pipe" : "inherit")),
+    windowsHide: true,
+  });
+  const ended = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
+  try {
+    await new Promise((resolve, reject) => {
+      child.once("spawn", resolve);
+      child.once("error", reject);
+    });
+  } catch (e) {
+    throw new ShellError(`bashroom: ${e.message}`, { status: e.code === "ENOENT" ? 127 : 126, ...where });
+  }
+  // Writing to a command that has ended fails (EPIPE): no failure.
+  child.stdin?.on("error", () => {});
+  const result = {};
+  const tasks = [];
+  let stopped = false;
+  for (const fd of fds) {
+    const x = io[fd];
+    const s = [child.stdin, child.stdout, child.stderr][fd];
+    if (x === undefined) result[fd] = s;
+    else if (fd === 0) { result[fd] = x; tasks.push(feedChild(s, x)); }
+    else if (x instanceof DataStream) { result[fd] = x; tasks.push(linesInto(s, x).then((st) => { if (st) stopped = true; })); }
+    else tasks.push(bytesOf(s).then((b) => { result[fd] = typeof x === "string" ? b.toString("utf8") : b; }));
+  }
+  const finish = async () => {
+    await Promise.all(tasks);
+    const { code, signal } = await ended;
+    // The reader of a data stream stopped first: no failure (PLAN 3.8).
+    if (stopped) return;
+    if (signal) throw new ShellError(`bashroom: killed by ${signal}`, { status: 128 + (constants.signals[signal] ?? 0), signal, ...where });
+    if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
+  };
+  if (streams) {
+    const entry = { error: null };
+    entry.done = finish().then(() => {}, (e) => { entry.error = e; });
+    jobs.push(entry);
+    return result;
+  }
+  await finish();
+  return result;
+}
+// The input of a child from a string, bytes, or the values of an iterable,
+// a line each; then ends it. Stops when the child stops reading.
+async function feedChild(stdin, x) {
+  if (typeof x === "string" || x instanceof Uint8Array) {
+    stdin.end(x);
+    return;
+  }
+  try {
+    for await (const v of x) {
+      if (stdin.destroyed || stdin.writableEnded) break;
+      if (!stdin.write(`${v}\n`)) await new Promise((resolve) => { stdin.once("drain", resolve); stdin.once("close", resolve); });
+    }
+  } catch (e) {
+    stdin.destroy();
+    throw e;
+  }
+  if (!stdin.destroyed) stdin.end();
+}
+// All the bytes of a readable stream.
+function bytesOf(readable) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    readable.on("data", (c) => chunks.push(c));
+    readable.on("close", () => resolve(Buffer.concat(chunks)));
+  });
+}
+// The lines of a readable stream into a data stream, which is not closed.
+// Returns true if its reader stopped first; the stream is then destroyed.
+// The reading of the lines is not waited for after the reader stopped: it
+// may not end when its stream is destroyed.
+async function linesInto(readable, d) {
+  let stop;
+  const stopped = new Promise((resolve) => { stop = resolve; });
+  d.onStop(() => {
+    readable.destroy();
+    stop();
+  });
+  const copy = (async () => {
+    try {
+      for await (const l of lines(readable)) await d.put(l);
+    } catch (e) {
+      if (!(e instanceof ReaderStopped) && !d.stopped) throw e;
+    }
+  })();
+  await Promise.race([copy, stopped]);
+  if (d.stopped) readable.destroy();
+  return d.stopped;
+}
+
 // The aliases (PLAN 5.18): name -> {words, shown}. words are what replace
 // the first word: strings (literal words) and Values; shown is the
 // definition as alias prints it.

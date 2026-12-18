@@ -302,7 +302,7 @@ class Scanner {
   // Reads the command line whose `$` is at pos. body: it is the body of a
   // control statement without braces (PLAN 5.13).
   commandLine(pos, body) {
-    if (this.bashroomPipe(pos)) return;
+    if (this.bashroomPipe(pos, body)) return;
     const cmd = parseCommandLine(this, pos);
     this.edits.push({ start: pos, end: cmd.end, cmd, line: this.lineAt(pos), body });
     this.i = cmd.end;
@@ -315,16 +315,21 @@ class Scanner {
   // becomes `await __shljs.bashroomPipe(file, line, "cmd ...", `, and
   // the end of f (zero wide), which closes it. Returns false for another
   // command line.
-  bashroomPipe(pos) {
+  //
+  // Or `$ bashroom cmd ... <$ x >$ y 2>$ z` (PLAN 5.46): the first `<$ `,
+  // `>$ ` or `2>$ ` outside the quotes ends the command, and only these
+  // with names follow. One edit, of the whole line, with io: [{fd, name}].
+  bashroomPipe(pos, body) {
     const src = this.src;
     const m = /^\$[ \t]+bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
     if (!m) return false;
-    const form = "$ bashroom cmd ... |$ (input, output) => { ... }";
+    const form = "$ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z";
     const start = pos + m[0].length;
     let end = src.indexOf("\n", start);
     if (end < 0) end = src.length;
     const quote = (at) => this.error(`an unterminated quote of bash in ${form}; the command of bash is on one line`, at);
     let sep = -1;
+    let io = false;
     for (let i = start; i < end;) {
       const c = src[i];
       if (c === "\\") { i += 2; continue; }
@@ -346,13 +351,33 @@ class Scanner {
         sep = i;
         break;
       }
+      // `<$ `, `>$ ` and `2>$ ` (the 2 after a blank), not `<<$ ` or `>>$ `.
+      if ((c === "<" || c === ">") && src[i + 1] === "$" && isBlank(src[i + 2] ?? "") && src[i - 1] !== c) {
+        sep = c === ">" && src[i - 1] === "2" && isBlank(src[i - 2] ?? "") ? i - 1 : i;
+        io = true;
+        break;
+      }
       i++;
     }
-    if (sep < 0) throw this.error(`$ bashroom with a command needs |$ and a function after it: ${form}`, pos);
+    if (sep < 0) throw this.error(`$ bashroom with a command needs |$ and a function, or <$, >$ or 2>$ and a name, after it: ${form}`, pos);
     const text = src.slice(start, sep).trim();
-    if (text === "") throw this.error(`$ bashroom needs a command of bash before |$: ${form}`, pos);
+    if (text === "") throw this.error(`$ bashroom needs a command of bash before ${io ? "<$, >$ or 2>$" : "|$"}: ${form}`, pos);
     if (this.browser) throw this.error("bashroom is not made in the browser runtime, as the page has no terminal", pos);
     const line = this.lineAt(pos);
+    if (io) {
+      const rest = /^((?:[ \t]*(?:<|2?>)\$[ \t]+[A-Za-z_$][\w$]*)+)[ \t]*(?:\/\/.*)?\r?$/.exec(src.slice(sep, end));
+      if (!rest) throw this.error(`after <$, >$ or 2>$ of bashroom, only <$ NAME, >$ NAME and 2>$ NAME can be written: ${form}`, sep);
+      const ios = [];
+      for (const r of rest[1].matchAll(/(<|2>|>)\$[ \t]+([A-Za-z_$][\w$]*)/g)) {
+        const fd = { "<": 0, ">": 1, "2>": 2 }[r[1]];
+        if (ios.some((x) => x.fd === fd)) throw this.error(`bashroom takes ${r[1]}$ once`, sep);
+        ios.push({ fd, name: r[2] });
+      }
+      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, io: ios, line, body, at: sep });
+      this.i = sep + rest[1].length;
+      this.setLast({ type: "punct", value: ";" });
+      return true;
+    }
     this.edits.push({ start: pos, end: sep + 3, room: text, line });
     // A function written there is made async, and its `for ... of` read
     // with await, as a command function (M1's review of #232): an edit of
@@ -1036,6 +1061,30 @@ const joinParts = (w, pat) => `[${w.parts.map((p) => (p.type === "literal" ? JSO
 function generate(sc, edit, how, named) {
   if (edit.fn) return edit.fnText ?? (edit.arrow ? "async" : "async function ");
   if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
+  // `$ bashroom cmd ... <$ x >$ y 2>$ z` (PLAN 5.46): the names not declared
+  // there are declared with let, as with `>$` (PLAN 5.11). A constant (or an
+  // import) is not assigned: the runtime checks that its value need not be
+  // replaced (the input, or a data stream for the output).
+  if (edit.io) {
+    const fresh = [];
+    const fixed = [];
+    for (const { fd, name } of edit.io) {
+      const kind = how(name);
+      if (kind === "const" || kind === "import") fixed.push(`${fd}: ${JSON.stringify(name)}`);
+      else if (!kind && !fresh.includes(name)) fresh.push(name);
+    }
+    if (edit.body && fresh.length > 0) {
+      throw sc.error(`bashroom: ${fresh.join(", ")} ${fresh.length > 1 ? "are" : "is"} not declared; in the body of a control statement without braces, declare ${fresh.length > 1 ? "them" : "it"} before (let ${fresh.join(", ")};) or put the command line in a block { ... }`, edit.at);
+    }
+    const pairs = edit.io.map(({ fd, name }) => `${fd}: ${name}`).join(", ");
+    const set = edit.io.filter(({ fd }) => !fixed.some((f) => f.startsWith(`${fd}:`))).map(({ fd, name }) => `${fd}: ${name}`).join(", ");
+    const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }${fixed.length > 0 ? `, { ${fixed.join(", ")} }` : ""})`;
+    const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
+    if (set === "") return `${decl}${call};`;
+    // A `;` before the `(`, so that the line before cannot call it; not in
+    // the body of a control statement, which it would end.
+    return `${decl || (edit.body ? "" : ";")}({ ${set} } = ${call});`;
+  }
   // `$ bashroom cmd ... |$ f` (PLAN 5.45): the head and the end of f.
   if (edit.room !== undefined) return `await __shljs.bashroomPipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, `;
   if (edit.roomEnd) return edit.roomEnd;
@@ -1320,7 +1369,8 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // `$ bashroom cmd ... |$ f` (PLAN 5.45) is `__shljs_cmd(k, 1, f)`, waited
   // for, with f read as JavaScript.
   const shapes = edits.map((e, k) => (e.fn ? (e.fnText ?? (e.arrow ? "async" : "async function "))
-    : e.room !== undefined ? `__shljs_cmd(${k}, 1, `
+    : e.io ? `__shljs_cmd(${k});`
+      : e.room !== undefined ? `__shljs_cmd(${k}, 1, `
       : e.roomEnd ? e.roomEnd
         : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k}${waits(e) ? "" : ", 0"});`)));
   // A position in src as one in the shape.
