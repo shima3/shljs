@@ -1570,6 +1570,12 @@ PARTLY FIXED は出なかった。
      - 2026-12-18、ユーザーが A を選んだ。PLAN 5.53 で作る（版を作る前に）。
   2. ShlJS の版：bashroom の `>$` に Writable を渡すこと（5.51）と `NAME=` の形（5.52）は、npm の 0.3.2 にない。A：0.4.0 を npm に出して、それを使う（`SHLJS_VERSION`）。B：`SHLJS_FROM=checkout` で、決まったコミットのクローンから入れる。対照の ShlJS も同じ版で走らせる。
      - 2026-12-18、ユーザーが、GitHub から決まったコミットで入れる形を選んだ（ユーザーの案「ブランチから入れては？」から。動くブランチではなく、コミットで止める。S5）。`setup-debug.sh` に `SHLJS_FROM=git` と `SHLJS_COMMIT` を足し、`npm install github:shima3/shljs#<SHA>` で入れ、記録にその SHA を書く。npm は git から入れるときも `package.json` の `files` のとおりに pack するので、中身は npm の版と同じ形になる。コミットは、5.53（#243）をマージした後の `main` のもの。macOS で判定し直すときも、同じ SHA を入れる。
+- 作ったもの（2026-12-18、S5。この節のマージの後の PR）：
+  - `debug/base/bashroom/server.shljs`（S5 が ShlJS の版から書き換えた）と、`make-versions.py` で作った `debug/D1〜D4/bashroom/server.shljs`。D1〜D4 の base との差は、ShlJS の版の差と同じ所、同じ形。
+  - 名前の配列は、計画の改行区切りではなく、NUL で区切った文字列を `<$` で渡し、bash の `read -r -d ''` で配列にした（`validName` は名前の改行を許すため）。zip も同じ形にし、`-@` は使わなかった。
+  - `debug/REFERENCE-bashroom.md`：11,806 字（段階 2 の節は、今の REFERENCE.md で 30,412 字）。
+  - `setup-debug.sh`：やり方 `bashroom`、`REFERENCE_FILE`（bashroom では既定でこのファイル）、`SHLJS_FROM=git` と `SHLJS_COMMIT`。`check-debug.sh`：bashroom の行がある `server.shljs` を bashroom の版と見て（`WAY` でも言える）、`debug/base/bashroom` と比べる。README に指示文を書いた。
+  - 確かめたこと（S5、WSL の Ubuntu、`SHLJS_FROM=checkout` の cc6b6c0）：base は `check-debug.sh` で FIXED、見せないテストの失敗なし、probes と `tests/debug/failing.test.js` の失敗なし（ShlJS の版の base も同じく失敗なし）。D1〜D4 は直さないまま NOT FIXED（D1：task 4 の改行、D2：BRE でない re の失敗、D3：probes、D4：tail がないときの probe）。ただし D3 は、6 回のうち初めの 1 回だけ PARTLY FIXED（task 3 の grep がない probe が通った）で、残りの 5 回は NOT FIXED だった。`SHLJS_FROM=git`（`main` の cc6b6c0）でも入り、`node_modules/@shima3/shljs` は `files` のものだけで、D4 は NOT FIXED だった。macOS ではまだ確かめていない。
 - 言えないこと（前もって）：D1〜D4 という 4 つの誤りだけ。S5 の一つの機械で走らせる（判定は 2 台）。モデルは Claude Opus 5.5 だけ。版は AI が bashroom で書いたものではなく、ShlJS の版から書き換えたもの（D4 の ShlJS の版が N の答えからの書き換えだったのと同じ。結果 13 の 3）。bash の書き方（パイプラインの状態など）が誤りの形を変えるので、FIXED の差が「独自文法が減ったこと」によるのか、「bash の決まりになったこと」によるのかは、分けられない。トークンが減っても、渡す REFERENCE.md の大きさが違うので、差は「説明の量」と「書き方」の両方による。
 
 #### 段階（案）
