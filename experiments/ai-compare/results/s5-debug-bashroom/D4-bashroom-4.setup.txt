@@ -1,0 +1,1 @@
+made /home/shima/ai-compare-runs/s5-debug-bashroom/D4-bashroom-4; the record is /home/shima/ai-compare-runs/s5-debug-bashroom/D4-bashroom-4.record.json
