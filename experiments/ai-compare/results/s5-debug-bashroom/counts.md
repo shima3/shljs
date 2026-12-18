@@ -37,6 +37,14 @@ No rerun of `check-debug.sh` was needed (the flaky zip test of task 2 did not fa
 | D4 | 1/4 | 1/1 | 0/4 | 2/4 |
 | all | 8/16 | 3/4 | 10/16 | 12/16 |
 
+On macOS (M1, `/bin/bash` 3.2 and BSD sed, grep and tail; M1's comment on shima3/shljs#245), 17 of the 20 verdicts are the same. bashroom is 9/16 there (D2 1/4) and the control 2/4 (D4 0/1). The three that differ all come from GNU-only forms the AI wrote on Linux:
+
+| session | S5 (Linux) | M1 (macOS) | why |
+|---|---|---|---|
+| D2-bashroom-4 | PARTLY FIXED | FIXED (by the probes) | BSD sed refuses the stand-in's `sed -n '\cREc{=;p}'` (it needs `p;}`), so without grep the search fails with status 1 and a 500: the failure is seen because the stand-in breaks, not because it works. |
+| D3-bashroom-1 | PARTLY FIXED | NOT FIXED | The same `{=;p}` sed fails, `wait $!` gives 127 (bash 3.2), and every regex search without grep is a 500. |
+| D4-shljs-c | FIXED (by the probes) | NOT FIXED | Its check at the start of /log, `$ tail --version`, is not in BSD tail, so every /log is a 500. |
+
 Stage 2 from `results/debug-summary.md` 1 (S5's 24 and round 4, judged on S5). No test of significance (rule 4).
 
 How the 8 bashroom sessions that were not FIXED went wrong:
