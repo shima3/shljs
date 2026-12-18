@@ -77,7 +77,8 @@ test("bashroom alone takes no arguments, does not go in a pipeline, and is not i
   for (const [src, text] of [["$ bashroom x", "x"], ["$ bashroom | cat", "| cat"], ["$ bashroom > out.txt", "> out.txt"], ["$ bashroom a |$b", "a |$b"], ["$ bashroom a ||$ b", "a ||$ b"], ["$ bashroom a && b", "a && b"]]) {
     assert.match(t(src, { runtimeUrl: "rt" }), new RegExp(`void await __shljs\\.bashroomIO\\(__shljs_file, 1, ${JSON.stringify(JSON.stringify(text)).slice(1, -1).replace(/[|$]/g, "\\$&")}, \\{  \\}, \\{  \\}\\);`), src);
   }
-  for (const src of ["$ bashroom &", "$ bashroom sleep 1 &", "$ Q=1 bashroom sleep 1 & "]) {
+  // Before a comment of bash too (M1's review of #243).
+  for (const src of ["$ bashroom &", "$ bashroom sleep 1 &", "$ Q=1 bashroom sleep 1 & ", "$ bashroom sleep 1 & # in the background", "$ bashroom sleep 1 &# x"]) {
     assert.throws(() => t(src), /a & at the end of \$ bashroom cmd \.\.\. is not made/, src);
   }
   assert.throws(() => t("$ builtin bashroom x"), /bashroom takes no arguments/);
@@ -254,6 +255,9 @@ test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   assert.throws(() => t("$ bashroom >$ x"), /needs a command of bash before <\$, >\$ or 2>\$/);
   assert.throws(() => t("if (c) $ bashroom a >$ nn"), /bashroom: nn is not declared/);
   // <<$ and >>$ stay bash; a2>$ is >$ after the word a2.
+  // A comment of bash: a |$ or >$ in it is not looked at, nor a quote.
+  assert.match(t("$ bashroom ls # don't |$ f >$ x"), /bashroomIO\(__shljs_file, 1, "ls # don't \|\$ f >\$ x", \{  \}, \{  \}\);/);
+  assert.match(t("$ bashroom echo a#b '#' ${#x} >$ o"), /"echo a#b '#' \$\{#x\}", \{ 1: o \}/);
   assert.match(t("$ bashroom a <<$ x"), /bashroomIO\(__shljs_file, 1, "a <<\$ x", \{  \}, \{  \}\);/);
   assert.match(t("$ bashroom a2>$ x"), /"a2", \{ 1: x \}/);
   assert.match(t("$ bashroom a 2>$ x"), /"a", \{ 2: x \}/);

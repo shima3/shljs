@@ -346,9 +346,16 @@ class Scanner {
     const quote = (at) => this.error(`an unterminated quote of bash in ${form}; the command of bash is on one line`, at);
     let sep = -1;
     let io = false;
+    // Where a comment of bash begins (a # at the start of a word, after a
+    // blank or ;&|()<>, outside quotes), or end: what follows is not looked at (M1's review of #243).
+    let hash = end;
     for (let i = start; i < end;) {
       const c = src[i];
       if (c === "\\") { i += 2; continue; }
+      if (c === "#" && (i === start || /[ \t;&|()<>]/.test(src[i - 1]))) {
+        hash = i;
+        break;
+      }
       if (c === "'") {
         const e = src.indexOf("'", i + 1);
         if (e < 0 || e >= end) throw quote(i);
@@ -381,7 +388,8 @@ class Scanner {
     if (plain) {
       sep = end;
       io = true;
-      if (/&[ \t\r]*$/.test(src.slice(start, end)) && !/&&[ \t\r]*$/.test(src.slice(start, end))) {
+      const cmd = src.slice(start, hash);
+      if (/&[ \t\r]*$/.test(cmd) && !/&&[ \t\r]*$/.test(cmd)) {
         throw this.error(`a & at the end of $ bashroom cmd ... is not made, as the line could not wait for the command: write >$ x & (or <$ x &, 2>$ x &) to run it while the script goes on`, pos);
       }
     }
