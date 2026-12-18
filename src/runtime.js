@@ -522,7 +522,10 @@ async function feed(pipe, source) {
 // Puts the lines of a pipe into a data stream, without the newline at their
 // end (PLAN 3.7). If the reader of the stream stops, closes the pipe, so that
 // the command gets SIGPIPE when it writes again. Resolves to "stopped" then.
-function drain(pipe, sink, onStopped = () => {}) {
+// With cut (not on Windows), the pipe is not closed: its rest is read and
+// dropped, and cut() stops the command with SIGPIPE, which so is not told
+// "Connection reset by peer" (a socket on Linux; PLAN 5.48).
+function drain(pipe, sink, onStopped = () => {}, cut = null) {
   return new Promise((resolve) => {
     // The bytes after the last newline. The whole lines of a chunk are
     // decoded at once as UTF-8; only if that fails is each line decoded by
@@ -530,7 +533,18 @@ function drain(pipe, sink, onStopped = () => {}) {
     // UTF-8 (shima3/shljs#8: decoding each line made drain 27% slower).
     let rest = Buffer.alloc(0);
     let stopped = false;
-    const stop = () => { stopped = true; onStopped(); pipe.destroy(); resolve("stopped"); };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      onStopped();
+      if (cut && !windows) {
+        pipe.removeAllListeners("data");
+        pipe.on("data", () => {});
+        pipe.resume();
+        cut();
+      } else pipe.destroy();
+      resolve("stopped");
+    };
     sink.onStop(stop);
     const put = (line) => {
       if (stopped) return;
@@ -888,8 +902,9 @@ function startExternal(stage, input, out, err, owned, kept) {
   if (input.source) {
     work.push(feed(child.stdin, input.source).catch((e) => { inputError = e; child.stdin.destroy(); }));
   }
-  if (out.sink) work.push(drain(child.stdout, out.sink, readerStopped));
-  if (err.sink) work.push(drain(child.stderr, err.sink, readerStopped));
+  const cut = () => cutChild(child, state);
+  if (out.sink) work.push(drain(child.stdout, out.sink, readerStopped, cut));
+  if (err.sink) work.push(drain(child.stderr, err.sink, readerStopped, cut));
   const adding = new Map(); // fd -> the promises of its pipes
   // A failure to add (a full disk) fails the command, as the write error of
   // the command itself would (M1's review, shima3/shljs#60).
@@ -1017,17 +1032,23 @@ function cutBefore(started, k) {
       if (stopTree(child)) state.readerStopped = true;
       continue;
     }
-    const pid = child.pid;
-    const tree = [...(state.group ? [-pid] : []), ...descendants(pid), pid];
-    signalAll(tree, "SIGPIPE");
-    setTimeout(() => {
-      const left = tree.filter((p) => (p === pid ? state.running : p > 0 && alive(p)));
-      if (left.length === 0 && !state.group) return;
-      const more = left.flatMap((p) => descendants(p));
-      signalAll([...(state.group ? [-pid] : []), ...more, ...left], "SIGTERM");
-      // Not unref'd: what the stage started may outlive it and the script.
-    }, CUT_GRACE);
+    cutChild(child, state);
   }
+}
+// Stops an external command (not on Windows) and the commands it started,
+// as if by SIGPIPE: SIGPIPE, then SIGTERM to those left after CUT_GRACE.
+function cutChild(child, state) {
+  const pid = child.pid;
+  if (pid === undefined || !state.running) return;
+  const tree = [...(state.group ? [-pid] : []), ...descendants(pid), pid];
+  signalAll(tree, "SIGPIPE");
+  setTimeout(() => {
+    const left = tree.filter((p) => (p === pid ? state.running : p > 0 && alive(p)));
+    if (left.length === 0 && !state.group) return;
+    const more = left.flatMap((p) => descendants(p));
+    signalAll([...(state.group ? [-pid] : []), ...more, ...left], "SIGTERM");
+    // Not unref'd: what the stage started may outlive it and the script.
+  }, CUT_GRACE);
 }
 
 // Starts a command function. input is "inherit", {fd} or {source}; out is
