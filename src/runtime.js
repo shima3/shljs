@@ -851,9 +851,11 @@ function startExternal(stage, input, out, err, owned, kept) {
   if (input.os) input.os.destroy();
   // running ends when the process exits, not when its pipes close: the
   // output that the parent relays stays open until the reader ends.
-  const state = { running: true, readerStopped: false, group };
+  const state = { running: true, readerStopped: false, sinkStopped: false, group };
   child.on("exit", () => { state.running = false; });
-  const readerStopped = () => { if (state.running) state.readerStopped = true; };
+  // The reader of a data stream that it writes into stopped while it ran
+  // (PLAN 5.48): not a failure, whatever its status, on any system.
+  const readerStopped = () => { if (state.running) state.readerStopped = state.sinkStopped = true; };
   const exited = new Promise((resolve) => {
     child.on("error", (error) => resolve({ error }));
     child.on("close", (code, signal) => resolve({ code, signal }));
@@ -923,7 +925,9 @@ function startExternal(stage, input, out, err, owned, kept) {
     // not fail when a signal ended it. One that ended with a status had
     // ended by itself before the signal came (it may not have been told to
     // node yet when it was cut), or failed as it wrote (EPIPE), as in bash.
-    return { ...r, inputError: inputError ?? addError, stopped: (windows && state.readerStopped) || (state.cut === true && !!r.signal) };
+    // Nor does one whose data stream lost its reader (PLAN 5.48): where
+    // Node.js joins it by a socket, it gets ECONNRESET, not SIGPIPE.
+    return { ...r, inputError: inputError ?? addError, stopped: (windows && state.readerStopped) || state.sinkStopped || (state.cut === true && !!r.signal) };
   })();
   return { child, state, done };
 }

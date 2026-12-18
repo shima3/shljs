@@ -176,6 +176,13 @@ test("redirections and data streams", () => {
   assert.equal(r.status, 0);
 });
 
+test("a command whose data stream loses its reader does not fail (PLAN 5.48)", () => {
+  const r = run("readerstop.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, ["out 3", "err 3", "pipe 3", "caught 3", ""].join("\n"));
+  assert.equal(r.status, 0);
+});
+
 test("Node.js streams given to < and > (PLAN 5.36)", () => {
   const r = run("streams.shljs");
   assert.equal(r.stderr, "");

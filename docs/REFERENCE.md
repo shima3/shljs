@@ -413,7 +413,10 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   `$ sh -c "exit 2" | cat` throws a `ShellError` with `status` 2 and
   `statuses` `[2, 0]`.
 - A stage stopped by SIGPIPE, or a command function whose reader stopped
-  (4), is not a failure: `$ yes | head -1`.
+  (4), is not a failure: `$ yes | head -1`. Nor is a command that writes
+  into a data stream (`> ${d}`, `2> ${d}`) whose reader stopped while it
+  ran, whatever its status: where Node.js joins it by a socket (Linux,
+  macOS), it gets "Connection reset by peer" instead of SIGPIPE.
 - When a stage ends, however it ends, the stages before it that still run
   and write into the pipe to it (directly, or through the stages between)
   are stopped, as if by SIGPIPE, without waiting for them to write again:
@@ -445,7 +448,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   for it, it is written to the standard error, and does not change the exit
   status of the script.
 
-**Why:** PLAN 3.8, 5.3, 5.4 (as of 4c86a93), 5.38.
+**Why:** PLAN 3.8, 5.3, 5.4 (as of 4c86a93), 5.38, 5.48; shima3/shljs#236.
 
 ## 9. Interruption
 
