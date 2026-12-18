@@ -262,7 +262,7 @@ test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   assert.match(t("let o;\nif (x) $ bashroom a >$ o"), /if \(x\) void \(\{ 1: o \} = await/);
   // Runtime errors: values that cannot be, and a constant to replace.
   const r = (src) => run(src, "");
-  assert.match(r("let x = 1;\n$ bashroom true >$ x\n").stderr, /bashroom: >\$ takes undefined, a string, a Buffer, a Readable or a data stream, not/);
+  assert.match(r("let x = 1;\n$ bashroom true >$ x\n").stderr, /bashroom: >\$ takes undefined, a string, a Buffer, a Readable, a data stream or a Writable, not/);
   assert.match(r('const s = "";\n$ bashroom true >$ s\n').stderr, /s is a constant; >\$ replaces a string, a Buffer or a Readable/);
   assert.match(r('let s = "";\n$ bashroom true <$ i >$ s &\n').stderr, />\$ with a string or a Buffer cannot be on a line with &/);
   assert.match(r("$ bashroom cat <$ i\n").stderr, /<\$ with undefined gets the input of the command, which cannot be written before the line returns: end the line with &/);
@@ -294,4 +294,64 @@ test("bashroom cmd >$ x shows no value in the interactive mode (PLAN 5.46)", () 
   });
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, "$ $ $ > 1\n2\n> ");
+});
+
+test("bashroom cmd >$ w 2>$ w: a Writable gets the bytes, and is not ended (PLAN 5.51)", () => {
+  const out = ok([
+    'import { createServer, get } from "node:http";',
+    'import { Writable } from "node:stream";',
+    // A Writable that keeps what it gets, as a constant; not ended.
+    "const got = [];",
+    "const w = new Writable({ write(c, e, cb) { got.push(String(c)); cb(); } });",
+    "$ bashroom printf 'a\\nb\\n' >$ w",
+    "$ bashroom echo err >&2 2>$ w",
+    "$ bashroom printf bg >$ w &",
+    "$ wait",
+    'console.log(JSON.stringify(got.join("")), w.writableEnded);',
+    // The same Writable for both: by two pipes, in either order.
+    "got.length = 0;",
+    "$ bashroom echo one; echo two >&2 >$ w 2>$ w",
+    'console.log(got.join("").split("\\n").sort().join(","));',
+    // The response of a server, ended after the line.
+    "const server = createServer(async (req, res) => {",
+    '  res.writeHead(200, { "content-type": "text/plain" });',
+    "  $ bashroom seq 3 >$ res",
+    "  res.end();",
+    "});",
+    'await new Promise((r) => server.listen(0, "127.0.0.1", r));',
+    'const body = await new Promise((r) => get(`http://127.0.0.1:${server.address().port}/`, (m) => { let s = ""; m.on("data", (c) => (s += c)); m.on("end", () => r(s)); }));',
+    "server.close();",
+    "console.log(JSON.stringify(body));",
+    // A failure is thrown, and the Writable is not ended.
+    "try {",
+    "  $ bashroom echo x; exit 5 >$ w",
+    '} catch (e) { console.log("caught", e.message, w.writableEnded); }',
+    "",
+  ].join("\n"));
+  assert.equal(out, [
+    '"a\\nb\\nerr\\nbg" false',
+    ",one,two",
+    '"1\\n2\\n3\\n"',
+    "caught bashroom: exit status 5 false",
+    "",
+  ].join("\n"));
+});
+
+test("bashroom cmd >$ w: a Writable that closes first is no failure; errors (PLAN 5.51)", () => {
+  assert.equal(ok([
+    'import { Writable } from "node:stream";',
+    // Closed after some bytes: yes ends when it writes next.
+    "let n = 0;",
+    "const w = new Writable({ write(c, e, cb) { if (++n === 3) this.destroy(); cb(); } });",
+    "$ bashroom yes >$ w",
+    'console.log("closed", n >= 3);',
+    // Closed before the line: no failure either.
+    "const d = new Writable({ write(c, e, cb) { cb(); } });",
+    "d.destroy();",
+    "$ bashroom yes >$ d",
+    'console.log("done");',
+    "",
+  ].join("\n")), "closed true\ndone\n");
+  const r = (src) => run(src, "");
+  assert.match(r('import { Writable } from "node:stream";\nconst w = new Writable();\n$ bashroom cat <$ w\n').stderr, /bashroom: <\$ takes undefined, a string, a Buffer, a Readable or an iterable, not/);
 });

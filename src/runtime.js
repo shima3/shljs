@@ -1629,6 +1629,7 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
   const sign = { 0: "<$", 1: ">$", 2: "2>$" };
   const fds = Object.keys(io).map(Number);
   const bytes = (x) => x instanceof Uint8Array;
+  const writableOnly = (x) => isWritable(x) && !isReadable(x);
   const iterable = (x) => x !== null && typeof x === "object" && (typeof x[Symbol.iterator] === "function" || typeof x[Symbol.asyncIterator] === "function");
   for (const fd of fds) {
     const x = io[fd];
@@ -1645,11 +1646,13 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
       if (x.closed) throw bad(`${sign[fd]} takes a data stream that is not closed`);
       continue;
     }
-    throw bad(`${sign[fd]} takes undefined, a string, a Buffer, a Readable or ${fd === 0 ? "an iterable" : "a data stream"}, not ${describe(x)}`);
+    // A Writable (PLAN 5.51), as > ${res} of a command line.
+    if (fd !== 0 && isWritable(x)) continue;
+    throw bad(`${sign[fd]} takes undefined, a string, a Buffer, a Readable${fd === 0 ? " or an iterable" : ", a data stream or a Writable"}, not ${describe(x)}`);
   }
   for (const [fd, name] of Object.entries(fixed)) {
     if (io[fd] === undefined) throw bad(`${name} is a constant, and undefined; ${sign[fd]} puts a stream in it: declare it with let`);
-    if (fd !== "0" && !(io[fd] instanceof DataStream)) throw bad(`${name} is a constant; ${sign[fd]} replaces a string, a Buffer or a Readable: declare it with let, or put a data stream in it`);
+    if (fd !== "0" && !(io[fd] instanceof DataStream || writableOnly(io[fd]))) throw bad(`${name} is a constant; ${sign[fd]} replaces a string, a Buffer or a Readable: declare it with let, or put a data stream or a Writable in it`);
   }
   const bash = findBash();
   if (!bash) throw new ShellError("bashroom: bash: command not found", { status: 127, ...where });
@@ -1686,6 +1689,9 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
     } else if (x instanceof DataStream) {
       result[fd] = x;
       tasks.push(linesInto(s, x).then((st) => { if (st) stopped = true; }));
+    } else if (writableOnly(x)) {
+      result[fd] = x;
+      tasks.push(bytesTo(s, x).then((st) => { if (st) stopped = true; }));
     } else if (x === undefined || isReadable(x)) {
       // With &, the stream of the child; without, the whole output.
       const all = bg ? null : chunksOf(s);
@@ -1730,6 +1736,40 @@ async function feedChild(stdin, x) {
     throw e;
   }
   if (!stdin.destroyed) stdin.end();
+}
+// Sends the bytes of the output of a child to a Writable (PLAN 5.51), at
+// its pace, without ending it, as sendBytes does for `> ${res}` (5.36).
+// Returns true if the Writable closed before it was ended, or failed,
+// first (the page went away): the output is then closed, as by break of
+// `|$` (5.45), and the command ends when it writes next, by SIGPIPE or a
+// failure to write ("Connection reset by peer" on Linux).
+function bytesTo(pipe, w) {
+  return new Promise((resolve) => {
+    const cut = () => w.errored || (w.destroyed && !w.writableEnded);
+    const off = () => { w.off("close", gone); w.off("error", gone); };
+    const gone = () => {
+      if (!cut()) return;
+      off();
+      pipe.removeAllListeners("data");
+      pipe.destroy();
+      resolve(true);
+    };
+    w.on("close", gone);
+    w.on("error", gone);
+    if (cut()) return gone();
+    pipe.on("data", (bytes) => {
+      if (cut()) return gone();
+      if (!w.write(bytes)) {
+        pipe.pause();
+        const go = () => { w.off("drain", go); pipe.resume(); };
+        w.on("drain", go);
+      }
+    });
+    const done = () => { off(); resolve(false); };
+    pipe.on("end", done);
+    pipe.on("close", done);
+    pipe.on("error", done);
+  });
 }
 // The chunks of a readable stream, read to its end first; the iterable has
 // ready, a promise of the end.

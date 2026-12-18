@@ -592,6 +592,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   | a `Buffer` (`Uint8Array`) | its bytes are the input | replaced by the output as a `Buffer` |
   | a data stream (4) | its values are the input, a line each | the lines of the output are put into it; it is not closed |
   | another iterable | as a data stream | an error |
+  | a `stream.Writable`, not a `Readable` | an error | the bytes of the output as they come, below; it is not ended |
   | anything else | an error | an error |
 
   ```js
@@ -619,6 +620,24 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   - A `Readable` for `>$` is one of `Buffer` chunks, as the `input` of
     `|$`, with `&` or without. (A command line puts a data stream in an
     undeclared name of `>$` (6) for now.)
+  - A `Writable`, such as the `res` of `http.createServer`, gets the bytes
+    as `> ${res}` of a command line does (6): at the pace it takes them,
+    with no change, and it is not ended (call `res.end()` after the line).
+    If it closes before it is ended, or fails, before the command ends
+    (the page went away), the output of the command is closed, as by
+    `break` of `|$ `, and that is no failure: the command ends when it
+    writes next (`tail -f` waits for a new line; on Linux it may write
+    "Connection reset by peer"), and the line returns then. `2>$` takes one too, and `>$` and `2>$` may take the same
+    one. A value that is both (a `net.Socket`) is taken as a `Readable`:
+    write to it with `|$ `.
+
+    ```js
+    res.writeHead(200, { "content-type": "text/plain" });
+    env.Q = q;
+    $ bashroom grep -F -e "$Q" -- data.txt >$ res
+    res.end();
+    ```
+
   - A string keeps the last newline of the output (not as `$(...)` of
     bash). A direction not written is that of ShlJS (the terminal).
   - A name not declared there is declared with `let`, as with `>$` (6). A
@@ -629,7 +648,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46;
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51;
 shima3/shljs#230–#232.
 
 ## 11. await
