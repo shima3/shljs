@@ -392,6 +392,26 @@ test("command lines where a function cannot be async", () => {
   fails("class C {\n  static {\n$ ls\n  }\n}", /t.shljs:3: Unexpected token/);
 });
 
+test("a function written async, called at once, whose value goes in a variable is not waited for (PLAN 5.47)", () => {
+  const src = [
+    "const a = (async () => {", "$ echo a", "})();",
+    "let b;", "b = (async () => {", "$ echo b", "})();",
+    "var e = (async function () {", "$ echo e", "})();",
+    "const c = (() => {", "$ echo c", "})();",
+    "(async () => {", "$ echo d", "})();",
+    "b += (async () => {", "$ echo f", "})();",
+  ].join("\n");
+  assert.deepEqual(warnings(src), []);
+  const out = body(src);
+  assert.match(out, /^const a = \(async \(\) => \{/);
+  assert.match(out, /\nb = \(async \(\) => \{/);
+  assert.match(out, /\nvar e = \(async function \(\) \{/);
+  // Made async by ShlJS, a statement alone, or another operator: waited.
+  assert.match(out, /\nconst c = await \(async \(\) => \{/);
+  assert.match(out, /\nawait \(async \(\) => \{\n.*"echo", "d"/);
+  assert.match(out, /\nb \+= await \(async \(\) => \{/);
+});
+
 test("a function where no await goes stays as it is (PLAN 5.36)", () => {
   // A call whose promise is used: no await, so the caller is not async,
   // and createServer is given no async function to warn about.

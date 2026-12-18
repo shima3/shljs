@@ -506,9 +506,15 @@ function makeAsync(src, infos, others, calls, passed) {
   }
   const calleeOf = (c) => (c.target ? infos.get(c.target) : undefined);
   // `f().then(...)`, `.catch` and `.finally`, and `f()()` use the promise
-  // that f returns: no await.
+  // that f returns: no await. So does a function written async there and
+  // called at once, whose value goes in a variable (PLAN 5.47):
+  // `const p = (async () => { ... })();`.
   const usesPromise = (c) => {
     const p = c.call.parent;
+    if (c.target === c.call.callee && c.call.callee.async) {
+      if (p.type === "VariableDeclarator" && p.init === c.call) return true;
+      if (p.type === "AssignmentExpression" && p.operator === "=" && p.right === c.call) return true;
+    }
     if (p.type === "MemberExpression" && p.object === c.call && !p.computed && ["then", "catch", "finally"].includes(p.property.name)) return true;
     return p.type === "CallExpression" && p.callee === c.call;
   };

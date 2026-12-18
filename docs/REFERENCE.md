@@ -637,7 +637,10 @@ shima3/shljs#230–#232.
   used: `f().then(...)`, `.catch(...)`, `.finally(...)`.
 - Calls of a function written `async` in the same file get `await` too,
   even one called at once: `const x = f();` and
-  `const p = (async () => { ... })();` wait for it. So
+  `(async () => { ... })();` wait for it. But a function written `async`
+  there and called at once whose value goes in a variable does not:
+  `const p = (async () => { ... })();` and `p = (async () => { ... })();`
+  give the promise, as `.then(...)` does. So
   `Promise.all([f(), g()])` runs `f` and then `g`, one after the other. To
   run them at the same time, use the promise
   (`Promise.all([f().then((x) => x), g().then((x) => x)])`), or put the
@@ -651,7 +654,7 @@ shima3/shljs#230–#232.
   `setTimeout`) is not waited for, and ShlJS warns about it: use
   `for ... of` instead.
 
-**Why:** PLAN 3.11, 5.5 (as of 4c86a93), 5.36.
+**Why:** PLAN 3.11, 5.5 (as of 4c86a93), 5.36, 5.47; shima3/shljs#234.
 
 ## 12. Scripts and the interactive mode
 
