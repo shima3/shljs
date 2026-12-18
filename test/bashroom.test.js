@@ -200,8 +200,16 @@ test("bashroom cmd <$ x >$ y 2>$ z: the value of each variable tells how (PLAN 5
     "$ bashroom echo three >$ d",
     "d.close();",
     'for await (const l of d) console.log("line", l);',
-    // undefined: streams, and the line returns at once; wait waits.
-    "$ bashroom sort -r <$ i >$ o",
+    // Without &, undefined gets a Readable of the whole output; a Readable
+    // there gets the new output after it, and is an input as bytes.
+    "$ bashroom echo 1 >$ out",
+    "$ bashroom echo 2 >$ out",
+    'for await (const c of out) process.stdout.write("out " + c);',
+    "$ bashroom printf 'b\\na\\n' >$ r",
+    "$ bashroom sort <$ r >$ s2",
+    'for await (const c of s2) process.stdout.write("sorted " + c);',
+    // With &: streams, and the line returns at once; wait waits.
+    "$ bashroom sort -r <$ i >$ o &",
     'i.end("a\\nc\\nb\\n");',
     'for await (const c of o) process.stdout.write("stream " + c);',
     "$ wait",
@@ -214,7 +222,7 @@ test("bashroom cmd <$ x >$ y 2>$ z: the value of each variable tells how (PLAN 5
     "try {",
     '  $ bashroom exit 3 <$ text',
     '} catch (err) { console.log("caught", err.message); }',
-    "$ bashroom exit 4 >$ z",
+    "$ bashroom exit 4 >$ z &",
     "try {",
     "  $ wait",
     '} catch (err) { console.log("wait threw", err.message); }',
@@ -224,6 +232,8 @@ test("bashroom cmd <$ x >$ y 2>$ z: the value of each variable tells how (PLAN 5
     'true "x\\ny"',
     '"err\\n"',
     "line P", "line Q", "line three",
+    "out 1", "out 2",
+    "sorted a", "b",
     "stream c", "b", "a",
     "yes y",
     "caught bashroom: exit status 3",
@@ -235,7 +245,9 @@ test("bashroom cmd <$ x >$ y 2>$ z: the value of each variable tells how (PLAN 5
 test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
   assert.throws(() => t("$ bashroom a >$ x >$ y"), /bashroom takes >\$ once/);
-  assert.throws(() => t("$ bashroom a >$ x y"), /after <\$, >\$ or 2>\$ of bashroom, only <\$ NAME, >\$ NAME and 2>\$ NAME can be written/);
+  assert.throws(() => t("$ bashroom a >$ x y"), /after <\$, >\$ or 2>\$ of bashroom, only <\$ NAME, >\$ NAME, 2>\$ NAME and a & at the end can be written/);
+  assert.throws(() => t("$ bashroom a >$ x & >$ y"), /only <\$ NAME, >\$ NAME, 2>\$ NAME and a & at the end/);
+  assert.match(t("let x;\n$ bashroom a >$ x & // c"), /bashroomIO\(__shljs_file, 2, "a", \{ 1: x \}, \{  \}, true\)\);/);
   assert.throws(() => t("$ bashroom >$ x"), /needs a command of bash before <\$, >\$ or 2>\$/);
   assert.throws(() => t("if (c) $ bashroom a >$ nn"), /bashroom: nn is not declared/);
   // <<$ and >>$ stay bash; a2>$ is >$ after the word a2.
@@ -248,7 +260,11 @@ test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   assert.match(t("const c = 1;\nlet o;\n$ bashroom a <$ c >$ o"), /;\(\{ 1: o \} = await __shljs\.bashroomIO\(__shljs_file, 3, "a", \{ 0: c, 1: o \}, \{ 0: "c" \}\)\);/);
   // Runtime errors: values that cannot be, and a constant to replace.
   const r = (src) => run(src, "");
-  assert.match(r("let x = 1;\n$ bashroom true >$ x\n").stderr, /bashroom: >\$ takes undefined, a string, a Buffer or a data stream, not/);
-  assert.match(r('const s = "";\n$ bashroom true >$ s\n').stderr, /s is a constant; >\$ replaces a string or a Buffer/);
-  assert.match(r('let s = "";\n$ bashroom true <$ i >$ s\n').stderr, />\$ with a string or a Buffer cannot be on a line that returns at once/);
+  assert.match(r("let x = 1;\n$ bashroom true >$ x\n").stderr, /bashroom: >\$ takes undefined, a string, a Buffer, a Readable or a data stream, not/);
+  assert.match(r('const s = "";\n$ bashroom true >$ s\n').stderr, /s is a constant; >\$ replaces a string, a Buffer or a Readable/);
+  assert.match(r('let s = "";\n$ bashroom true <$ i >$ s &\n').stderr, />\$ with a string or a Buffer cannot be on a line with &/);
+  assert.match(r("$ bashroom cat <$ i\n").stderr, /<\$ with undefined gets the input of the command, which cannot be written before the line returns: end the line with &/);
+  // ShlJS ends before bash starts: no error of a missing script.
+  const early = r("$ bashroom echo x >$ o &\nprocess.exit(0);\n");
+  assert.doesNotMatch(early.stderr, /No such file/);
 });

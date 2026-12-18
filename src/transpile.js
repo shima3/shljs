@@ -323,7 +323,7 @@ class Scanner {
     const src = this.src;
     const m = /^\$[ \t]+bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
     if (!m) return false;
-    const form = "$ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z";
+    const form = "$ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z [&]";
     const start = pos + m[0].length;
     let end = src.indexOf("\n", start);
     if (end < 0) end = src.length;
@@ -365,15 +365,16 @@ class Scanner {
     if (this.browser) throw this.error("bashroom is not made in the browser runtime, as the page has no terminal", pos);
     const line = this.lineAt(pos);
     if (io) {
-      const rest = /^((?:[ \t]*(?:<|2?>)\$[ \t]+[A-Za-z_$][\w$]*)+)[ \t]*(?:\/\/.*)?\r?$/.exec(src.slice(sep, end));
-      if (!rest) throw this.error(`after <$, >$ or 2>$ of bashroom, only <$ NAME, >$ NAME and 2>$ NAME can be written: ${form}`, sep);
+      const rest = /^((?:[ \t]*(?:<|2?>)\$[ \t]+[A-Za-z_$][\w$]*)+(?:[ \t]*&)?)[ \t]*(?:\/\/.*)?\r?$/.exec(src.slice(sep, end));
+      if (!rest) throw this.error(`after <$, >$ or 2>$ of bashroom, only <$ NAME, >$ NAME, 2>$ NAME and a & at the end can be written: ${form}`, sep);
       const ios = [];
       for (const r of rest[1].matchAll(/(<|2>|>)\$[ \t]+([A-Za-z_$][\w$]*)/g)) {
         const fd = { "<": 0, ">": 1, "2>": 2 }[r[1]];
         if (ios.some((x) => x.fd === fd)) throw this.error(`bashroom takes ${r[1]}$ once`, sep);
         ios.push({ fd, name: r[2] });
       }
-      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, io: ios, line, body, at: sep });
+      const bg = rest[1].trimEnd().endsWith("&");
+      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, io: ios, bg, line, body, at: sep });
       this.i = sep + rest[1].length;
       this.setLast({ type: "punct", value: ";" });
       return true;
@@ -1078,7 +1079,7 @@ function generate(sc, edit, how, named) {
     }
     const pairs = edit.io.map(({ fd, name }) => `${fd}: ${name}`).join(", ");
     const set = edit.io.filter(({ fd }) => !fixed.some((f) => f.startsWith(`${fd}:`))).map(({ fd, name }) => `${fd}: ${name}`).join(", ");
-    const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }${fixed.length > 0 ? `, { ${fixed.join(", ")} }` : ""})`;
+    const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }, { ${fixed.join(", ")} }${edit.bg ? ", true" : ""})`;
     const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
     if (set === "") return `${decl}${call};`;
     // A `;` before the `(`, so that the line before cannot call it; not in

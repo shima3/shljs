@@ -9,6 +9,7 @@ import { accessSync, closeSync, constants as fsConstants, createReadStream, crea
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import { findHelper } from "./helper.js";
 import { escape as escapePattern } from "./pattern.js";
 
@@ -1425,7 +1426,6 @@ function makeRoomDir() {
   if (roomDir !== null) return;
   roomDir = mkdtempSync(join(tmpdir(), "shljs-room-"));
   writeFileSync(join(roomDir, "rc"), ROOM_RC);
-  writeFileSync(join(roomDir, "pipe"), ROOM_PIPE);
   const made = roomDir;
   process.on("exit", () => rmSync(made, { recursive: true, force: true }));
 }
@@ -1508,7 +1508,13 @@ async function runBashroom(file, line, fail) {
 // text comes in SHLJS_BASH, not in an argument, which MSYS would parse again
 // on Windows; the functions and aliases of the room come first, if it has
 // been entered. Without \r, which a checkout of Windows puts in this file.
-const ROOM_PIPE = `__shljs_text=$SHLJS_BASH
+// It is given in SHLJS_PIPE to a line of bash -c, not in a file of the
+// folder of the room, which may be removed before bash reads it when ShlJS
+// ends at once (M1's review of #233). The line has no quotes, which MSYS
+// takes away: no splitting and no globs (IFS empty, set -f), undone first.
+const ROOM_PIPE = `unset IFS SHLJS_PIPE
+set +f
+__shljs_text=$SHLJS_BASH
 unset SHLJS_BASH
 if [ -n "$SHLJS_ROOM" ] && [ -f "$SHLJS_ROOM/defs" ]; then shopt -s expand_aliases; . "$SHLJS_ROOM/defs"; fi
 unset SHLJS_ROOM
@@ -1521,8 +1527,8 @@ export async function bashroomPipe(file, line, text, fn) {
   makeRoomDir();
   const room = roomDir.replaceAll("\\", "/");
   const dir = cwdStore.getStore() ? cwd() : null;
-  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room } }, dir);
-  const child = spawn(bash, [`${room}/pipe`], {
+  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
+  const child = spawn(bash, ["-c", "set -f;IFS=;eval $SHLJS_PIPE"], {
     ...(dir === null ? {} : { cwd: dir }),
     env: windows ? windowsEnv(env) : env,
     stdio: ["pipe", "pipe", "inherit"],
@@ -1566,13 +1572,15 @@ export async function bashroomPipe(file, line, text, fn) {
 }
 
 // `$ bashroom cmd ... <$ x >$ y 2>$ z` (PLAN 5.46): io has the values of the
-// variables written, by fd (0, 1, 2); returns their new values. undefined
-// gets the stream of the child, and the line returns at once, as a line with
-// `&` (wait waits for it); a string or a Buffer is the input, or is replaced
-// by the output; a data stream gives or gets lines. Run as `|$` (5.45).
-// fixed has the names of the constants (and imports) by fd, which are not
-// assigned.
-export async function bashroomIO(file, line, text, io, fixed = {}) {
+// variables written, by fd (0, 1, 2); returns their new values. A string or
+// a Buffer is the input, or is replaced by the output; a data stream gives
+// or gets lines; a Readable is the input, or gets another one, of what is
+// left of it and then the new output. undefined gets the stream of the
+// child with bg (a `&`), and the line returns at once (wait waits for it);
+// without bg, an output is read to its end, and given as a Readable. Run as
+// `|$` (5.45). fixed has the names of the constants (and imports) by fd,
+// which are not assigned.
+export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
   const where = { command: ["bashroom", text], file, line };
   const bad = (message) => new TypeError(`${file}:${line}: bashroom: ${message}`);
   const sign = { 0: "<$", 1: ">$", 2: "2>$" };
@@ -1581,31 +1589,32 @@ export async function bashroomIO(file, line, text, io, fixed = {}) {
   const iterable = (x) => x !== null && typeof x === "object" && (typeof x[Symbol.iterator] === "function" || typeof x[Symbol.asyncIterator] === "function");
   for (const fd of fds) {
     const x = io[fd];
-    if (x === undefined || typeof x === "string" || bytes(x)) continue;
+    if (x === undefined) {
+      if (fd === 0 && !bg) throw bad(`<$ with undefined gets the input of the command, which cannot be written before the line returns: end the line with &`);
+      continue;
+    }
+    if (typeof x === "string" || bytes(x) || isReadable(x)) {
+      if (bg && fd !== 0 && !isReadable(x)) throw bad(`${sign[fd]} with a string or a Buffer cannot be on a line with &, which returns before the output is there; use a data stream`);
+      continue;
+    }
     if (fd === 0 && iterable(x)) continue;
     if (fd !== 0 && x instanceof DataStream) {
       if (x.closed) throw bad(`${sign[fd]} takes a data stream that is not closed`);
       continue;
     }
-    throw bad(`${sign[fd]} takes undefined, a string, a Buffer or ${fd === 0 ? "an iterable" : "a data stream"}, not ${describe(x)}`);
+    throw bad(`${sign[fd]} takes undefined, a string, a Buffer, a Readable or ${fd === 0 ? "an iterable" : "a data stream"}, not ${describe(x)}`);
   }
   for (const [fd, name] of Object.entries(fixed)) {
-    if (io[fd] === undefined) throw bad(`${name} is a constant, and undefined; ${sign[fd]} puts a stream in an undefined variable: declare it with let`);
-    if (fd !== "0" && !(io[fd] instanceof DataStream)) throw bad(`${name} is a constant; ${sign[fd]} replaces a string or a Buffer: declare it with let, or put a data stream in it`);
-  }
-  const streams = fds.some((fd) => io[fd] === undefined);
-  for (const fd of fds) {
-    if (streams && fd !== 0 && (typeof io[fd] === "string" || bytes(io[fd]))) {
-      throw bad(`${sign[fd]} with a string or a Buffer cannot be on a line that returns at once, as another variable is undefined (a stream); use a data stream`);
-    }
+    if (io[fd] === undefined) throw bad(`${name} is a constant, and undefined; ${sign[fd]} puts a stream in it: declare it with let`);
+    if (fd !== "0" && !(io[fd] instanceof DataStream)) throw bad(`${name} is a constant; ${sign[fd]} replaces a string, a Buffer or a Readable: declare it with let, or put a data stream in it`);
   }
   const bash = findBash();
   if (!bash) throw new ShellError("bashroom: bash: command not found", { status: 127, ...where });
   makeRoomDir();
   const room = roomDir.replaceAll("\\", "/");
   const dir = cwdStore.getStore() ? cwd() : null;
-  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room } }, dir);
-  const child = spawn(bash, [`${room}/pipe`], {
+  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
+  const child = spawn(bash, ["-c", "set -f;IFS=;eval $SHLJS_PIPE"], {
     ...(dir === null ? {} : { cwd: dir }),
     env: windows ? windowsEnv(env) : env,
     stdio: [0, 1, 2].map((fd) => (fd in io ? "pipe" : "inherit")),
@@ -1628,10 +1637,19 @@ export async function bashroomIO(file, line, text, io, fixed = {}) {
   for (const fd of fds) {
     const x = io[fd];
     const s = [child.stdin, child.stdout, child.stderr][fd];
-    if (x === undefined) result[fd] = s;
-    else if (fd === 0) { result[fd] = x; tasks.push(feedChild(s, x)); }
-    else if (x instanceof DataStream) { result[fd] = x; tasks.push(linesInto(s, x).then((st) => { if (st) stopped = true; })); }
-    else tasks.push(bytesOf(s).then((b) => { result[fd] = typeof x === "string" ? b.toString("utf8") : b; }));
+    if (fd === 0) {
+      result[fd] = x ?? s;
+      if (x !== undefined) tasks.push(feedChild(s, x));
+    } else if (x instanceof DataStream) {
+      result[fd] = x;
+      tasks.push(linesInto(s, x).then((st) => { if (st) stopped = true; }));
+    } else if (x === undefined || isReadable(x)) {
+      // With &, the stream of the child; without, the whole output.
+      const all = bg ? null : chunksOf(s);
+      const out = bg ? s : Readable.from(all, { objectMode: false });
+      if (!bg) tasks.push(all.ready);
+      result[fd] = x === undefined ? out : Readable.from(chainChunks(x, out), { objectMode: false });
+    } else tasks.push(bytesOf(s).then((b) => { result[fd] = typeof x === "string" ? b.toString("utf8") : b; }));
   }
   const finish = async () => {
     await Promise.all(tasks);
@@ -1641,7 +1659,7 @@ export async function bashroomIO(file, line, text, io, fixed = {}) {
     if (signal) throw new ShellError(`bashroom: killed by ${signal}`, { status: 128 + (constants.signals[signal] ?? 0), signal, ...where });
     if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
   };
-  if (streams) {
+  if (bg) {
     const entry = { error: null };
     entry.done = finish().then(() => {}, (e) => { entry.error = e; });
     jobs.push(entry);
@@ -1652,15 +1670,17 @@ export async function bashroomIO(file, line, text, io, fixed = {}) {
 }
 // The input of a child from a string, bytes, or the values of an iterable,
 // a line each; then ends it. Stops when the child stops reading.
+// A Readable gives its bytes as they are.
 async function feedChild(stdin, x) {
   if (typeof x === "string" || x instanceof Uint8Array) {
     stdin.end(x);
     return;
   }
+  const raw = isReadable(x);
   try {
     for await (const v of x) {
       if (stdin.destroyed || stdin.writableEnded) break;
-      if (!stdin.write(`${v}\n`)) await new Promise((resolve) => { stdin.once("drain", resolve); stdin.once("close", resolve); });
+      if (!stdin.write(raw ? v : `${v}\n`)) await new Promise((resolve) => { stdin.once("drain", resolve); stdin.once("close", resolve); });
     }
   } catch (e) {
     stdin.destroy();
@@ -1668,12 +1688,27 @@ async function feedChild(stdin, x) {
   }
   if (!stdin.destroyed) stdin.end();
 }
-// All the bytes of a readable stream.
-function bytesOf(readable) {
+// The chunks of a readable stream, read to its end first; the iterable has
+// ready, a promise of the end.
+function chunksOf(readable) {
+  const ready = bytesOf(readable, true);
+  const it = (async function* () {
+    yield* await ready;
+  })();
+  it.ready = ready.then(() => {});
+  return it;
+}
+// What is left of a Readable, then another.
+async function* chainChunks(a, b) {
+  yield* a;
+  yield* b;
+}
+// All the bytes of a readable stream (its chunks, with list).
+function bytesOf(readable, list = false) {
   return new Promise((resolve) => {
     const chunks = [];
     readable.on("data", (c) => chunks.push(c));
-    readable.on("close", () => resolve(Buffer.concat(chunks)));
+    readable.on("close", () => resolve(list ? chunks : Buffer.concat(chunks)));
   });
 }
 // The lines of a readable stream into a data stream, which is not closed.

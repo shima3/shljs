@@ -577,12 +577,13 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 - `bashroom cmd ... <$ x >$ y 2>$ z` joins the standard input, output and
   error of the bash command to variables, each one at most, at the end of
   the line only (after the first `<$ `, `>$ ` or `2>$ ` outside the quotes
-  of bash; `<<$ `, `>>$ ` and `a2>$ ` stay bash), and not with `|$ `. The
-  value that the variable holds tells how:
+  of bash; `<<$ `, `>>$ ` and `a2>$ ` stay bash), and not with `|$ `; a
+  `&` may end the line. The value that the variable holds tells how:
 
   | The value of `x` | `<$ x` | `>$ x`, `2>$ x` |
   |---|---|---|
-  | `undefined` (not declared too) | gets the stdin of the child, a `stream.Writable` | gets its stdout or stderr, a `stream.Readable` |
+  | `undefined` (not declared too) | with `&`: gets the stdin of the child, a `stream.Writable`; without: an error | with `&`: gets its stdout or stderr, a `stream.Readable`; without: a `stream.Readable` of the whole output, in `Buffer` chunks |
+  | a `stream.Readable` | its bytes are the input | gets another `stream.Readable`: what is left of the one there, then the new output |
   | a string | its bytes in UTF-8 are the input | replaced by the output as a string (UTF-8) |
   | a `Buffer` (`Uint8Array`) | its bytes are the input | replaced by the output as a `Buffer` |
   | a data stream (4) | its values are the input, a line each | the lines of the output are put into it; it is not closed |
@@ -592,27 +593,35 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   ```js
   let sorted = "";
   $ bashroom sort -u <$ text >$ sorted
-  $ bashroom sort -u <$ i >$ o    // i and o undefined: streams; the line does not wait
+  $ bashroom echo 1 >$ out          // out not declared: a Readable
+  $ bashroom echo 2 >$ out          // joined after it
+  for await (const c of out) process.stdout.write(c);   // 1, 2
+  $ bashroom sort -u <$ i >$ o &    // with &: streams; the line does not wait
   i.end("b\na\n");
   for await (const c of o) process.stdout.write(c);
   $ wait
   ```
 
-  - With an `undefined` variable, the line starts the command and returns
-    at once, as a line with `&`: `wait` waits for it and throws its
-    failure; else the failure is written when ShlJS ends (8). Read the
-    streams: a command whose output is not read stops when the pipe is
-    full. A string or a `Buffer` for `>$` or `2>$` is then an error, as
-    the output is not there when the line returns: use a data stream.
-  - Without one, the line waits for the command, and a status other than 0
+  - Without `&`, the line waits for the command, and a status other than 0
     is a failure (`bashroom: exit status N`), unless the reader of a data
     stream stopped first.
+  - With `&`, the line starts the command and returns at once, as a
+    command line with `&` (8): `wait` waits for it and throws its failure;
+    else the failure is written when ShlJS ends. Read the streams: a
+    command whose output is not read stops when the pipe is full; so does
+    the new command of a joined `Readable` until the one before it is read.
+    A string or a `Buffer` for `>$` or `2>$` is then an error, as the
+    output is not there when the line returns: use a data stream.
+  - A `Readable` for `>$` is one of `Buffer` chunks, as the `input` of
+    `|$`, with `&` or without. (A command line puts a data stream in an
+    undeclared name of `>$` (6) for now.)
   - A string keeps the last newline of the output (not as `$(...)` of
     bash). A direction not written is that of ShlJS (the terminal).
   - A name not declared there is declared with `let`, as with `>$` (6). A
     `const` is not assigned: it can hold the input, or a data stream for
-    `>$` and `2>$` (`const d = new DataStream()`); else it is an error when
-    the line runs.
+    `>$` and `2>$` (`const d = new DataStream()`); else (`undefined`, or a
+    string, a `Buffer` or a `Readable` for `>$` and `2>$`) it is an error
+    when the line runs.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
