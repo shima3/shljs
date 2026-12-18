@@ -1,0 +1,39 @@
+// The reader of a data stream stops while a command writes into it: not a
+// failure, whatever its status (PLAN 5.48, shima3/shljs#236).
+import { DataStream } from "shljs";
+
+const first = async (d) => {
+  let n = 0;
+  for await (const l of d) if (++n === 3) break;
+  return n;
+};
+
+const d = new DataStream();
+const w = (async () => {
+  $ yes > ${d}
+})();
+console.log("out", await first(d));
+await w;
+
+const e = new DataStream();
+const v = (async () => {
+  $ sh -c "yes >&2" 2> ${e}
+})();
+console.log("err", await first(e));
+await v;
+
+// In a pipeline: yes gets SIGPIPE, cat loses its reader.
+const p = new DataStream();
+const u = (async () => {
+  $ yes | cat > ${p}
+})();
+console.log("pipe", await first(p));
+await u;
+
+// A command that fails before its reader stops still fails.
+const q = new DataStream();
+try {
+  $ sh -c "echo a; exit 3" > ${q}
+} catch (err) {
+  console.log("caught", err.status);
+}
