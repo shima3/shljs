@@ -504,7 +504,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   first of them (in the order they started); the other failures are
   written to the standard error. It takes no arguments yet.
 - `alias` and `unalias`: 13. `jobs`, `fg` and `bg`: 15.
-- `bashroom` (it takes no arguments) enters a real interactive bash, with
+- `bashroom` alone enters a real interactive bash, with
   the terminal as it is: its line editing, history, completion, Ctrl-C,
   job control and full-screen commands are those of bash. When bash ends
   (`exit` or Ctrl-D), its working directory becomes that of ShlJS, and the
@@ -524,11 +524,48 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     `BASH_SILENCE_DEPRECATION_WARNING=1`. The rc file reads `~/.bashrc`.
   - Job control in the room is that of bash: Ctrl-C and Ctrl-Z work there
     without the helper (15) too, on macOS and Linux.
+- `bashroom cmd ... |$ f` runs the bash command `cmd ...` as a child, and
+  calls the function `f(input, output)` with its standard output and
+  input, as `coproc` of bash:
+
+  ```js
+  $ bashroom sort -u | head -n 2 |$ async (input, output) => {
+    output.end("b\na\nb\n");
+    for await (const chunk of input) process.stdout.write(chunk);
+  }
+  ```
+
+  - `|$` needs a blank after it. The first `|$ ` outside the quotes of bash
+    (`'...'`, `$'...'`, `"..."`) and `\` ends the command; `||$ ` does not.
+    `|$CMD` stays bash. Quotes in `$(...)` and here-documents are not
+    followed: put such commands in a script or a function of bash.
+  - The command is on the same line, and goes to bash as it is written:
+    words, glob, `~`, `${...}` and redirections of ShlJS are not made there
+    (`${x}` is a parameter of bash). Pass values in environment variables
+    (`env.X = ...`).
+  - `f` is a JavaScript expression: a name, or `(input, output) => { ... }`,
+    whose command lines are made as usual. It ends at a `;`, at a closing
+    bracket, or at the end of a line where the expression can end (after
+    its `}` too). The line is waited for, as a command line (11).
+  - `input` is the standard output of the command, a `stream.Readable` of
+    chunks (`Buffer`s; `input.setEncoding("utf8")` for strings); `output`
+    is its standard input, a `stream.Writable`. Its standard error is that
+    of ShlJS.
+  - The command runs with `bash -c` (the bash of the room), in the working
+    directory of ShlJS (or of the stage, 10), with `process.env`, and with
+    the functions and aliases of the room if it has been entered. Nothing
+    comes back from it.
+  - When `f` returns, `output` is ended if it is not, and the rest of
+    `input` is dropped. A status other than 0 is a failure
+    (`bashroom: exit status N`); stopping to read `input` (`break`) is not.
+    If `f` throws, the command is stopped (SIGTERM) and the error is
+    thrown.
+  - `$ bashroom cmd ...` without `|$ ` is an error.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44;
-shima3/shljs#230.
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45;
+shima3/shljs#230, #231.
 
 ## 11. await
 

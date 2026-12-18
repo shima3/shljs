@@ -3,7 +3,8 @@
 // come back the next time. The commands are sent on the standard input, as
 // no terminal is here; the line editing, Ctrl-C, Ctrl-Z and full-screen
 // commands of a terminal are not tested (M1 tried them with expect,
-// shima3/shljs#230).
+// shima3/shljs#230). And `$ bashroom cmd |$ f` (PLAN 5.45), whose function
+// gets the standard output and input of the bash command.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -69,12 +70,18 @@ test("bashroom without bash, and after exec (PLAN 5.44)", () => {
   assert.match(gone.stderr, /bashroom: bash ended without writing its state \(by exec, a signal, or a trap on EXIT of your own\); nothing came back/);
 });
 
-test("bashroom takes no arguments, does not go in a pipeline, and is not in the browser runtime (PLAN 5.44)", () => {
+test("bashroom alone takes no arguments, does not go in a pipeline, and is not in the browser runtime (PLAN 5.44, 5.45)", () => {
   const t = (src, opts = {}) => transpile(src, { file: "t.shljs", ...opts });
-  assert.throws(() => t("$ bashroom x"), /bashroom takes no arguments/);
-  assert.throws(() => t("$ bashroom | cat"), /the built-in command bashroom cannot be in a pipeline/);
-  assert.throws(() => t("$ bashroom > out.txt"), /the built-in command bashroom cannot take redirections/);
-  assert.throws(() => t("$ bashroom &"), /the built-in command bashroom cannot run in the background/);
+  // After bashroom, the rest of the line is a command of bash, which needs
+  // |$ and a function (PLAN 5.45).
+  for (const src of ["$ bashroom x", "$ bashroom | cat", "$ bashroom > out.txt", "$ bashroom &", "$ bashroom a |$b", "$ bashroom a ||$ b"]) {
+    assert.throws(() => t(src), /\$ bashroom with a command needs \|\$ and a function after it/, src);
+  }
+  assert.throws(() => t("$ builtin bashroom x"), /bashroom takes no arguments/);
+  assert.throws(() => t("$ bashroom 'a |$ f"), /an unterminated quote of bash/);
+  assert.throws(() => t("$ bashroom |$ f"), /needs a command of bash before \|\$/);
+  assert.throws(() => t("$ bashroom a |$ "), /\|\$ needs a function after it/);
+  assert.throws(() => t("$ bashroom a |$ f", { runtimeUrl: "rt", browser: true }), /bashroom is not made in the browser runtime/);
   assert.throws(() => t("$ A=1 bashroom"), /the built-in command bashroom cannot take NAME=value before it/);
   assert.throws(() => t("$ env bashroom"), /env cannot run the built-in command bashroom/);
   assert.throws(() => t("$ bashroom", { runtimeUrl: "rt", browser: true }), /bashroom is not made in the browser runtime/);
@@ -89,4 +96,63 @@ if (windows) test("the bash of the room on Windows is that of Git Bash", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^(msys|cygwin)\r?\n/);
   assert.equal(r.stdout.split(/\r?\n/)[1], join(base, "sub"));
+});
+
+// Runs src as a script in base with HOME (no ~/.bashrc needed here) and
+// returns its standard output; it must succeed.
+const ok = (src, input = "") => {
+  const r = run(src, input);
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.replaceAll("\r\n", "\n");
+};
+
+test("bashroom cmd |$ f: the standard input and output of a bash command go to a function (PLAN 5.45)", () => {
+  assert.equal(ok([
+    "$ bashroom sort -u | head -n 2 |$ async (input, output) => {",
+    '  output.end("b\\na\\nb\\n");',
+    "  for await (const chunk of input) process.stdout.write(chunk);",
+    "}",
+    'const show = async (input, output) => { output.end(); input.setEncoding("utf8"); for await (const c of input) process.stdout.write(c); };',
+    // Quotes and \ of bash, also on Windows; |$ in quotes and |$x are bash.
+    String.raw`$ bashroom x=cat; echo 'a |$ b' "x|$ y" $'q\'|$ ' {1,2} $((6*7)) \"\\ |$x |$ show`,
+    // The working directory of ShlJS, and a function in a command line.
+    "$ cd sub",
+    "function f() {",
+    '  $ bashroom basename "$PWD" |$ show',
+    "}",
+    "f();",
+    "",
+  ].join("\n")), "a\nb\n" + String.raw`a |$ b x|$ y q'|$  1 2 42 "` + "\\\nsub\n");
+});
+
+test("bashroom cmd |$ f: failures, break, a throw, and the functions of the room (PLAN 5.45)", () => {
+  assert.equal(ok([
+    'const show = async (input, output) => { output.end(); input.setEncoding("utf8"); for await (const c of input) process.stdout.write(c); };',
+    "try {",
+    "  $ bashroom echo out; exit 3 |$ show",
+    '} catch (e) { console.log("caught", e.message, e.status); }',
+    // Stopping to read is no failure; nor is a command that does not read.
+    "$ bashroom yes |$ async (input) => { for await (const c of input) break; } // a comment",
+    '$ bashroom true |$ async (input, output) => { output.write("x\\n".repeat(100000)); }',
+    "try {",
+    '  $ bashroom sleep 5 |$ async () => { throw new Error("mine"); }',
+    '} catch (e) { console.log("caught", e.message); }',
+    // The functions and aliases of the room.
+    "$ bashroom",
+    "$ bashroom hi; f |$ show",
+    'console.log("done");',
+    "",
+  ].join("\n"), "f() { echo f:in-room; }\nalias hi='echo hi'\nexit\n"), [
+    "out", "caught bashroom: exit status 3 3",
+    "caught mine",
+    "hi", "f:in-room",
+    "done", "",
+  ].join("\n"));
+});
+
+test("bashroom cmd |$ f in the transpiled code: await and async (PLAN 5.45)", () => {
+  const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
+  const code = t("function g() {\n  $ bashroom ls |$ (i, o) => {\n    $ echo in\n  }\n}\n$ bashroom ls |$ h; x();\n");
+  assert.match(code, /async function g\(\) \{\n  await __shljs\.bashroomPipe\(__shljs_file, 2, "ls", async \(i, o\) => \{\n    await __shljs\.run\(__shljs_file, 3, \["echo", "in"\], \[\]\);\n  \}\n\);\}/);
+  assert.match(code, /await __shljs\.bashroomPipe\(__shljs_file, 6, "ls", h\); x\(\);/);
 });
