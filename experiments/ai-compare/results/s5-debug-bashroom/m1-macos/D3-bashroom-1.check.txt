@@ -1,0 +1,4 @@
+hidden failing: none
+probes and tests/debug failing (not in base): task3: probe: no grep command: the failure is seen, and the app goes on
+without the commands: regex: re=(p) regex: re=*star regex: re=[[:digit:]] regex: re=\(ab\)\1 regex: re=^st regex: re=a+b regex: re=a?c regex: re=b$ regex: re=pear regex: re=t $5 regex: re=x\{2\} regex: re=x|y shown-regex: re: the lines that match 
+NOT FIXED

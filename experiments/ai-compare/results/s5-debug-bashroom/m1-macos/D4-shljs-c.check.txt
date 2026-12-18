@@ -1,0 +1,11 @@
+hidden failing: task4: GET /log sends the lines there, then the new ones
+task4: GET /log?q=TEXT sends only the lines that have TEXT
+task4: TEXT is not a pattern
+task4: TEXT is not run
+task4: TEXT that looks like an option
+task4: TEXT with a line break picks nothing, as no line has one
+task4: an empty q is as no q
+task4: following stops when the client goes away
+task4: two clients follow at once
+probes and tests/debug failing (not in base): task4: probe: a log of multibyte names over many chunks
+NOT FIXED
