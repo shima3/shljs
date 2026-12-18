@@ -205,7 +205,8 @@ for await (const x of d) console.log(x);
 - `closed` tells whether it is closed, and `stopped` whether its reader
   stopped.
 - Read it with `for await`. In the body of a command function, `for ... of`
-  becomes `for await` (3).
+  becomes `for await` (3); at the top level and in a function written
+  `async`, `for ... of` reads it too (11).
 - When the reader stops first (`break`), the rest of the values are dropped,
   and `put` throws `ReaderStopped`, which ends the writing command function.
   That is not a failure (8).
@@ -657,7 +658,17 @@ shima3/shljs#230–#232.
   `setTimeout`) is not waited for, and ShlJS warns about it: use
   `for ... of` instead.
 
-**Why:** PLAN 3.11, 5.5 (as of 4c86a93), 5.36, 5.47; shima3/shljs#234.
+- At the top level (of a script, and an input of the interactive mode) and
+  in a function written `async`, `for (x of y)` becomes
+  `for await (x of __shljs.each(y))`: it reads a data stream or a
+  `Readable` (an async iterable) as `for await` does, and another iterable
+  as `for ... of` does, a value at a time, without waiting for the values
+  that are promises. `$ ls >$ files` then `for (const f of files) ...`.
+  Each value waits for a turn of the promises, so a loop of a million values
+  of an array takes about 0.1 s more. Elsewhere (a function not written
+  `async`), write `for await` to read a data stream.
+
+**Why:** PLAN 3.11, 5.5 (as of 4c86a93), 5.36, 5.47, 5.50; shima3/shljs#234.
 
 ## 12. Scripts and the interactive mode
 

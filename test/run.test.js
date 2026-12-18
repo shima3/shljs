@@ -183,6 +183,22 @@ test("a command whose data stream loses its reader does not fail (PLAN 5.48)", (
   assert.equal(r.status, 0);
 });
 
+test("for ... of at the top level reads data streams and Readables (PLAN 5.50)", () => {
+  const r = run("forof.shljs");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "line a", "line b", "chunk x", "promise true", "labeled 2 3",
+    "e 1", "e 2", "writer ReaderStopped",
+    "a number is not iterable", "async p,q", "",
+  ].join("\n"));
+  assert.equal(r.status, 0);
+});
+
+test("the interactive mode: for ... of reads a data stream (PLAN 5.50)", () => {
+  const r = repl("echo 1 >$ out\n$\nfor (const l of out) console.log(l)\n", "--sh");
+  assert.equal(r.stdout, "$ $ > 1\n> ");
+});
+
 test("Node.js streams given to < and > (PLAN 5.36)", () => {
   const r = run("streams.shljs");
   assert.equal(r.stderr, "");
