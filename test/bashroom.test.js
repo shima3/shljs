@@ -268,3 +268,18 @@ test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   const early = r("$ bashroom echo x >$ o &\nprocess.exit(0);\n");
   assert.doesNotMatch(early.stderr, /No such file/);
 });
+
+test("a writer started as const w = (async () => ...)() lets the reader read (PLAN 5.47, shima3/shljs#234)", () => {
+  assert.equal(ok([
+    'import { DataStream } from "shljs";',
+    "const d = new DataStream();",
+    "const w = (async () => {",
+    "  $ bashroom yes >$ d",
+    "})();",
+    "let n = 0;",
+    "for await (const l of d) if (++n === 3) break;",
+    "await w;",
+    'console.log("read", n);',
+    "",
+  ].join("\n")), "read 3\n");
+});
