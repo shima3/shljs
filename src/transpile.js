@@ -303,7 +303,12 @@ class Scanner {
   // control statement without braces (PLAN 5.13).
   commandLine(pos, body) {
     if (this.bashroomPipe(pos, body)) return;
-    const cmd = parseCommandLine(this, pos);
+    const cmd = parseCommandLine(this, pos, true);
+    // `$ NAME=value ... bashroom cmd ...` (PLAN 5.52).
+    if (cmd.room) {
+      this.bashroomPipe(pos, body, cmd.room);
+      return;
+    }
     this.edits.push({ start: pos, end: cmd.end, cmd, line: this.lineAt(pos), body });
     this.i = cmd.end;
     this.setLast({ type: "punct", value: ";" });
@@ -319,12 +324,23 @@ class Scanner {
   // Or `$ bashroom cmd ... <$ x >$ y 2>$ z` (PLAN 5.46): the first `<$ `,
   // `>$ ` or `2>$ ` outside the quotes ends the command, and only these
   // with names follow. One edit, of the whole line, with io: [{fd, name}].
-  bashroomPipe(pos, body) {
+  //
+  // pre: the `NAME=value` words of ShlJS before `bashroom` (PLAN 5.52), as
+  // parseCommandLine read them, {assigns, at}, at where `bashroom` begins.
+  bashroomPipe(pos, body, pre = null) {
     const src = this.src;
-    const m = /^\$[ \t]+bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
-    if (!m) return false;
     const form = "$ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z [&]";
-    const start = pos + m[0].length;
+    let start;
+    if (pre) {
+      const m = /^bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pre.at, pre.at + 30));
+      if (!m) throw this.error("NAME=value before bashroom needs a command of bash after it (NAME=value bashroom cmd ... |$ f, or >$ x); bashroom alone takes none", pos);
+      start = pre.at + m[0].length;
+    } else {
+      const m = /^\$[ \t]+bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
+      if (!m) return false;
+      start = pos + m[0].length;
+    }
+    const env = pre ? pre.assigns : null;
     let end = src.indexOf("\n", start);
     if (end < 0) end = src.length;
     const quote = (at) => this.error(`an unterminated quote of bash in ${form}; the command of bash is on one line`, at);
@@ -374,12 +390,12 @@ class Scanner {
         ios.push({ fd, name: r[2] });
       }
       const bg = rest[1].trimEnd().endsWith("&");
-      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, io: ios, bg, line, body, at: sep });
+      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, io: ios, bg, env, line, body, at: sep });
       this.i = sep + rest[1].length;
       this.setLast({ type: "punct", value: ";" });
       return true;
     }
-    this.edits.push({ start: pos, end: sep + 3, room: text, line });
+    this.edits.push({ start: pos, end: sep + 3, room: text, env, line });
     // A function written there is made async, and its `for ... of` read
     // with await, as a command function (M1's review of #232): an edit of
     // its first character, or of the `async` written.
@@ -657,7 +673,9 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // with value a word. A redirection is {fd, op, target, at}: op is "<",
 // ">", ">>", "<$", ">$" or ">&" (2>&1, with target 1); target is a word, or
 // the name of the variable for "<$" and ">$".
-function parseCommandLine(sc, pos) {
+// room: stop at a `bashroom` after `NAME=value` words that begin the line
+// (PLAN 5.52), and return {room: {assigns, at}}.
+function parseCommandLine(sc, pos, room = false) {
   const src = sc.src;
   let i = pos + 1;
   const items = [];
@@ -756,6 +774,9 @@ function parseCommandLine(sc, pos) {
   };
   while (i < src.length) {
     const c = src[i];
+    if (room && !word && !pending && items.length === 0 && stages.length === 0 && words.length > 0 && words.every((w) => w.type === "assign") && /^bashroom(?=[ \t\r\n]|$)/.test(src.slice(i, i + 9))) {
+      return { room: { assigns: words, at: i } };
+    }
     if (c === "\n") break;
     if (isBlank(c) || c === "\r") { finish(); i++; continue; }
     if (c === "\\") {
@@ -1051,6 +1072,19 @@ const wordCode = (w, line) => {
   return `(${text})`;
 };
 
+// The `NAME=value` words before `bashroom` (PLAN 5.52): pairs of a name
+// and the code of its value, which the runtime makes strings.
+const roomEnv = (edit) => `[${edit.env.map((a) => `[${JSON.stringify(a.name)}, ${wordCode(a.value, edit.line)}]`).join(", ")}]`;
+
+// The text of a bashroom line, whose values of NAME=value may have parts of
+// the source (PLAN 5.34).
+const roomText = (sc, edit, text) => {
+  let parts;
+  ({ text, parts } = unmark(sc.src, text));
+  edit.parts = parts;
+  return text;
+};
+
 // The parts of a joined word as an array: text, and Values. With pat, the
 // text is as glob takes it, with \ before the quoted wildcards.
 const joinParts = (w, pat) => `[${w.parts.map((p) => (p.type === "literal" ? JSON.stringify(pat ? p.pat : p.text) : p.type === "expr" || p.type === "home" ? wordCode(p) : `__shljs.v(${wordCode(p)})`)).join(", ")}]`;
@@ -1079,16 +1113,16 @@ function generate(sc, edit, how, named) {
     }
     const pairs = edit.io.map(({ fd, name }) => `${fd}: ${name}`).join(", ");
     const set = edit.io.filter(({ fd }) => !fixed.some((f) => f.startsWith(`${fd}:`))).map(({ fd, name }) => `${fd}: ${name}`).join(", ");
-    const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }, { ${fixed.join(", ")} }${edit.bg ? ", true" : ""})`;
+    const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }, { ${fixed.join(", ")} }${edit.bg || edit.env ? `, ${edit.bg}` : ""}${edit.env ? `, ${roomEnv(edit)}` : ""})`;
     const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
     // void: the line has no value, which the interactive mode would show
     // (the object that bashroomIO returns); and the line before cannot call
     // it, as it could a line that begins with `(`.
-    if (set === "") return `${decl}void ${call};`;
-    return `${decl}void ({ ${set} } = ${call});`;
+    if (set === "") return roomText(sc, edit, `${decl}void ${call};`);
+    return roomText(sc, edit, `${decl}void ({ ${set} } = ${call});`);
   }
   // `$ bashroom cmd ... |$ f` (PLAN 5.45): the head and the end of f.
-  if (edit.room !== undefined) return `await __shljs.bashroomPipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, `;
+  if (edit.room !== undefined) return roomText(sc, edit, `await __shljs.bashroomPipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, ${edit.env ? roomEnv(edit) : "null"}, `);
   if (edit.roomEnd) return edit.roomEnd;
   const { cmd, line } = edit;
   let capture = null;

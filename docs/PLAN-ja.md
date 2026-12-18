@@ -1921,6 +1921,23 @@ bash ユーザーが対話型で bash の文法を全部使えるように、本
 - `Writable` と見るのは、`write`、`end`、`on` を持つもの（DataStream のほか。`>` と同じ）。
 - テスト：HTTP の応答に流すこと（終わってから `end`）、`2>$`、閉じない（行の後でも書ける）こと、`&` と `wait`、先に閉じたら止めて失敗にしないこと（`yes`）、`<$` のエラー、`const`。
 
+### 5.52 `$ NAME=value bashroom cmd ...`：ShlJS の値を、そのコマンドだけの環境変数で渡す（2026-12-18、ユーザーの案。S5 が `bashroom Q=x cmd` と `env Q=x bashroom cmd` と比べ、ユーザーが `NAME=` の形だけを作ることを選んだ。S5 が作る）
+
+`$ bashroom cmd ... |$ f` と `$ bashroom cmd ... <$ x >$ y 2>$ z` の前に、ShlJS の `NAME=value` を書けるようにする。その値は、そのコマンドの環境変数になる（5.12 の、外部コマンドの前の `NAME=value` と同じ）。
+
+```js
+$ Q=${q} bashroom grep -F -e "$Q" -- data.txt >$ res
+```
+
+- わけ：bashroom の行の bash の部分では、`${x}` は bash の変数で、ShlJS の値は書けない（5.45）。今は `env.Q = q` で `process.env` に入れるしかなく、サーバーでは同時に来たリクエストが同じ名前を上書きしうる。そのコマンドだけに渡せば、それがない。値は bash の文字列に埋め込まないので、bash の側で `"$Q"` と書けば、改行や `'` もそのまま渡り、コマンドの注入もない（S5）。
+- 分かれ目：`bashroom` の左は ShlJS の語（`${...}`、引用符、`~`、つないだ語。5.12、5.36、5.43 のまま）、`bashroom` から右は bash。
+  - `bashroom Q=x cmd` は、bash 自身の書き方として今も動く（値が決まった文字のとき）。ここの `${q}` を ShlJS の値にすると、右は bash のまま渡すという決まりが崩れ、`${HOME}` がどちらの言語か分からなくなるので、しない（S5）。
+  - 組み込みの `env` を前に置く形（`env -C ${dir} Q=${q} bashroom cmd`）は作らない（ユーザーが選んだ）。`-C`、`-u`、`-i` でできることは、値さえ渡せば bash の側で書ける（`D=${dir} bashroom cd "$D" && cmd`）。今までどおりエラー。
+- 引数のない `bashroom`（対話の bash に入る）の前の `NAME=value` はエラー。room の bash は、終わるときに環境変数を `process.env` に持ち帰るので、そのときだけの値か、持ち帰る値かが分かりにくい（S5）。
+- 値は、外部コマンドの前の `NAME=value` と同じく文字列にする（`${式}` の値が `undefined` なら `"undefined"`。6 の決めていないことのまま）。部屋の仕組みの環境変数（`SHLJS_BASH` など）は、同じ名前を書いても ShlJS のものが勝つ。
+- 変換：`parseCommandLine` に、行の頭の `NAME=value` の語の後に `bashroom` が来たら止まる形を足し、そこまでを ShlJS の語として読む。そこから後は 5.45、5.46 と同じ。ランタイムには、名前と値の組の配列を渡す（`bashroomPipe(file, line, "cmd", [["Q", 値]], f)`、`bashroomIO(..., bg, [["Q", 値]])`）。`|$` の形では、`f` の前に、組の配列か `null` を必ず渡す。
+- テスト：`|$` と `>$` の形で、改行と `'` を含む値、決まった値、つないだ語、`process.env` が変わらないこと、`bashroom` だけの前のエラー、`env` の前のエラー（今までどおり）、`echo bashroom` のように後ろの語に `bashroom` があっても今までどおりであること。
+
 ## 6. 決めていないこと
 
 

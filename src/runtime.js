@@ -1562,7 +1562,11 @@ unset SHLJS_BASH
 if [ -n "$SHLJS_ROOM" ] && [ -f "$SHLJS_ROOM/defs" ]; then shopt -s expand_aliases; . "$SHLJS_ROOM/defs"; fi
 unset SHLJS_ROOM
 eval "$__shljs_text"`.replaceAll("\r", "");
-export async function bashroomPipe(file, line, text, fn) {
+// The `NAME=value` words before `bashroom` (PLAN 5.52), as pairs of a name
+// and a value: strings for the environment of the command, as NAME=value
+// before an external command (5.12).
+const roomVars = (pairs) => Object.fromEntries((pairs ?? []).map(([n, t]) => [n, String(t instanceof Value ? t.value : t)]));
+export async function bashroomPipe(file, line, text, vars, fn) {
   const where = { command: ["bashroom", text], file, line };
   if (typeof fn !== "function") throw new TypeError(`${file}:${line}: bashroom ... |$ takes a function (input, output) => ..., not ${describe(fn)}`);
   const bash = findBash();
@@ -1570,7 +1574,7 @@ export async function bashroomPipe(file, line, text, fn) {
   makeRoomDir();
   const room = roomDir.replaceAll("\\", "/");
   const dir = cwdStore.getStore() ? cwd() : null;
-  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
+  const env = childEnv({ env: { ...roomVars(vars), SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
   const child = spawn(bash, ["-c", "set -f;IFS=;eval $SHLJS_PIPE"], {
     ...(dir === null ? {} : { cwd: dir }),
     env: windows ? windowsEnv(env) : env,
@@ -1623,7 +1627,7 @@ export async function bashroomPipe(file, line, text, fn) {
 // without bg, an output is read to its end, and given as a Readable. Run as
 // `|$` (5.45). fixed has the names of the constants (and imports) by fd,
 // which are not assigned.
-export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
+export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, vars = null) {
   const where = { command: ["bashroom", text], file, line };
   const bad = (message) => new TypeError(`${file}:${line}: bashroom: ${message}`);
   const sign = { 0: "<$", 1: ">$", 2: "2>$" };
@@ -1659,7 +1663,7 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
   makeRoomDir();
   const room = roomDir.replaceAll("\\", "/");
   const dir = cwdStore.getStore() ? cwd() : null;
-  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
+  const env = childEnv({ env: { ...roomVars(vars), SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
   const child = spawn(bash, ["-c", "set -f;IFS=;eval $SHLJS_PIPE"], {
     ...(dir === null ? {} : { cwd: dir }),
     env: windows ? windowsEnv(env) : env,
