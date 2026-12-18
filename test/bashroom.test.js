@@ -72,10 +72,13 @@ test("bashroom without bash, and after exec (PLAN 5.44)", () => {
 
 test("bashroom alone takes no arguments, does not go in a pipeline, and is not in the browser runtime (PLAN 5.44, 5.45)", () => {
   const t = (src, opts = {}) => transpile(src, { file: "t.shljs", ...opts });
-  // After bashroom, the rest of the line is a command of bash, which needs
-  // |$ and a function (PLAN 5.45).
-  for (const src of ["$ bashroom x", "$ bashroom | cat", "$ bashroom > out.txt", "$ bashroom &", "$ bashroom a |$b", "$ bashroom a ||$ b"]) {
-    assert.throws(() => t(src), /\$ bashroom with a command needs \|\$ and a function, or <\$, >\$ or 2>\$ and a name, after it/, src);
+  // After bashroom, the rest of the line is a command of bash; without |$
+  // and the rest, it runs with the stdio of ShlJS (PLAN 5.45, 5.53).
+  for (const [src, text] of [["$ bashroom x", "x"], ["$ bashroom | cat", "| cat"], ["$ bashroom > out.txt", "> out.txt"], ["$ bashroom a |$b", "a |$b"], ["$ bashroom a ||$ b", "a ||$ b"], ["$ bashroom a && b", "a && b"]]) {
+    assert.match(t(src, { runtimeUrl: "rt" }), new RegExp(`void await __shljs\\.bashroomIO\\(__shljs_file, 1, ${JSON.stringify(JSON.stringify(text)).slice(1, -1).replace(/[|$]/g, "\\$&")}, \\{  \\}, \\{  \\}\\);`), src);
+  }
+  for (const src of ["$ bashroom &", "$ bashroom sleep 1 &", "$ Q=1 bashroom sleep 1 & "]) {
+    assert.throws(() => t(src), /a & at the end of \$ bashroom cmd \.\.\. is not made/, src);
   }
   assert.throws(() => t("$ builtin bashroom x"), /bashroom takes no arguments/);
   assert.throws(() => t("$ bashroom 'a |$ f"), /an unterminated quote of bash/);
@@ -251,7 +254,7 @@ test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   assert.throws(() => t("$ bashroom >$ x"), /needs a command of bash before <\$, >\$ or 2>\$/);
   assert.throws(() => t("if (c) $ bashroom a >$ nn"), /bashroom: nn is not declared/);
   // <<$ and >>$ stay bash; a2>$ is >$ after the word a2.
-  assert.throws(() => t("$ bashroom a <<$ x"), /needs \|\$ and a function/);
+  assert.match(t("$ bashroom a <<$ x"), /bashroomIO\(__shljs_file, 1, "a <<\$ x", \{  \}, \{  \}\);/);
   assert.match(t("$ bashroom a2>$ x"), /"a2", \{ 1: x \}/);
   assert.match(t("$ bashroom a 2>$ x"), /"a", \{ 2: x \}/);
   assert.match(t("$ bashroom a '>$ q' >$ x"), /"a '>\$ q'", \{ 1: x \}/);
@@ -402,4 +405,23 @@ test("NAME=value bashroom cmd: a value of ShlJS goes to the command only (PLAN 5
   assert.throws(() => t("$ env Q=x bashroom a |$ f"), /bashroom/);
   // bashroom as a later word is a word.
   assert.match(t("$ Q=x echo bashroom"), /__shljs\.run\(/);
+});
+
+test("bashroom cmd alone: the stdio of ShlJS, waited for (PLAN 5.53)", () => {
+  const r = run([
+    'const f = "x y.txt";',
+    '$ F=${f} bashroom echo hi > "$F"; cat "$F"; rm -f "$F" # a comment of bash',
+    "try {",
+    "  $ bashroom echo out; echo err >&2; exit 3",
+    '} catch (e) { console.log("caught", e.message, e.status); }',
+    "function g() {",
+    "  $ bashroom echo in g",
+    "}",
+    "g();",
+    'console.log("end");',
+    "",
+  ].join("\n"), "");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.replaceAll("\r\n", "\n"), "hi\nout\ncaught bashroom: exit status 3 3\nin g\nend\n");
+  assert.equal(r.stderr.replaceAll("\r\n", "\n"), "err\n");
 });

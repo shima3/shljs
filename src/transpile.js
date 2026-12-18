@@ -329,7 +329,7 @@ class Scanner {
   // parseCommandLine read them, {assigns, at}, at where `bashroom` begins.
   bashroomPipe(pos, body, pre = null) {
     const src = this.src;
-    const form = "$ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z [&]";
+    const form = "$ bashroom cmd ..., $ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z [&]";
     let start;
     if (pre) {
       const m = /^bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pre.at, pre.at + 30));
@@ -375,11 +375,26 @@ class Scanner {
       }
       i++;
     }
-    if (sep < 0) throw this.error(`$ bashroom with a command needs |$ and a function, or <$, >$ or 2>$ and a name, after it: ${form}`, pos);
+    // `$ bashroom cmd ...` alone (PLAN 5.53): the whole line is bash, with
+    // the standard input, output and error of ShlJS; the line waits.
+    const plain = sep < 0;
+    if (plain) {
+      sep = end;
+      io = true;
+      if (/&[ \t\r]*$/.test(src.slice(start, end)) && !/&&[ \t\r]*$/.test(src.slice(start, end))) {
+        throw this.error(`a & at the end of $ bashroom cmd ... is not made, as the line could not wait for the command: write >$ x & (or <$ x &, 2>$ x &) to run it while the script goes on`, pos);
+      }
+    }
     const text = src.slice(start, sep).trim();
     if (text === "") throw this.error(`$ bashroom needs a command of bash before ${io ? "<$, >$ or 2>$" : "|$"}: ${form}`, pos);
     if (this.browser) throw this.error("bashroom is not made in the browser runtime, as the page has no terminal", pos);
     const line = this.lineAt(pos);
+    if (plain) {
+      this.edits.push({ start: pos, end, room: text, io: [], bg: false, env, line, body, at: end });
+      this.i = end;
+      this.setLast({ type: "punct", value: ";" });
+      return true;
+    }
     if (io) {
       const rest = /^((?:[ \t]*(?:<|2?>)\$[ \t]+[A-Za-z_$][\w$]*)+(?:[ \t]*&)?)[ \t]*(?:\/\/.*)?\r?$/.exec(src.slice(sep, end));
       if (!rest) throw this.error(`after <$, >$ or 2>$ of bashroom, only <$ NAME, >$ NAME, 2>$ NAME and a & at the end can be written: ${form}`, sep);
