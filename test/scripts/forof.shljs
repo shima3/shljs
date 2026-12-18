@@ -1,0 +1,41 @@
+// for ... of at the top level and in a function written async reads data
+// streams and Readables too (PLAN 5.50).
+import { DataStream } from "shljs";
+import { Readable } from "node:stream";
+
+$ printf 'a\nb\n' >$ d
+for (const l of d) console.log("line", l);
+const r = Readable.from([Buffer.from("x\n")], { objectMode: false });
+for (const c of r) process.stdout.write("chunk " + c);
+for (const p of [Promise.resolve(1)]) console.log("promise", p instanceof Promise);
+outer: for (const a of [1, 2]) {
+  for (const b of [3]) {
+    if (a === 1) continue outer;
+    console.log("labeled", a, b);
+  }
+}
+const e = new DataStream();
+const w = (async () => {
+  try {
+    for (const i of [1, 2, 3]) await e.put(i);
+    e.close();
+  } catch (err) {
+    console.log("writer", err.name);
+  }
+})();
+for (const i of e) {
+  console.log("e", i);
+  if (i === 2) break;
+}
+await w;
+try {
+  for (const z of 5) console.log(z);
+} catch (err) {
+  console.log(err.message);
+}
+async function f(x) {
+  const out = [];
+  for (const v of x) out.push(v);
+  return out.join(",");
+}
+console.log("async", await f(["p", "q"]));

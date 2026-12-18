@@ -234,6 +234,10 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
   const calls = []; // {call, target, info, inParams}
   const passed = []; // {node, target, name}: a function given to a call
   const others = []; // static blocks and class fields
+  // The `for (... of ...)` at the top level and in functions written async,
+  // not command functions: they become `for await (... of
+  // __shljs.each(...))` (PLAN 5.50).
+  const eachForOfs = [];
   let program = null;
   infos.set(KNOWN, { node: KNOWN, kind: "known", cmdLine: null, forOfs: [] });
 
@@ -343,6 +347,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
       case "ForInStatement":
       case "ForOfStatement": {
         if (node.type === "ForOfStatement" && !node.await && cur && cur.command) cur.forOfs.push(node);
+        else if (node.type === "ForOfStatement" && !node.await && (cur === null || (cur.node.async && infos.has(cur.node)))) eachForOfs.push(node);
         const s = newScope(scope);
         const init = node.type === "ForStatement" ? node.init : node.left;
         if (init && init.type === "VariableDeclaration" && init.kind !== "var") {
@@ -448,6 +453,12 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
   // declare names with `>$`, as [start, end, names] (positions in src).
   const hoisted = () => switches.filter((s) => s.hoist.size > 0).map((s) => [s.start, s.end, [...s.hoist]]);
   const result = makeAsync(src, infos, others, calls, passed);
+  // Before the inserts of makeAsync at the same place, which come first in
+  // join: `__shljs.each(await f())`, and its `)` after theirs.
+  for (const f of eachForOfs) {
+    result.inserts.unshift([f.start + 3, " await"], [f.right.start, "__shljs.each("]);
+    result.inserts.push([f.right.end, ")"]);
+  }
   const top = new Map();
   for (const name of [...program.names.keys(), ...program.captured]) {
     const fn = program.fns.get(name);

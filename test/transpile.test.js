@@ -82,7 +82,7 @@ test("a control statement without braces (PLAN 5.13)", () => {
   assert.equal(body("if (a)\n  $ ls"), `if (a)\n  ${R(2, '["ls"]')}`);
   assert.equal(body("if (x) $ echo a"), `if (x) ${R(1, '["echo", "a"]')}`);
   assert.equal(body("for (;;) $ echo a"), `for (;;) ${R(1, '["echo", "a"]')}`);
-  assert.equal(body("for (const f of fs) $ rm ${f}"), `for (const f of fs) ${R(1, '["rm", __shljs.v((f))]')}`);
+  assert.equal(body("for (const f of fs) $ rm ${f}"), `for await (const f of __shljs.each(fs)) ${R(1, '["rm", __shljs.v((f))]')}`);
   assert.equal(body("for await (const f of fs) $ ${f}"), `for await (const f of fs) ${R(1, "[__shljs.v((f))]")}`);
   assert.equal(body("while (a)\n$ ls"), `while (a)\n${R(2, '["ls"]')}`);
   assert.equal(body("t.do = 1;\nwhile (false)\n$ echo x"), `t.do = 1;\nwhile (false)\n${R(3, '["echo", "x"]')}`);
@@ -410,6 +410,23 @@ test("a function written async, called at once, whose value goes in a variable i
   assert.match(out, /\nconst c = await \(async \(\) => \{/);
   assert.match(out, /\nawait \(async \(\) => \{\n.*"echo", "d"/);
   assert.match(out, /\nb \+= await \(async \(\) => \{/);
+});
+
+test("for ... of at the top level and in async functions becomes for await with each (PLAN 5.50)", () => {
+  const out = body([
+    "async function g() { return [1]; }",
+    "for (const x of g()) a(x);",
+    "async function h(y) {", "  for (const v of y) a(v);", "}",
+    "function k(y) {", "  for (const z of y) a(z);", "}",
+    "function$ c(args, input, output) {", "  for (const l of input) output.put(l);", "}",
+    "for await (const w of q) a(w);",
+  ].join("\n"));
+  assert.match(out, /\nfor await \(const x of __shljs\.each\(await g\(\)\)\) a\(x\);/);
+  assert.match(out, /\n  for await \(const v of __shljs\.each\(y\)\) a\(v\);/);
+  // Not written async, a command function, and a for await: as they were.
+  assert.match(out, /\n  for \(const z of y\) a\(z\);/);
+  assert.match(out, /\n  for await \(const l of input\) output\.put\(l\);/);
+  assert.match(out, /\nfor await \(const w of q\) a\(w\);/);
 });
 
 test("a function where no await goes stays as it is (PLAN 5.36)", () => {

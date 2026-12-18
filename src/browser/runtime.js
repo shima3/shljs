@@ -135,6 +135,24 @@ class Value {
 }
 export const v = (value) => new Value(value);
 
+// `for (x of y)` at the top level and in a function written async becomes
+// `for await (x of __shljs.each(y))` (PLAN 5.50): an async iterable (a data
+// stream, a Readable) is read as it is; another iterable gives its values
+// as they are, not waited for if they are promises, as for ... of does.
+export function each(x) {
+  if (x != null && typeof x[Symbol.asyncIterator] === "function") return x;
+  if (x == null || typeof x[Symbol.iterator] !== "function") throw new TypeError(`${describe(x)} is not iterable`);
+  return {
+    [Symbol.asyncIterator]() {
+      const it = x[Symbol.iterator]();
+      return {
+        next: () => Promise.resolve(it.next()),
+        return: (value) => Promise.resolve(typeof it.return === "function" ? it.return(value) : { done: true, value }),
+      };
+    },
+  };
+}
+
 // A bare word joined with ${...} (PLAN 5.36), as runtime.js joins it.
 export function joined(file, line, parts, text) {
   return parts.map((p) => {
