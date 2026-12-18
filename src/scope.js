@@ -368,7 +368,10 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
           const inside = new Set(around);
           named.set(e.arguments[0].value, (name) => commandName(scope, name, inside));
           // `__shljs_cmd(N, 0)`: a line that ends in `&`, which gets no await.
-          if (cur && cur.cmdLine === null && e.arguments.length === 1) cur.cmdLine = node.loc.start.line;
+          // `__shljs_cmd(N, 1, f)`: `$ bashroom cmd |$ f` (PLAN 5.45), waited
+          // for, and f is JavaScript.
+          if (cur && cur.cmdLine === null && e.arguments.length !== 2) cur.cmdLine = node.loc.start.line;
+          if (e.arguments.length === 3) visit(e.arguments[2], scope);
           return;
         }
         break;

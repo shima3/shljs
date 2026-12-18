@@ -1394,6 +1394,7 @@ async function runBuiltin(file, line, b, words, print = stdoutPrint) {
 // NAME=value ending with NUL each, from compgen -e: the env of macOS has no
 // -0 (M1, shima3/shljs#230). On Windows ($OSTYPE msys or cygwin) the PATH
 // and the working directory are written in the form of Windows (cygpath).
+// Without \r, as ROOM_PIPE below.
 const ROOM_RC = `# The rc file of bashroom (ShlJS, PLAN 5.44).
 [ -f ~/.bashrc ] && . ~/.bashrc
 [ -f "$SHLJS_ROOM/defs" ] && . "$SHLJS_ROOM/defs"
@@ -1416,9 +1417,18 @@ __shljs_leave() {
 }
 __shljs_env > "$SHLJS_ROOM/start"
 trap __shljs_leave EXIT
-`;
-// The folder of the room: one for the process, removed when it ends.
+`.replaceAll("\r", "");
+// The folder of the room: one for the process, removed when it ends. It
+// has the rc file of the room and the script of `bashroom cmd |$ f`.
 let roomDir = null;
+function makeRoomDir() {
+  if (roomDir !== null) return;
+  roomDir = mkdtempSync(join(tmpdir(), "shljs-room-"));
+  writeFileSync(join(roomDir, "rc"), ROOM_RC);
+  writeFileSync(join(roomDir, "pipe"), ROOM_PIPE);
+  const made = roomDir;
+  process.on("exit", () => rmSync(made, { recursive: true, force: true }));
+}
 // The bash of the room: the first bash in the PATH; on Windows that of Git
 // Bash (the folder of msys-2.0.dll), not the bash.exe of WSL.
 function findBash() {
@@ -1446,12 +1456,7 @@ const ROOM_KEEP = new Set(["SHLVL", "_", "PWD", "OLDPWD", "SHLJS_ROOM"]);
 async function runBashroom(file, line, fail) {
   const bash = findBash();
   if (!bash) throw fail("bash: command not found", 127, []);
-  if (roomDir === null) {
-    roomDir = mkdtempSync(join(tmpdir(), "shljs-room-"));
-    writeFileSync(join(roomDir, "rc"), ROOM_RC);
-    const made = roomDir;
-    process.on("exit", () => rmSync(made, { recursive: true, force: true }));
-  }
+  makeRoomDir();
   // bash of Git Bash takes C:/... but not C:\... in these.
   const at = (f) => join(roomDir, f).replaceAll("\\", "/");
   for (const f of ["start", "env", "pwd"]) rmSync(at(f), { force: true });
@@ -1495,6 +1500,69 @@ async function runBashroom(file, line, fail) {
     process.env.OLDPWD = before;
     process.env.PWD = process.cwd();
   }
+}
+
+// `$ bashroom cmd ... |$ f` (PLAN 5.45): runs the bash command text as a
+// child, with this script of the folder of the room, and calls f(input,
+// output) with its standard output (a Readable) and input (a Writable). The
+// text comes in SHLJS_BASH, not in an argument, which MSYS would parse again
+// on Windows; the functions and aliases of the room come first, if it has
+// been entered. Without \r, which a checkout of Windows puts in this file.
+const ROOM_PIPE = `__shljs_text=$SHLJS_BASH
+unset SHLJS_BASH
+if [ -n "$SHLJS_ROOM" ] && [ -f "$SHLJS_ROOM/defs" ]; then shopt -s expand_aliases; . "$SHLJS_ROOM/defs"; fi
+unset SHLJS_ROOM
+eval "$__shljs_text"`.replaceAll("\r", "");
+export async function bashroomPipe(file, line, text, fn) {
+  const where = { command: ["bashroom", text], file, line };
+  if (typeof fn !== "function") throw new TypeError(`${file}:${line}: bashroom ... |$ takes a function (input, output) => ..., not ${describe(fn)}`);
+  const bash = findBash();
+  if (!bash) throw new ShellError("bashroom: bash: command not found", { status: 127, ...where });
+  makeRoomDir();
+  const room = roomDir.replaceAll("\\", "/");
+  const dir = cwdStore.getStore() ? cwd() : null;
+  const env = childEnv({ env: { SHLJS_BASH: text, SHLJS_ROOM: room } }, dir);
+  const child = spawn(bash, [`${room}/pipe`], {
+    ...(dir === null ? {} : { cwd: dir }),
+    env: windows ? windowsEnv(env) : env,
+    stdio: ["pipe", "pipe", "inherit"],
+    windowsHide: true,
+  });
+  const ended = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
+  try {
+    await new Promise((resolve, reject) => {
+      child.once("spawn", resolve);
+      child.once("error", reject);
+    });
+  } catch (e) {
+    throw new ShellError(`bashroom: ${e.message}`, { status: e.code === "ENOENT" ? 127 : 126, ...where });
+  }
+  // A command that ends before it reads all: writing then fails (EPIPE),
+  // which is no failure of f.
+  child.stdin.on("error", () => {});
+  try {
+    await fn(child.stdout, child.stdin);
+  } catch (e) {
+    child.kill("SIGTERM");
+    await ended;
+    throw e;
+  }
+  if (!child.stdin.writableEnded) child.stdin.end();
+  // f returned without reading all: input is closed, as by break, so that a
+  // command that does not end (yes, tail -f) ends, as `yes | true` of bash
+  // (M1's review of shima3/shljs#232). Not when f left a data listener or a
+  // pipe on input, which reads on after f returns: then the command is
+  // waited for.
+  const out = child.stdout;
+  if (!out.readableEnded && !out.destroyed && out.listenerCount("data") === 0 && out.readableFlowing !== true) out.destroy();
+  const stopped = out.destroyed && !out.readableEnded;
+  const { code, signal } = await ended;
+  // After f stopped reading, the status is not looked at: the command ends
+  // by SIGPIPE, or, where Node.js joins it by a socket (Linux) or on
+  // Windows, by a failure to write ("Connection reset by peer").
+  if (stopped) return;
+  if (signal) throw new ShellError(`bashroom: killed by ${signal}`, { status: 128 + (constants.signals[signal] ?? 0), signal, ...where });
+  if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
 }
 
 // The aliases (PLAN 5.18): name -> {words, shown}. words are what replace

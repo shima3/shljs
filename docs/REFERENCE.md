@@ -106,7 +106,8 @@ $ ls | upper
   works where the function is in scope, and for the names imported with
   `import command`.
 - In its body, `for (... of ...)` becomes `for await`, so it reads the input
-  as it comes.
+  as it comes. So does that of the function of `bashroom cmd |$ f` (10),
+  whose input is chunks of bytes, not lines.
 - What it returns is its exit status: `undefined` is 0, and an integer is
   itself. A non-zero status is a failure (8). Any other value is an error.
 - An exception that it throws goes on as it is.
@@ -504,7 +505,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   first of them (in the order they started); the other failures are
   written to the standard error. It takes no arguments yet.
 - `alias` and `unalias`: 13. `jobs`, `fg` and `bg`: 15.
-- `bashroom` (it takes no arguments) enters a real interactive bash, with
+- `bashroom` alone enters a real interactive bash, with
   the terminal as it is: its line editing, history, completion, Ctrl-C,
   job control and full-screen commands are those of bash. When bash ends
   (`exit` or Ctrl-D), its working directory becomes that of ShlJS, and the
@@ -524,11 +525,59 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     `BASH_SILENCE_DEPRECATION_WARNING=1`. The rc file reads `~/.bashrc`.
   - Job control in the room is that of bash: Ctrl-C and Ctrl-Z work there
     without the helper (15) too, on macOS and Linux.
+- `bashroom cmd ... |$ f` runs the bash command `cmd ...` as a child, and
+  calls the function `f(input, output)` with its standard output and
+  input, as `coproc` of bash:
+
+  ```js
+  $ bashroom sort -u | head -n 2 |$ (input, output) => {
+    output.end("b\na\nb\n");
+    for (const chunk of input) process.stdout.write(chunk);
+  }
+  ```
+
+  - `|$` needs a blank after it. The first `|$ ` outside the quotes of bash
+    (`'...'`, `$'...'`, `"..."`) and `\` ends the command; `||$ ` does not.
+    `|$CMD` stays bash. Quotes in `$(...)` and here-documents are not
+    followed: put such commands in a script or a function of bash.
+  - The command is on the same line, and goes to bash as it is written:
+    words, glob, `~`, `${...}` and redirections of ShlJS are not made there
+    (`${x}` is a parameter of bash). Pass values in environment variables
+    (`env.X = ...`).
+  - `f` is a JavaScript expression: a name, or `(input, output) => { ... }`,
+    whose command lines are made as usual. It ends at a `;`, at a closing
+    bracket, or at the end of a line where the expression can end (after
+    its `}` too). The line is waited for, as a command line (11).
+  - A function written there (`(...) =>`, `x =>`, `function (...) { ... }`)
+    is `async`, and `for (... of ...)` in it becomes `for await`, as in a
+    command function (3). A function given by its name (`|$ f`) is not
+    changed: write it `async`, with `for await`.
+  - `input` is the standard output of the command, a `stream.Readable` of
+    chunks (`Buffer`s, not lines as the input of a command function, 3;
+    `input.setEncoding("utf8")` for strings); `output` is its standard
+    input, a `stream.Writable`. Its standard error is that of ShlJS.
+  - The command runs with `bash -c` (the bash of the room), in the working
+    directory of ShlJS (or of the stage, 10), with `process.env`, and with
+    the functions and aliases of the room if it has been entered. Nothing
+    comes back from it.
+  - When `f` returns, `output` is ended if it is not. If `input` is not
+    read to its end, it is closed, as by `break`, so that a command that
+    does not end (`yes`) ends; unless `f` left a `data` listener or a pipe
+    on it (`input.on("data", ...)`, `input.pipe(...)`), which reads on:
+    then the command is waited for.
+  - A status other than 0 is a failure (`bashroom: exit status N`), but not
+    after `input` was closed before its end, by `break` or as `f` did not
+    read it: `$ bashroom exit 3 |$ () => {}` is no failure, as
+    `exit 3 | true` of bash (on Linux the command may also write
+    "Connection reset by peer").
+    If `f` throws, the command is stopped (SIGTERM) and the error is
+    thrown.
+  - `$ bashroom cmd ...` without `|$ ` is an error.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44;
-shima3/shljs#230.
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45;
+shima3/shljs#230, #231.
 
 ## 11. await
 
