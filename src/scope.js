@@ -166,9 +166,13 @@ function lookup(scope, name) {
 // is entered, so the name is declared for the whole switch instead
 // (`hoist`), and the case assigns to it: then declare returns "switch". (A
 // `let` cannot stand just after the `{` of a switch, before its cases.)
-function declare(scope, name) {
+// declared has the names that earlier inputs of the interactive mode
+// declared at the top level, with their kinds: such a name is not declared
+// again (PLAN 5.20).
+function declare(scope, name, declared = null) {
   const kind = lookup(scope, name);
   if (kind !== null) return kind;
+  if (declared?.has(name)) return declared.get(name);
   scope.captured.add(name);
   if (scope.hoist === undefined) return null;
   scope.hoist.add(name);
@@ -209,7 +213,7 @@ const KNOWN = { type: "Known", async: true };
 // variable there holds a function$ expression, PLAN 5.23). topCommands maps
 // each name declared at the top level to "command", "namespace", "variable"
 // or null.
-export function analyze(src, fnStarts = new Set(), known = null, importStarts = new Set(), knownCommands = null) {
+export function analyze(src, fnStarts = new Set(), known = null, importStarts = new Set(), knownCommands = null, declared = null) {
   const ast = parse(src, {
     ecmaVersion: "latest", sourceType: "module", allowHashBang: true,
     allowAwaitOutsideFunction: true, locations: true,
@@ -364,7 +368,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
       case "ExpressionStatement": {
         const e = node.expression;
         if (e.type === "CallExpression" && e.callee.type === "Identifier" && e.callee.name === "__shljs_cmd") {
-          found.set(e.arguments[0].value, (name) => declare(scope, name));
+          found.set(e.arguments[0].value, (name) => declare(scope, name, declared));
           const inside = new Set(around);
           named.set(e.arguments[0].value, (name) => commandName(scope, name, inside));
           // `__shljs_cmd(N, 0)`: a line that ends in `&`, which gets no await.
@@ -449,6 +453,9 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
     const fn = program.fns.get(name);
     top.set(name, Boolean(fn && (fn.async || result.made.has(infos.get(fn)))));
   }
+  // How each name of the top level is declared (a `>$ name`: let). Called
+  // after the command lines have been generated, which declare their names.
+  const topKinds = () => new Map([...program.names, ...[...program.captured].map((n) => [n, "let"])]);
   // For the rc file (PLAN 5.20): the import declarations at the top level,
   // and the import() calls whose argument is a string literal.
   const imports = ast.body.filter((s) => s.type === "ImportDeclaration");
@@ -468,7 +475,7 @@ export function analyze(src, fnStarts = new Set(), known = null, importStarts = 
         : typeof c === "string" ? "command" : c?.variable ? "variable" : null;
     topCommands.set(name, command);
   }
-  return { found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, ...result };
+  return { found, named, hoisted, commands, exprCommands, top, topKinds, topCommands, imports, dynImports, ...result };
 }
 
 // Whether node is where an expression statement begins.

@@ -256,8 +256,10 @@ test("bashroom cmd <$ x >$ y 2>$ z: errors (PLAN 5.46)", () => {
   assert.match(t("$ bashroom a 2>$ x"), /"a", \{ 2: x \}/);
   assert.match(t("$ bashroom a '>$ q' >$ x"), /"a '>\$ q'", \{ 1: x \}/);
   // Declared with let where not declared; a constant is not assigned.
-  assert.match(t("$ bashroom a <$ i >$ o"), /let i, o; \(\{ 0: i, 1: o \} = await __shljs\.bashroomIO\(/);
-  assert.match(t("const c = 1;\nlet o;\n$ bashroom a <$ c >$ o"), /;\(\{ 1: o \} = await __shljs\.bashroomIO\(__shljs_file, 3, "a", \{ 0: c, 1: o \}, \{ 0: "c" \}\)\);/);
+  assert.match(t("$ bashroom a <$ i >$ o"), /let i, o; void \(\{ 0: i, 1: o \} = await __shljs\.bashroomIO\(/);
+  assert.match(t("const c = 1;\nlet o;\n$ bashroom a <$ c >$ o"), /\nvoid \(\{ 1: o \} = await __shljs\.bashroomIO\(__shljs_file, 3, "a", \{ 0: c, 1: o \}, \{ 0: "c" \}\)\);/);
+  assert.match(t("const c = 1;\n$ bashroom a <$ c"), /\nvoid await __shljs\.bashroomIO\(__shljs_file, 2, "a", \{ 0: c \}, \{ 0: "c" \}\);/);
+  assert.match(t("let o;\nif (x) $ bashroom a >$ o"), /if \(x\) void \(\{ 1: o \} = await/);
   // Runtime errors: values that cannot be, and a constant to replace.
   const r = (src) => run(src, "");
   assert.match(r("let x = 1;\n$ bashroom true >$ x\n").stderr, /bashroom: >\$ takes undefined, a string, a Buffer, a Readable or a data stream, not/);
@@ -282,4 +284,14 @@ test("a writer started as const w = (async () => ...)() lets the reader read (PL
     'console.log("read", n);',
     "",
   ].join("\n")), "read 3\n");
+});
+
+test("bashroom cmd >$ x shows no value in the interactive mode (PLAN 5.46)", () => {
+  const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
+  const r = spawnSync(process.execPath, [bin, "--norc", "--sh"], {
+    encoding: "utf8",
+    input: "bashroom echo 1 >$ out\nbashroom echo 2 >$ out\n$\nfor await (const c of out) process.stdout.write(String(c))\n",
+  });
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "$ $ $ > 1\n2\n> ");
 });
