@@ -153,6 +153,28 @@ test("bashroom cmd |$ f: failures, break, a throw, and the functions of the room
 test("bashroom cmd |$ f in the transpiled code: await and async (PLAN 5.45)", () => {
   const t = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
   const code = t("function g() {\n  $ bashroom ls |$ (i, o) => {\n    $ echo in\n  }\n}\n$ bashroom ls |$ h; x();\n");
-  assert.match(code, /async function g\(\) \{\n  await __shljs\.bashroomPipe\(__shljs_file, 2, "ls", async \(i, o\) => \{\n    await __shljs\.run\(__shljs_file, 3, \["echo", "in"\], \[\]\);\n  \}\n\);\}/);
+  assert.match(code, /async function g\(\) \{\n  await __shljs\.bashroomPipe\(__shljs_file, 2, "ls", __shljs\.commandValue\(async \(i, o\) => \{\n    await __shljs\.run\(__shljs_file, 3, \["echo", "in"\], \[\]\);\n  \}\)\n\);\}/);
   assert.match(code, /await __shljs\.bashroomPipe\(__shljs_file, 6, "ls", h\); x\(\);/);
+});
+
+test("bashroom cmd |$ f: a function written there is async with for await; unread input is closed (PLAN 5.45)", () => {
+  assert.equal(ok([
+    "$ bashroom sort |$ (input, output) => {",
+    '  output.end("b\\na\\n");',
+    "  for (const c of input) process.stdout.write(c);",
+    "}",
+    '$ bashroom echo 1 |$ input => { for (const c of input) process.stdout.write("arrow " + c); }',
+    '$ bashroom echo 2 |$ function (input) { for (const c of input) process.stdout.write("function " + c); }',
+    '$ bashroom echo 3 |$ async function (input) { for (const c of input) process.stdout.write("async " + c); }',
+    // A function that does not read: yes ends (M1's review of #232).
+    '$ bashroom yes |$ () => { console.log("did not read"); }',
+    // A data listener left on input reads on: the command is waited for.
+    "function g(input, output) {",
+    '  input.on("data", (c) => process.stdout.write("g got " + c));',
+    '  output.end("b\\na\\n");',
+    "}",
+    "$ bashroom sleep 1; sort |$ (input, output) => g(input, output)",
+    'console.log("done");',
+    "",
+  ].join("\n")), "a\nb\narrow 1\nfunction 2\nasync 3\ndid not read\ng got a\nb\ndone\n");
 });

@@ -354,6 +354,21 @@ class Scanner {
     if (this.browser) throw this.error("bashroom is not made in the browser runtime, as the page has no terminal", pos);
     const line = this.lineAt(pos);
     this.edits.push({ start: pos, end: sep + 3, room: text, line });
+    // A function written there is made async, and its `for ... of` read
+    // with await, as a command function (M1's review of #232): an edit of
+    // its first character, or of the `async` written.
+    let f = sep + 3;
+    while (isBlank(src[f] ?? "")) f++;
+    const head = src.slice(f, f + 200);
+    let fnText = null;
+    let fnEnd = f + 1;
+    if (/^async\b/.test(head)) { fnText = "async"; fnEnd = f + 5; }
+    else if (/^function\b/.test(head) || /^[A-Za-z_$][\w$]*[ \t]*=>/.test(head)) fnText = `async ${src[f]}`;
+    else if (src[f] === "(") {
+      const close = closeParen(src, f);
+      if (close >= 0 && /^[ \t]*=>/.test(src.slice(close + 1, close + 20))) fnText = "async (";
+    }
+    if (fnText !== null) this.edits.push({ start: f, end: fnEnd, fn: "=>", arrow: true, fnText, line });
     // The expression f, as JavaScript, with its command lines.
     this.i = sep + 3;
     this.last = { type: "start" };
@@ -1019,7 +1034,7 @@ const joinParts = (w, pat) => `[${w.parts.map((p) => (p.type === "literal" ? JSO
 // named(name) tells whether a bare first word calls a command function by
 // its name there, or is looked up in namespaces when it runs (PLAN 5.20).
 function generate(sc, edit, how, named) {
-  if (edit.fn) return edit.arrow ? "async" : "async function ";
+  if (edit.fn) return edit.fnText ?? (edit.arrow ? "async" : "async function ");
   if (edit.imp) return keepLines(sc.src.slice(edit.start, edit.end), "import ");
   // `$ bashroom cmd ... |$ f` (PLAN 5.45): the head and the end of f.
   if (edit.room !== undefined) return `await __shljs.bashroomPipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, `;
@@ -1304,7 +1319,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   const waits = (e) => !e.cmd.background || exprs(e.cmd.items).some((t) => /\bawait\b/.test(t));
   // `$ bashroom cmd ... |$ f` (PLAN 5.45) is `__shljs_cmd(k, 1, f)`, waited
   // for, with f read as JavaScript.
-  const shapes = edits.map((e, k) => (e.fn ? (e.arrow ? "async" : "async function ")
+  const shapes = edits.map((e, k) => (e.fn ? (e.fnText ?? (e.arrow ? "async" : "async function "))
     : e.room !== undefined ? `__shljs_cmd(${k}, 1, `
       : e.roomEnd ? e.roomEnd
         : keepLines(src.slice(e.start, e.end), e.imp ? "import " : `__shljs_cmd(${k}${waits(e) ? "" : ", 0"});`)));
@@ -1371,7 +1386,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   // give an arrow function where it stands.
   for (const { start, end, name } of exprCommands) {
     const k = edits.findIndex((e) => e.fn && toShape(e.start) === start);
-    texts[k] = edits[k].arrow ? "__shljs.commandValue(async" : "__shljs.commandValue(async function ";
+    texts[k] = `__shljs.commandValue(${edits[k].fnText ?? (edits[k].arrow ? "async" : "async function ")}`;
     inserts.push([toSource(end), name ? `, ${JSON.stringify(name)})` : ")"]);
   }
   let head = "";

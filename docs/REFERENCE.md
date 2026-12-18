@@ -106,7 +106,8 @@ $ ls | upper
   works where the function is in scope, and for the names imported with
   `import command`.
 - In its body, `for (... of ...)` becomes `for await`, so it reads the input
-  as it comes.
+  as it comes. So does that of the function of `bashroom cmd |$ f` (10),
+  whose input is chunks of bytes, not lines.
 - What it returns is its exit status: `undefined` is 0, and an integer is
   itself. A non-zero status is a failure (8). Any other value is an error.
 - An exception that it throws goes on as it is.
@@ -529,9 +530,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   input, as `coproc` of bash:
 
   ```js
-  $ bashroom sort -u | head -n 2 |$ async (input, output) => {
+  $ bashroom sort -u | head -n 2 |$ (input, output) => {
     output.end("b\na\nb\n");
-    for await (const chunk of input) process.stdout.write(chunk);
+    for (const chunk of input) process.stdout.write(chunk);
   }
   ```
 
@@ -547,16 +548,23 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     whose command lines are made as usual. It ends at a `;`, at a closing
     bracket, or at the end of a line where the expression can end (after
     its `}` too). The line is waited for, as a command line (11).
+  - A function written there (`(...) =>`, `x =>`, `function (...) { ... }`)
+    is `async`, and `for (... of ...)` in it becomes `for await`, as in a
+    command function (3). A function given by its name (`|$ f`) is not
+    changed: write it `async`, with `for await`.
   - `input` is the standard output of the command, a `stream.Readable` of
-    chunks (`Buffer`s; `input.setEncoding("utf8")` for strings); `output`
-    is its standard input, a `stream.Writable`. Its standard error is that
-    of ShlJS.
+    chunks (`Buffer`s, not lines as the input of a command function, 3;
+    `input.setEncoding("utf8")` for strings); `output` is its standard
+    input, a `stream.Writable`. Its standard error is that of ShlJS.
   - The command runs with `bash -c` (the bash of the room), in the working
     directory of ShlJS (or of the stage, 10), with `process.env`, and with
     the functions and aliases of the room if it has been entered. Nothing
     comes back from it.
-  - When `f` returns, `output` is ended if it is not, and the rest of
-    `input` is dropped. A status other than 0 is a failure
+  - When `f` returns, `output` is ended if it is not. If `input` is not
+    read to its end, it is closed, as by `break`, so that a command that
+    does not end (`yes`) ends; unless `f` left a `data` listener or a pipe
+    on it (`input.on("data", ...)`, `input.pipe(...)`), which reads on:
+    then the command is waited for. A status other than 0 is a failure
     (`bashroom: exit status N`); after `f` stops reading `input` (`break`),
     the status is not looked at (on Linux the command may write
     "Connection reset by peer").

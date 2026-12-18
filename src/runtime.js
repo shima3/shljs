@@ -1548,9 +1548,14 @@ export async function bashroomPipe(file, line, text, fn) {
     throw e;
   }
   if (!child.stdin.writableEnded) child.stdin.end();
-  // f stopped reading (break), or did not read all: the rest is dropped.
-  const stopped = child.stdout.destroyed && !child.stdout.readableEnded;
-  if (!child.stdout.destroyed) child.stdout.resume();
+  // f returned without reading all: input is closed, as by break, so that a
+  // command that does not end (yes, tail -f) ends, as `yes | true` of bash
+  // (M1's review of shima3/shljs#232). Not when f left a data listener or a
+  // pipe on input, which reads on after f returns: then the command is
+  // waited for.
+  const out = child.stdout;
+  if (!out.readableEnded && !out.destroyed && out.listenerCount("data") === 0 && out.readableFlowing !== true) out.destroy();
+  const stopped = out.destroyed && !out.readableEnded;
   const { code, signal } = await ended;
   // After f stopped reading, the status is not looked at: the command ends
   // by SIGPIPE, or, where Node.js joins it by a socket (Linux) or on
