@@ -1530,6 +1530,48 @@ PARTLY FIXED は出なかった。
   - 使用量：5 時間 18 % → 24 %、週 4 % → 5 %。
   - 読み方：直すのが ShlJS のソースである限り、REFERENCE.md の代わりに変換した JavaScript を渡しても、直せる数は変わらず、トークンは増えた。AI は説明がないとランタイムのソースを読みに行った。ユーザーの案（#157）の「オーバーヘッドを減らす」は、M4 の回と同じく、この形では得られなかった。検定はしていない（誤り 1 つ、機械 1 台、モデル 1 つで、4 本ずつ）。
 
+#### bashroom の版のデバッグ実験（案、2026-12-18、S5。ユーザーの問い「レビューやデバッグの課題を bashroom で書き換え、REFERENCE から bashroom 以外のコマンド行の説明を抜いたら、AI は FIXED できる？トークン数はどうなる？」から。ユーザーが計画を頼んだ）
+
+- 理由：ShlJS のコマンド行は、bash に似ているが bash ではない独自の文法である（方針の 2 の「独自文法を加えない」に近づけたい所）。bashroom（5.44〜5.46、5.51、5.52）なら、コマンドの部分は本物の bash で、AI がよく知っている。ShlJS の独自の部分は、`$ NAME=値 bashroom` の左と、`|$`、`<$`、`>$`、`2>$` だけになる。REFERENCE.md の渡す部分も小さくなる。そこで、コマンド行を bashroom の行に書き換えた版（「bashroom の版」）で、段階 2 と同じデバッグの課題を走らせ、方針の 1 の二段の評価で、N と ShlJS と比べる。
+- 問いは二つ。
+  1. bashroom の版でも直せるか。FIXED の数は、ShlJS と N と比べてどうか。
+  2. トークンは減るか。S5 の段階 2（N 41,767、ShlJS 47,139。`results/debug-summary.md` の 4）と同じ時期の対照と比べてどうか。走らせる前の見込み（S5、2026-12-18）：渡す REFERENCE.md が約 28,000 字から約 12,000 字になるので、1 本あたり約 4,000 トークン減り、約 43,000（N の約 1.03 倍）。ただし、bash の側の引用符と `NAME=` の分で少し戻る。
+- 課題：D1〜D4（段階 2 と同じ）。2 台の結果があり、比べる基準がいちばん多いため。D5〜D9 は、この回の結果を見てから決める。
+- 版（作るのは、この節が決まった後の PR。`debug/base/bashroom/server.shljs` と `debug/D1〜D4/bashroom/server.shljs`）：
+  - `debug/base/shljs/server.shljs` のコマンド行を、bashroom の行に書き換える。JavaScript の部分は変えない。仕込む間違いは、ShlJS の版と同じ所に同じ形で入れ、`make-versions.py` で作る（D1：改行のある検索の文字、D2：すべての ShellError を捕まえる `catch`、D3：handle の失敗を捕まえない、D4：`/log` の `catch {}`）。
+  - 書き換えの形（案）：
+    - zip：`$ bashroom zip -q -nw -j - -@ <$ paths >$ res`（`paths` はパスの配列。`<$` で 1 行ずつ渡し、`-@` で読む。`NAME=` は文字列しか渡せないので、配列はこう渡す）。
+    - grep：`$ D=${files} H=${how} W=${word} bashroom cd "$D" && while IFS= read -r n; do a+=("$n"); done && grep -H -n "$H" -e "$W" -- "${a[@]}" <$ names >$ res` の形。macOS の `/bin/bash` 3.2 でも動く書き方にする（`mapfile` や GNU の `xargs -d` は使わない）。
+    - tail：`$ L=${log} Q=${q} bashroom set -o pipefail; tail -n +1 -f "$L" | grep --line-buffered -F -e "$Q" >$ res`。bash のパイプラインは最後のコマンドの状態を返すので、ShlJS の版（パイプラインのどの段の失敗も失敗にする、REFERENCE.md 8）と同じにするため、`pipefail` を書く。
+    - magick、`rm -f`、`mv`：入出力をつながないコマンドなので、今の bashroom では書けない（`$ bashroom cmd` には `|$` か `<$`、`>$`、`2>$` が要る。5.45）。下の「決めること」の 1。
+  - 正しい版（base）は、Linux（S5、WSL）と macOS（M4 か M1）の両方で、見せないテストと probes がすべて通ることを確かめる。D1〜D4 の版は、それぞれの見せないテストで落ちることを確かめる（段階 2 と同じ）。
+- REFERENCE.md：コマンド行の説明のうち、bashroom の行に要るものだけを抜き出したファイルを、`debug/REFERENCE-bashroom.md` として置く。元にした REFERENCE.md のコミットを先頭に書く。入れるもの：1 節（`$ ` で始まる行）、5 節の語のうち `NAME=値` の左に書けるもの（`${...}`、引用符、`~`、つないだ語）、8 節の `ShellError` と失敗、10 節の bashroom、11 節（await）。入れないもの：ShlJS のコマンド行の文法（パイプライン、リダイレクション、glob、組み込み、コマンド関数など）。`setup-debug.sh` に `REFERENCE_FILE` を足し、その写しを REFERENCE.md として置く。大きさ（字数）は、段階 2 の節（1 2 4 5 6 7 8 10 11）と並べて記録する。
+- 道具：`setup-debug.sh` と `check-debug.sh` に、やり方 `bashroom` を足す（zx を足したときと同じ形。フォルダの `server.shljs` で bashroom の版と分かるように、記録に `way: bashroom` を書く）。`check-debug.sh` の「コマンドがないとき」の probes は、bash がコマンドを見つけられないとき（状態 127）も、ShlJS の版と同じに判定できるかを確かめる。
+- 指示文：README の ShlJS の指示文の 3 文目と 5 文目だけを変える。
+
+  > It is a ShlJS script: JavaScript in which `$ bashroom ...` lines run
+  > commands of bash, described in REFERENCE.md.
+
+  > Find the cause and fix it in server.shljs, running commands with
+  > `$ bashroom ...` lines, not with `node:child_process`.
+- 決まり（走らせる前に書く。変えるときは走らせる前に PR で）：
+  1. 本数：bashroom の版を D1〜D4 で 4 本ずつ（16 本）。同じ時期の対照として、ShlJS の版を D1〜D4 で 1 本ずつ（4 本）。日の違いが S9 の D4 の回で 1.14 倍あったため（上の節）。順は、4 巡で、巡 k を D1-bashroom-k、D2-bashroom-k、D3-bashroom-k、D4-bashroom-k、Dk-shljs-c とする（対照は巡ごとに 1 本、D の順に）。結果を見て本数を変えない。
+  2. 走らせ方：S5 の段階 2（`results/s5-debug/BRIEF.md`）と同じ。S5 の WSL（Ubuntu）の Claude Code のセッション（auto モード）が、新しい general-purpose のサブエージェントに指示文だけを渡して、1 本ずつ走らせる。モデルは claude-opus-5-5。対照の ShlJS は、bashroom の版と同じ ShlJS の版（下の「決めること」の 2：GitHub の同じコミット）で、REFERENCE.md は段階 2 と同じ節。
+  3. 判定：S5 で `check-debug.sh`。FIXED、PARTLY FIXED、NOT FIXED の分け方は段階 2 と同じ。判定する機械で数が変わったので（`debug-summary.md` の 2）、全部を macOS（M4 か M1）でも判定し直し、両方を書く。
+  4. 比べ方（検定はしない。4 本ずつでは差が示せないため。D ごとと、合わせた数を並べる）：
+     - 問い 1：FIXED の数を、S5 の段階 2（N 10/16、ShlJS 12/16）と対照と並べる。直せなかったときは、その形（結果 13 の 3、`debug-summary.md` の 3）が、ShlJS（起動のときに確かめて別の道に逃げる）と N（起動できないときだけ Node.js で代わりをする）のどちらに近いか、bash の書き方（引用符、`pipefail`、配列）による新しい形かを書く。
+     - 問い 2：トークン（total_tokens と、output / input / cache creation / cache read）の平均と範囲を、S5 の段階 2 の N と ShlJS と対照と並べる。直せなかった回も含めた平均と、FIXED だけの平均の両方を書く。
+  5. ほかに書くもの：REFERENCE.md を読んだか、どこまで読んだか。`node_modules` のパッケージの説明を読んだか（指示文に反する。数からは除かない）。ShlJS の書き方の間違い（`|$` などがない bashroom の行、`${x}` を bash の側に書く、`NAME=` の代わりに `env.X = ...` を使う）と、bash の書き方の間違い（引用符、`pipefail`）で走らせ直したか。直すときに、ShlJS のコマンド行（`$ cmd`）や `node:child_process` に書き換えたか（指示文に反する）。
+  6. 止まった回は走らせ直して数えない。終わりの決まり（300 回の呼び出しか 1 M トークン）は段階 2 と同じ。
+- 使用量の見込み：S5 の段階 2 は 24 本で 5 時間の 36 ポイント（1 本約 1.5 ポイント）だったので、20 本で約 30 ポイント。5 時間が 70 % 以下、週が 80 % 以下のときだけ始め、巡ごとに読む（`usage.md`）。
+- 結果は `results/s5-debug-bashroom/` に入れる。
+- 決めること（ユーザー。走らせる前。2026-12-18、どちらも決まった）：
+  1. 入出力をつながない bashroom の行（magick、`rm -f`、`mv`）をどうするか。A：先に `$ bashroom cmd ...`（`|$` も `<$` なども書かない形）を作る。標準入出力は ShlJS のもの、行はコマンドを待ち、0 以外の状態は失敗。B：使わない変数に `>$` でつなぐ（`>$ ignored`）。C：`rm -f` と `mv` は N の版と同じく `node:fs` にし、magick だけ B。S5 は A をすすめた。B と C は、AI が直すときにも同じ回り道を書くことになり、bashroom の書き方として不自然なため。
+     - 2026-12-18、ユーザーが A を選んだ。PLAN 5.53 で作る（版を作る前に）。
+  2. ShlJS の版：bashroom の `>$` に Writable を渡すこと（5.51）と `NAME=` の形（5.52）は、npm の 0.3.2 にない。A：0.4.0 を npm に出して、それを使う（`SHLJS_VERSION`）。B：`SHLJS_FROM=checkout` で、決まったコミットのクローンから入れる。対照の ShlJS も同じ版で走らせる。
+     - 2026-12-18、ユーザーが、GitHub から決まったコミットで入れる形を選んだ（ユーザーの案「ブランチから入れては？」から。動くブランチではなく、コミットで止める。S5）。`setup-debug.sh` に `SHLJS_FROM=git` と `SHLJS_COMMIT` を足し、`npm install github:shima3/shljs#<SHA>` で入れ、記録にその SHA を書く。npm は git から入れるときも `package.json` の `files` のとおりに pack するので、中身は npm の版と同じ形になる。コミットは、5.53（#243）をマージした後の `main` のもの。macOS で判定し直すときも、同じ SHA を入れる。
+- 言えないこと（前もって）：D1〜D4 という 4 つの誤りだけ。S5 の一つの機械で走らせる（判定は 2 台）。モデルは Claude Opus 5.5 だけ。版は AI が bashroom で書いたものではなく、ShlJS の版から書き換えたもの（D4 の ShlJS の版が N の答えからの書き換えだったのと同じ。結果 13 の 3）。bash の書き方（パイプラインの状態など）が誤りの形を変えるので、FIXED の差が「独自文法が減ったこと」によるのか、「bash の決まりになったこと」によるのかは、分けられない。トークンが減っても、渡す REFERENCE.md の大きさが違うので、差は「説明の量」と「書き方」の両方による。
+
 #### 段階（案）
 
 1. **AI がよく間違える所の一覧を作る。** 上の材料のほか、Node.js でコマンドとファイルを扱うときに起こりやすいことを、候補として挙げる。たとえば：
