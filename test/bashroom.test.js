@@ -352,6 +352,24 @@ test("bashroom cmd >$ w: a Writable that closes first is no failure; errors (PLA
     'console.log("done");',
     "",
   ].join("\n")), "closed true\ndone\n");
+  // A command that does not write (sleep): closing the Writable stops the
+  // bash and what it started, and the line returns (M1's review of
+  // shima3/shljs#240).
+  assert.equal(ok([
+    'import { Writable } from "node:stream";',
+    'import { readFileSync } from "node:fs";',
+    "const q = new Writable({ write(c, e, cb) { cb(); } });",
+    "setTimeout(() => q.destroy(), 300);",
+    "const t0 = Date.now();",
+    "$ bashroom sleep 100 & echo $! > sleep.pid; wait >$ q",
+    'console.log("returned", Date.now() - t0 < 20000);',
+    "await new Promise((r) => setTimeout(r, 500));",
+    'const pid = Number(readFileSync("sleep.pid", "utf8"));',
+    "let left = false;",
+    windows ? "" : "try { process.kill(pid, 0); left = true; } catch {}",
+    'console.log("left", left);',
+    "",
+  ].join("\n")), "returned true\nleft false\n");
   const r = (src) => run(src, "");
   assert.match(r('import { Writable } from "node:stream";\nconst w = new Writable();\n$ bashroom cat <$ w\n').stderr, /bashroom: <\$ takes undefined, a string, a Buffer, a Readable or an iterable, not/);
 });

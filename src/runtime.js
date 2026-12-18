@@ -1667,6 +1667,9 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
     windowsHide: true,
   });
   const ended = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
+  // For cutChild: the bash runs until it exits.
+  const state = { running: true };
+  child.on("exit", () => { state.running = false; });
   try {
     await new Promise((resolve, reject) => {
       child.once("spawn", resolve);
@@ -1675,6 +1678,15 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
   } catch (e) {
     throw new ShellError(`bashroom: ${e.message}`, { status: e.code === "ENOENT" ? 127 : 126, ...where });
   }
+  // A Writable went away (PLAN 5.51): the bash and the commands it started
+  // stop, as a stage before one that ended (5.38): the bash has no process
+  // group of its own, so they are found by descendants. On Windows, as 5.36.
+  const cutRoom = () => {
+    if (state.cut) return;
+    state.cut = true;
+    if (windows) stopTree(child);
+    else cutChild(child, state);
+  };
   // Writing to a command that has ended fails (EPIPE): no failure.
   child.stdin?.on("error", () => {});
   const result = {};
@@ -1691,7 +1703,11 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false) {
       tasks.push(linesInto(s, x).then((st) => { if (st) stopped = true; }));
     } else if (writableOnly(x)) {
       result[fd] = x;
-      tasks.push(bytesTo(s, x).then((st) => { if (st) stopped = true; }));
+      tasks.push(bytesTo(s, x).then((st) => {
+        if (!st) return;
+        stopped = true;
+        cutRoom();
+      }));
     } else if (x === undefined || isReadable(x)) {
       // With &, the stream of the child; without, the whole output.
       const all = bg ? null : chunksOf(s);
@@ -1740,9 +1756,8 @@ async function feedChild(stdin, x) {
 // Sends the bytes of the output of a child to a Writable (PLAN 5.51), at
 // its pace, without ending it, as sendBytes does for `> ${res}` (5.36).
 // Returns true if the Writable closed before it was ended, or failed,
-// first (the page went away): the output is then closed, as by break of
-// `|$` (5.45), and the command ends when it writes next, by SIGPIPE or a
-// failure to write ("Connection reset by peer" on Linux).
+// first (the page went away): the output is then closed, and bashroomIO
+// stops the command.
 function bytesTo(pipe, w) {
   return new Promise((resolve) => {
     const cut = () => w.errored || (w.destroyed && !w.writableEnded);

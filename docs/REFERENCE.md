@@ -624,10 +624,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     as `> ${res}` of a command line does (6): at the pace it takes them,
     with no change, and it is not ended (call `res.end()` after the line).
     If it closes before it is ended, or fails, before the command ends
-    (the page went away), the output of the command is closed, as by
-    `break` of `|$ `, and that is no failure: the command ends when it
-    writes next (`tail -f` waits for a new line; on Linux it may write
-    "Connection reset by peer"), and the line returns then. `2>$` takes one too, and `>$` and `2>$` may take the same
+    (the page went away), the bash and the commands it started are
+    stopped (SIGPIPE, then SIGTERM, as a stage before one that ended, 8;
+    on Windows, as `> ${res}`), and that is no failure: the line returns. `2>$` takes one too, and `>$` and `2>$` may take the same
     one. A value that is both (a `net.Socket`) is taken as a `Readable`:
     write to it with `|$ `.
 
