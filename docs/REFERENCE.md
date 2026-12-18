@@ -674,7 +674,9 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
 - In the interactive mode, a line of `$` alone switches between JavaScript
   (prompt `> `, where a command line begins with `$ `) and the shell
   (prompt `$ `, where it needs none).
-- `let` and the other declarations of an input stay for the later inputs.
+- `let` and the other declarations of an input stay for the later inputs,
+  and so do the names that `>$ name` declared: a later `>$ name` assigns
+  to them (`echo 1 >$ out`, then `echo 2 >$ out`).
   An input that is not a whole statement is read on.
 - An input cannot have `import` declarations (`import command` too): it is
   an error that names the rc file (14), where `import command` goes, and

@@ -50,7 +50,11 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // `import command * as`, as "namespace": a later input calls them by
   // their names (PLAN 5.20).
   const knownCommands = new Map();
+  // The names that earlier inputs declared at the top level, with their
+  // kinds: a later `>$ name` does not declare them again (PLAN 5.20).
+  const declared = new Map();
   const remember = (result) => {
+    for (const [name, kind] of result.topKinds) declared.set(name, kind);
     for (const [name, isAsync] of result.top) {
       if (isAsync) known.add(name);
       else known.delete(name);
@@ -213,7 +217,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
     if (mode === "sh" && !/^\s*\$\s/.test(src)) src = `$ ${src}`;
     let result;
     try {
-      result = transpile(src, { file: "repl", repl: true, known, knownCommands, warn, rcHint: { path: rcPath(), norc: !rc, exists: existsSync(rcPath()) } });
+      result = transpile(src, { file: "repl", repl: true, known, knownCommands, declared, warn, rcHint: { path: rcPath(), norc: !rc, exists: existsSync(rcPath()) } });
     } catch (e) {
       if (!(e instanceof TranspileError)) return done(e);
       if (e.incomplete) return done(new repl.Recoverable(e));
@@ -281,7 +285,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
   async function runRc() {
     rcName = rcShown;
     try {
-      const result = transpile(rcText, { file: rcName, repl: true, known, knownCommands, warn, rcDir: dirname(rcFile) });
+      const result = transpile(rcText, { file: rcName, repl: true, known, knownCommands, declared, warn, rcDir: dirname(rcFile) });
       pending = result;
       server.context.__shljs_file = rcName;
       enter();

@@ -348,6 +348,13 @@ test("the interactive mode, in the shell mode", () => {
   assert.equal(r.status, 0);
 });
 
+test("the interactive mode: >$ assigns to a name of an earlier input (PLAN 5.49)", () => {
+  const r = repl("echo 1 >$ out\necho 2 >$ out\n$\nfor await (const l of out) console.log(l)\nconst k = 1\n$\necho 3 >$ k\n", "--sh");
+  assert.equal(r.stdout, "$ $ $ > 2\n> > $ $ ");
+  assert.match(r.stderr, /k is a constant|constant/);
+  assert.equal(r.status, 0);
+});
+
 test("jobs, fg and bg without job control", () => {
   const r = run("nojobs.shljs");
   const why = "no job control (the interactive mode from a terminal, with the helper built)";

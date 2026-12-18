@@ -1081,10 +1081,11 @@ function generate(sc, edit, how, named) {
     const set = edit.io.filter(({ fd }) => !fixed.some((f) => f.startsWith(`${fd}:`))).map(({ fd, name }) => `${fd}: ${name}`).join(", ");
     const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }, { ${fixed.join(", ")} }${edit.bg ? ", true" : ""})`;
     const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
-    if (set === "") return `${decl}${call};`;
-    // A `;` before the `(`, so that the line before cannot call it; not in
-    // the body of a control statement, which it would end.
-    return `${decl || (edit.body ? "" : ";")}({ ${set} } = ${call});`;
+    // void: the line has no value, which the interactive mode would show
+    // (the object that bashroomIO returns); and the line before cannot call
+    // it, as it could a line that begins with `(`.
+    if (set === "") return `${decl}void ${call};`;
+    return `${decl}void ({ ${set} } = ${call});`;
   }
   // `$ bashroom cmd ... |$ f` (PLAN 5.45): the head and the end of f.
   if (edit.room !== undefined) return `await __shljs.bashroomPipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, `;
@@ -1310,7 +1311,7 @@ function keepLines(original, text) {
 //
 // With sourceUrl (the URL of src), the module ends with a source map, whose
 // source is sourceUrl (PLAN 5.34). Not for the interactive mode.
-export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, rcDir = null, rcHint = null, templates = null, browser = false, sourceUrl = null }) {
+export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, repl = false, known = null, knownCommands = null, declared = null, rcDir = null, rcHint = null, templates = null, browser = false, sourceUrl = null }) {
   const sc = new Scanner(src, file);
   sc.templates = templates;
   sc.browser = browser;
@@ -1380,12 +1381,12 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
     edits.forEach((e, k) => { if (e.end <= pos) delta += shapes[k].length - (e.end - e.start); });
     return pos + delta;
   };
-  let found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, asyncInserts, warnings, errors;
+  let found, named, hoisted, commands, exprCommands, top, topKinds, topCommands, imports, dynImports, asyncInserts, warnings, errors;
   const shape = join(shapes);
   try {
-    ({ found, named, hoisted, commands, exprCommands, top, topCommands, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(
+    ({ found, named, hoisted, commands, exprCommands, top, topKinds, topCommands, imports, dynImports, inserts: asyncInserts, warnings, errors } = analyze(
       shape, new Set(fnEdits.map((e) => toShape(e.start))), known,
-      new Set(edits.filter((e) => e.imp).map((e) => toShape(e.start))), knownCommands,
+      new Set(edits.filter((e) => e.imp).map((e) => toShape(e.start))), knownCommands, declared,
     ));
   } catch (e) {
     if (e instanceof SyntaxError && e.loc) {
@@ -1465,7 +1466,7 @@ export function transpile(src, { file = "<input>", runtimeUrl, warn = () => {}, 
   }
   const points = sourceUrl === null || repl ? null : [];
   const out = join(texts, inserts, points);
-  if (repl) return { code: head + marks + out, top, topCommands };
+  if (repl) return { code: head + marks + out, top, topKinds: topKinds(), topCommands };
   // The prelude goes on the first line, so that line numbers stay the same.
   const prelude = `import * as __shljs from ${JSON.stringify(runtimeUrl)}; const __shljs_file = ${JSON.stringify(file)}; ${marks}`;
   // The line of `#!` gives way to the prelude.
