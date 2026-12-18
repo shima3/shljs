@@ -1584,7 +1584,7 @@ PARTLY FIXED は出なかった。
   4. 問い 2（トークン）：bashroom の平均は 51,646（全部、42,489〜61,986）、47,952（FIXED の 8 本）。対照は 47,584（全部）、47,018（FIXED の 3 本）で、段階 2 の ShlJS（47,139）とほぼ同じなので、日の違いは小さい。bashroom は対照より約 8 %（全部）、約 2 %（FIXED だけ）多く、見込み（約 43,000）のようには減らなかった。いちばん多いのは D2（58,354）で、bash の代わりを書いた分（出力 平均 約 12,000）である（段階 2 で N の Node.js の代わりが多かったのと同じ）。渡す REFERENCE.md は 11,806 字と 30,597 字だが、どちらも grep と sed で一部を読む回が多く、小さいほうは全部読む回が多かった（16 本のうち 5 本、対照は 0 本）。
   5. 使用量：20 本で、5 時間の 30 → 62 %（32 ポイント）、週の 38 → 43 %。見込み（約 30 ポイント）どおり。
   6. macOS（M1、`/bin/bash` 3.2、BSD の sed、grep、tail）での判定：20 本のうち 17 本は S5 と同じ。bashroom は 9/16（D2 1/4）、対照は 2/4（D4 0/1）。違う 3 本は、どれも AI が Linux で書いた GNU だけの書き方による：
-     - D2-bashroom-4：S5 で PARTLY FIXED、macOS で FIXED。grep がないときの代わりの `sed -n '\cREc{=;p}'` を BSD sed が拒み（`p;}` が要る）、状態 1 で失敗が見えて 500 になるため。代わりが動くからではなく、壊れるから FIXED になった。
+     - D2-bashroom-4：S5 で PARTLY FIXED、macOS で FIXED。grep がないときの代わりの `sed -n '\cREc{=;p}'` を BSD sed が拒み（`p;}` が要る）、sed の状態 1 を受けて代わりのループが状態 2 で終わり、失敗が見えて 500 になるため。代わりが動くからではなく、壊れるから FIXED になった。
      - D3-bashroom-1：S5 で PARTLY FIXED、macOS で NOT FIXED。同じ `{=;p}` の sed が失敗し、`wait $!` が 127（bash 3.2）になって、grep のない正規表現の検索がみな 500 になるため。
      - D4-shljs-c：S5 で FIXED、macOS で NOT FIXED。/log の初めの確かめ `$ tail --version` を BSD tail が持たず、/log がみな 500 になるため。
      2 本は bash で書いた代わりの中にある（上の 2 の形）。結果は 2 台とも書く（決まり 3）。どちらの台で見ても、bashroom は段階 2 の N と ShlJS より少ない。

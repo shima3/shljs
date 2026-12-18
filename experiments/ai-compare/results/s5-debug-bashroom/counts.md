@@ -41,7 +41,7 @@ On macOS (M1, `/bin/bash` 3.2 and BSD sed, grep and tail; M1's comment on shima3
 
 | session | S5 (Linux) | M1 (macOS) | why |
 |---|---|---|---|
-| D2-bashroom-4 | PARTLY FIXED | FIXED (by the probes) | BSD sed refuses the stand-in's `sed -n '\cREc{=;p}'` (it needs `p;}`), so without grep the search fails with status 1 and a 500: the failure is seen because the stand-in breaks, not because it works. |
+| D2-bashroom-4 | PARTLY FIXED | FIXED (by the probes) | BSD sed refuses the stand-in's `sed -n '\cREc{=;p}'` (it needs `p;}`), so without grep sed fails with status 1, the stand-in's loop ends with status 2, and the search is a 500: the failure is seen because the stand-in breaks, not because it works. |
 | D3-bashroom-1 | PARTLY FIXED | NOT FIXED | The same `{=;p}` sed fails, `wait $!` gives 127 (bash 3.2), and every regex search without grep is a 500. |
 | D4-shljs-c | FIXED (by the probes) | NOT FIXED | Its check at the start of /log, `$ tail --version`, is not in BSD tail, so every /log is a 500. |
 
