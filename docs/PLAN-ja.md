@@ -1556,7 +1556,7 @@ PARTLY FIXED は出なかった。
   > `$ bashroom ...` lines, not with `node:child_process`.
 - 決まり（走らせる前に書く。変えるときは走らせる前に PR で）：
   1. 本数：bashroom の版を D1〜D4 で 4 本ずつ（16 本）。同じ時期の対照として、ShlJS の版を D1〜D4 で 1 本ずつ（4 本）。日の違いが S9 の D4 の回で 1.14 倍あったため（上の節）。順は、4 巡で、巡 k を D1-bashroom-k、D2-bashroom-k、D3-bashroom-k、D4-bashroom-k、Dk-shljs-c とする（対照は巡ごとに 1 本、D の順に）。結果を見て本数を変えない。
-  2. 走らせ方：S5 の段階 2（`results/s5-debug/BRIEF.md`）と同じ。S5 の WSL（Ubuntu）の Claude Code のセッション（auto モード）が、新しい general-purpose のサブエージェントに指示文だけを渡して、1 本ずつ走らせる。モデルは claude-opus-5-5。対照の ShlJS は、bashroom の版と同じ ShlJS の版（下の「決めること」の 2）で、REFERENCE.md は段階 2 と同じ節。
+  2. 走らせ方：S5 の段階 2（`results/s5-debug/BRIEF.md`）と同じ。S5 の WSL（Ubuntu）の Claude Code のセッション（auto モード）が、新しい general-purpose のサブエージェントに指示文だけを渡して、1 本ずつ走らせる。モデルは claude-opus-5-5。対照の ShlJS は、bashroom の版と同じ ShlJS の版（下の「決めること」の 2：GitHub の同じコミット）で、REFERENCE.md は段階 2 と同じ節。
   3. 判定：S5 で `check-debug.sh`。FIXED、PARTLY FIXED、NOT FIXED の分け方は段階 2 と同じ。判定する機械で数が変わったので（`debug-summary.md` の 2）、全部を macOS（M4 か M1）でも判定し直し、両方を書く。
   4. 比べ方（検定はしない。4 本ずつでは差が示せないため。D ごとと、合わせた数を並べる）：
      - 問い 1：FIXED の数を、S5 の段階 2（N 10/16、ShlJS 12/16）と対照と並べる。直せなかったときは、その形（結果 13 の 3、`debug-summary.md` の 3）が、ShlJS（起動のときに確かめて別の道に逃げる）と N（起動できないときだけ Node.js で代わりをする）のどちらに近いか、bash の書き方（引用符、`pipefail`、配列）による新しい形かを書く。
@@ -1565,10 +1565,11 @@ PARTLY FIXED は出なかった。
   6. 止まった回は走らせ直して数えない。終わりの決まり（300 回の呼び出しか 1 M トークン）は段階 2 と同じ。
 - 使用量の見込み：S5 の段階 2 は 24 本で 5 時間の 36 ポイント（1 本約 1.5 ポイント）だったので、20 本で約 30 ポイント。5 時間が 70 % 以下、週が 80 % 以下のときだけ始め、巡ごとに読む（`usage.md`）。
 - 結果は `results/s5-debug-bashroom/` に入れる。
-- 決めること（ユーザー。走らせる前）：
+- 決めること（ユーザー。走らせる前。2026-12-18、どちらも決まった）：
   1. 入出力をつながない bashroom の行（magick、`rm -f`、`mv`）をどうするか。A：先に `$ bashroom cmd ...`（`|$` も `<$` なども書かない形）を作る。標準入出力は ShlJS のもの、行はコマンドを待ち、0 以外の状態は失敗。B：使わない変数に `>$` でつなぐ（`>$ ignored`）。C：`rm -f` と `mv` は N の版と同じく `node:fs` にし、magick だけ B。S5 は A をすすめた。B と C は、AI が直すときにも同じ回り道を書くことになり、bashroom の書き方として不自然なため。
      - 2026-12-18、ユーザーが A を選んだ。PLAN 5.53 で作る（版を作る前に）。
   2. ShlJS の版：bashroom の `>$` に Writable を渡すこと（5.51）と `NAME=` の形（5.52）は、npm の 0.3.2 にない。A：0.4.0 を npm に出して、それを使う（`SHLJS_VERSION`）。B：`SHLJS_FROM=checkout` で、決まったコミットのクローンから入れる。対照の ShlJS も同じ版で走らせる。
+     - 2026-12-18、ユーザーが、GitHub から決まったコミットで入れる形を選んだ（ユーザーの案「ブランチから入れては？」から。動くブランチではなく、コミットで止める。S5）。`setup-debug.sh` に `SHLJS_FROM=git` と `SHLJS_COMMIT` を足し、`npm install github:shima3/shljs#<SHA>` で入れ、記録にその SHA を書く。npm は git から入れるときも `package.json` の `files` のとおりに pack するので、中身は npm の版と同じ形になる。コミットは、5.53（#243）をマージした後の `main` のもの。macOS で判定し直すときも、同じ SHA を入れる。
 - 言えないこと（前もって）：D1〜D4 という 4 つの誤りだけ。S5 の一つの機械で走らせる（判定は 2 台）。モデルは Claude Opus 5.5 だけ。版は AI が bashroom で書いたものではなく、ShlJS の版から書き換えたもの（D4 の ShlJS の版が N の答えからの書き換えだったのと同じ。結果 13 の 3）。bash の書き方（パイプラインの状態など）が誤りの形を変えるので、FIXED の差が「独自文法が減ったこと」によるのか、「bash の決まりになったこと」によるのかは、分けられない。トークンが減っても、渡す REFERENCE.md の大きさが違うので、差は「説明の量」と「書き方」の両方による。
 
 #### 段階（案）
