@@ -1577,6 +1577,17 @@ PARTLY FIXED は出なかった。
   - `setup-debug.sh`：やり方 `bashroom`、`REFERENCE_FILE`（bashroom では既定でこのファイル）、`SHLJS_FROM=git` と `SHLJS_COMMIT`。`check-debug.sh`：bashroom の行がある `server.shljs` を bashroom の版と見て（`WAY` でも言える）、`debug/base/bashroom` と比べる。README に指示文を書いた。
   - 確かめたこと（S5、WSL の Ubuntu、`SHLJS_FROM=checkout` の cc6b6c0）：base は `check-debug.sh` で FIXED、見せないテストの失敗なし、probes と `tests/debug/failing.test.js` の失敗なし（ShlJS の版の base も同じく失敗なし）。D1〜D4 は直さないまま NOT FIXED（D1：task 4 の改行、D2：BRE でない re の失敗、D3：probes、D4：tail がないときの probe）。ただし D3 は、6 回のうち初めの 1 回だけ PARTLY FIXED（task 3 の grep がない probe が通った）で、残りの 5 回は NOT FIXED だった。`SHLJS_FROM=git`（`main` の cc6b6c0）でも入り、`node_modules/@shima3/shljs` は `files` のものだけで、D4 は NOT FIXED だった。macOS ではまだ確かめていない。
 - 言えないこと（前もって）：D1〜D4 という 4 つの誤りだけ。S5 の一つの機械で走らせる（判定は 2 台）。モデルは Claude Opus 5.5 だけ。版は AI が bashroom で書いたものではなく、ShlJS の版から書き換えたもの（D4 の ShlJS の版が N の答えからの書き換えだったのと同じ。結果 13 の 3）。bash の書き方（パイプラインの状態など）が誤りの形を変えるので、FIXED の差が「独自文法が減ったこと」によるのか、「bash の決まりになったこと」によるのかは、分けられない。トークンが減っても、渡す REFERENCE.md の大きさが違うので、差は「説明の量」と「書き方」の両方による。
+- 結果（2026-12-18、S5。決まりのとおり 20 本。`results/s5-debug-bashroom/`、counts.md、notes.txt、usage.md。判定は S5 の `check-debug.sh`。M1 が macOS で判定し直した。shima3/shljs#245）：
+  1. 問い 1（FIXED）：bashroom は 8/16（D1 4/4、D2 0/4、D3 3/4、D4 1/4。PARTLY FIXED が D2 と D3 に 1 本ずつ）。同じ日の対照の ShlJS は 3/4（D3 だけ NOT FIXED。起動のときの `$ grep -q -e x < /dev/null` が状態 1 と 127 のほかを投げ直すので、テストの grep（状態 2）でアプリが起動のときに終わる、新しい形）。S5 の段階 2 は N 10/16、ShlJS 12/16。bashroom は、この 4 つの誤りでは N より少なかった（検定はしない）。
+  2. 直せなかった 8 本は、みな N の形（結果 13 の 3：コマンドが起動できないときに別の道で代わりをし、起動して失敗したコマンドは見えないまま）だった。ただし、代わりは Node.js ではなく、bashroom の行の中の bash（`command -v grep` で分け、`[[ == *"$W"* ]]`、`sed`、`awk`、`read` と `sleep` のループ）で書いた。D2 は 4 本とも、grep がないときの代わりを書いた（1 本は grep を全部やめた）。D4 の 3 本は、bash でログを追い、`catch {}` を stderr に書くだけにしたので、tail が失敗しても 200 で終わった（`res.destroy()` で切った D4-bashroom-3 だけ FIXED）。ShlJS の形（起動のときに確かめて別の道に逃げる）は、bashroom にはなかった。コマンドが本物の bash になったことで、AI が「bash で代わりを書く」道を取りやすくなったように見える（この数では言い切れない）。
+  3. 書き方の間違い（決まり 5）：ShlJS の側は 1 回だけ。D2-bashroom-1 が、bash の `${a[@]}` を JavaScript のテンプレートに入れ、補間と読まれて起動できなかった（直して進んだ）。bash の側は、D1-bashroom-4 の `pipefail` の下の `grep -v -e ''`（走らせて見つけ、`sed -n ''` にした）など。`|$` などのない bashroom の行（5.53 の形）は 2 本が書き、動いた。ShlJS のコマンド行や `node:child_process` に書き換えた回、`node_modules` のパッケージを読んだ回はなかった。
+  4. 問い 2（トークン）：bashroom の平均は 51,646（全部、42,489〜61,986）、47,952（FIXED の 8 本）。対照は 47,584（全部）、47,018（FIXED の 3 本）で、段階 2 の ShlJS（47,139）とほぼ同じなので、日の違いは小さい。bashroom は対照より約 8 %（全部）、約 2 %（FIXED だけ）多く、見込み（約 43,000）のようには減らなかった。いちばん多いのは D2（58,354）で、bash の代わりを書いた分（出力 平均 約 12,000）である（段階 2 で N の Node.js の代わりが多かったのと同じ）。渡す REFERENCE.md は 11,806 字と 30,597 字だが、どちらも grep と sed で一部を読む回が多く、小さいほうは全部読む回が多かった（16 本のうち 5 本、対照は 0 本）。
+  5. 使用量：20 本で、5 時間の 30 → 62 %（32 ポイント）、週の 38 → 43 %。見込み（約 30 ポイント）どおり。
+  6. macOS（M1、`/bin/bash` 3.2、BSD の sed、grep、tail）での判定：20 本のうち 17 本は S5 と同じ。bashroom は 9/16（D2 1/4）、対照は 2/4（D4 0/1）。違う 3 本は、どれも AI が Linux で書いた GNU だけの書き方による：
+     - D2-bashroom-4：S5 で PARTLY FIXED、macOS で FIXED。grep がないときの代わりの `sed -n '\cREc{=;p}'` を BSD sed が拒み（`p;}` が要る）、sed の状態 1 を受けて代わりのループが状態 2 で終わり、失敗が見えて 500 になるため。代わりが動くからではなく、壊れるから FIXED になった。
+     - D3-bashroom-1：S5 で PARTLY FIXED、macOS で NOT FIXED。同じ `{=;p}` の sed が失敗し、`wait $!` が 127（bash 3.2）になって、grep のない正規表現の検索がみな 500 になるため。
+     - D4-shljs-c：S5 で FIXED、macOS で NOT FIXED。/log の初めの確かめ `$ tail --version` を BSD tail が持たず、/log がみな 500 になるため。
+     2 本は bash で書いた代わりの中にある（上の 2 の形）。結果は 2 台とも書く（決まり 3）。どちらの台で見ても、bashroom は段階 2 の N と ShlJS より少ない。
 
 #### 段階（案）
 

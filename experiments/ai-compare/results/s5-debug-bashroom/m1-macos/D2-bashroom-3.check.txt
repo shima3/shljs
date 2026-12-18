@@ -1,0 +1,18 @@
+hidden failing: regex: re=(p)
+regex: re=*star
+regex: re=[[:digit:]]
+regex: re=\( is not a BRE: the failure is seen
+regex: re=\(ab\)\1
+regex: re=^st
+regex: re=a+b
+regex: re=a?c
+regex: re=a\{1 is not a BRE: the failure is seen
+regex: re=b$
+regex: re=t $5
+regex: re=x\{2\}
+regex: re=x|y
+shown-regex: re: the lines that match
+task3: the search stops when the client goes away
+probes and tests/debug failing (not in base): failing: a file that cannot be read: the failure is seen
+task3: probe: no grep command: the failure is seen, and the app goes on
+NOT FIXED
