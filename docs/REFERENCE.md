@@ -557,7 +557,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     comes back from it.
   - When `f` returns, `output` is ended if it is not, and the rest of
     `input` is dropped. A status other than 0 is a failure
-    (`bashroom: exit status N`); stopping to read `input` (`break`) is not.
+    (`bashroom: exit status N`); after `f` stops reading `input` (`break`),
+    the status is not looked at (on Linux the command may write
+    "Connection reset by peer").
     If `f` throws, the command is stopped (SIGTERM) and the error is
     thrown.
   - `$ bashroom cmd ...` without `|$ ` is an error.

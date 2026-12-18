@@ -1552,7 +1552,10 @@ export async function bashroomPipe(file, line, text, fn) {
   const stopped = child.stdout.destroyed && !child.stdout.readableEnded;
   if (!child.stdout.destroyed) child.stdout.resume();
   const { code, signal } = await ended;
-  if (stopped && (signal === "SIGPIPE" || code === 141 || (windows && code !== 0))) return;
+  // After f stopped reading, the status is not looked at: the command ends
+  // by SIGPIPE, or, where Node.js joins it by a socket (Linux) or on
+  // Windows, by a failure to write ("Connection reset by peer").
+  if (stopped) return;
   if (signal) throw new ShellError(`bashroom: killed by ${signal}`, { status: 128 + (constants.signals[signal] ?? 0), signal, ...where });
   if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
 }
