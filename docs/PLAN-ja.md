@@ -1629,6 +1629,10 @@ PARTLY FIXED は出なかった。
     - D11：自然に書くと `$ magick … png:- > ${tmp}` か base の `png:${tmp}` で、ファイルには magick が自分で書く（OS が書く）ので、行が返ったときには書き終わっている。`> ${createWriteStream(tmp)}` と書けば、行は書き込みストリームの `finish` を待たずに返るので同じ形になるが、REFERENCE.md 6 の表はファイルを文字列で渡す形を先に示しており、わざわざ書き込みストリームを作る理由がないので、自然には書かない。
     - D12：背圧で待つのは `> ${res}` の実行時の仕事で、ShlJS のコードには `drain` を待つ処理を書かない（c045b76 は、その実行時のバグだった）。書けるのは、D6 や D9 の ShlJS の版のように、自分で Writable を作り `res.write` するときだけで、それは自然な形ではない。
   - M1 に頼みたいこと（macOS）：`check-debug.sh` で base が D10 と D11 で FIXED、D10 が NOT FIXED（`pipeline.test.js` と課題 4 のテストの両方）になるか。macOS でも、q のあるときに tail と grep が残るか。D11 は S5 の数ですでに外れたので、`whole.test.js` の 20 回は記録のためだけ（元のバグは macOS で 300 回中 47 回）。
+  - M1（macOS 26、`/bin/sh` は bash 3.2、BSD の tail）で確かめた（2026-12-19、#247）：base は D10 で FIXED、D10 は NOT FIXED（`pipeline.test.js` と課題 4 のテストの両方。加えて probe「task4: no grep command」）。q のない /log で tail は残らない。D11 の `whole.test.js` は 20 回中 0 回で、S5 と同じ。課題 2 の zip のテストは base で 10 回とも揺れなかった。
+  - 2 台で分かれる所（M1）：sh のパイプラインのまま子孫を止める自然な直し（`detached: true` と `process.kill(-child.pid)`）は、S5 では FIXED、macOS では NOT FIXED になる。grep がないと、sh はパイプラインのすべての段を待ち、BSD の tail は出力のパイプが閉じても自分では終わらないので、probe「no grep」が 200 のまま止まる（zx の D4 の回で ShlJS の base が macOS で止まったのと同じ動き）。この probe は D10 の誤りとは別の、macOS の tail の性質を測る。
+    - 扱いは、判定を変えず、2 台で分かれたら両方を書く（ユーザーが決めた、2026-12-19。M1 の案 A。決まり 3 のとおり）。D10 だけ probe を外す案（B）と、D10 の版に grep がないときに返事を切る処理を足す案（C）は取らなかった。結果を書くときは、macOS の NOT FIXED が「no grep」probe だけによるものかを分けて書く。
+  - 残るプロセス（M1 のレビュー）：D10 の判定は、q のある /log を開くテストと probe ごとに tail と grep を残す（S5 の 1 回で 26 個、M1 で 13 組）。sh が止まると、それらはアプリの下にいなくなる。`tests/lib.js` の `stop()` が、コマンド行にその回の DATA（`mkdtemp` のフォルダ）を含むプロセスも止めるようにした（9f17a61。名前では止めないので、ほかの回に触れない）。S5 で、D10 の判定は NOT FIXED のまま、後に何も残らなかった。ただし、その後 base の D10 が 5 回中 1 回 NOT FIXED になった（落ちたテストは残していない。揺れの候補として、課題 2 の zip のテストと並べて見ておく）。
 
 #### 段階（案）
 
