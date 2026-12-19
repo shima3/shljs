@@ -706,9 +706,6 @@ between an external command and a Node.js stream given to `<` or `>` (6).
       stopped, as by Ctrl-C (above).
     - While a text with `&` runs, `brush.NAME` is a `TypeError`, and a
       later `brushroom` waits for it: `$ wait` first.
-    - These forms are not made on Windows yet (`brushroom: |$, <$, >$ and
-      2>$ are not made on this OS yet; use bashroom`, status 1);
-      `NAME=value` alone is.
   - `brushroom` alone is an error. brushroom is not in the browser
     runtime.
   - The global name `brush` reads and writes the variables of the shell
