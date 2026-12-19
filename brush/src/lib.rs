@@ -64,8 +64,18 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
               return;
             }
           };
+          // The variables that brush exports of its own, not from the
+          // environment of the process (HOME on Windows, SHLVL): they stay
+          // (S9's review of shima3/shljs#251).
+          let inherited: HashSet<String> = std::env::vars_os().map(|(k, _)| key(&k.to_string_lossy())).collect();
+          let own: HashSet<String> = shell
+            .env()
+            .iter_exported()
+            .map(|(k, _)| key(k))
+            .filter(|k| !inherited.contains(k) && k != "PWD" && k != "OLDPWD")
+            .collect();
           while let Some(job) = rx.recv().await {
-            let r = run_job(&mut shell, &job.text, &job.cwd, &job.env).await;
+            let r = run_job(&mut shell, &own, &job.text, &job.cwd, &job.env).await;
             match r {
               Ok(status) => job.done.resolve(Box::new(move |_| Ok(status))),
               Err(message) => job.done.reject(Error::from_reason(message)),
@@ -78,15 +88,26 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
   })
 }
 
+// A name of an environment variable as it is compared: on Windows, the
+// names are the same in any case.
+fn key(name: &str) -> String {
+  if cfg!(windows) {
+    name.to_uppercase()
+  } else {
+    name.to_string()
+  }
+}
+
 // The environment of ShlJS (process.env) in the shell: the exported
-// variables are set to it, and those not in it are unset.
-fn set_env(shell: &mut Shell, env: &[(String, String)]) -> std::result::Result<(), String> {
-  let names: HashSet<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+// variables are set to it, and those not in it are unset, but for those
+// that brush exports of its own (own).
+fn set_env(shell: &mut Shell, own: &HashSet<String>, env: &[(String, String)]) -> std::result::Result<(), String> {
+  let names: HashSet<String> = env.iter().map(|(k, _)| key(k)).collect();
   let gone: Vec<String> = shell
     .env()
     .iter_exported()
     .map(|(k, _)| k.clone())
-    .filter(|k| !names.contains(k.as_str()))
+    .filter(|k| !names.contains(&key(k)) && !own.contains(&key(k)))
     .collect();
   for k in gone {
     let _ = shell.env_mut().unset(&k);
@@ -107,19 +128,31 @@ fn set_env(shell: &mut Shell, env: &[(String, String)]) -> std::result::Result<(
   Ok(())
 }
 
-async fn run_job(shell: &mut Shell, text: &str, cwd: &str, env: &[(String, String)]) -> std::result::Result<i32, String> {
-  set_env(shell, env)?;
+async fn run_job(shell: &mut Shell, own: &HashSet<String>, text: &str, cwd: &str, env: &[(String, String)]) -> std::result::Result<i32, String> {
+  set_env(shell, own, env)?;
   if shell.working_dir() != std::path::Path::new(cwd) {
     shell
       .set_working_dir(cwd)
       .map_err(|e| format!("brushroom: cd {cwd}: {e}"))?;
   }
-  // PWD and OLDPWD as ShlJS has them (cd sets them, PLAN 5.21).
+  // PWD and OLDPWD as ShlJS has them (cd sets them, PLAN 5.21); without
+  // them, PWD is the working directory and OLDPWD is unset, also after a cd
+  // in the text before (S9's review of shima3/shljs#251).
   for k in ["PWD", "OLDPWD"] {
-    if let Some((_, v)) = env.iter().find(|(n, _)| n == k) {
-      let mut var = ShellVariable::new(v.as_str());
-      var.export();
-      let _ = shell.set_env_global(k, var);
+    match env.iter().find(|(n, _)| key(n) == k) {
+      Some((_, v)) => {
+        let mut var = ShellVariable::new(v.as_str());
+        var.export();
+        let _ = shell.set_env_global(k, var);
+      }
+      None if k == "PWD" => {
+        let mut var = ShellVariable::new(cwd);
+        var.export();
+        let _ = shell.set_env_global(k, var);
+      }
+      None => {
+        let _ = shell.env_mut().unset(k);
+      }
     }
   }
   INTERRUPTED.store(false, Ordering::SeqCst);

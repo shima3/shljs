@@ -2148,6 +2148,10 @@ console.log(brush.count);                  // "3"
   - `src/brush.js`：アドオンを読む順は、`SHLJS_BRUSH`（ファイル）、`@shima3/shljs-brush`、クローンの `brush/index.cjs`（`shljs-brush.node` か、cargo が作った `target/release` のライブラリ）。どれもなければ、`brushroom` は状態 127。`npm run build-brush` で作る。
   - 変換：`$ brushroom cmd ...` は 5.53 と同じ読み方で、`void await __shljs.brushroom(file, line, "cmd ...");` になる。段階 3 の形（`|$`、`<$`、`>$`、`2>$`、前の `NAME=value`）と、`brushroom` だけの行、パイプラインの中は、変換のエラーにした。
   - 作業フォルダと環境変数：呼ぶたびに、`cwd()`（段の作業フォルダ）と、外部コマンドと同じ環境（`childEnv`）を渡す。アドオンは、渡されたものにない export された変数を unset し、変わったものを export して入れ、作業フォルダが違えば `set_working_dir` で変え、`PWD` と `OLDPWD` を ShlJS のものにする。
+    - S9 のレビュー（#251、Windows）で直したこと：
+      1. Windows の `process.env` では名前が `Path` で、brush は `PATH` しか見ないので、外部コマンドが見つからなかった（状態 127）。Windows では、`Path` を `PATH` にして渡し、アドオンは名前を大文字小文字を区別せずに比べる。
+      2. brush が自分で export する変数（プロセスの環境になかったもの。Windows の `HOME`）まで unset していた。シェルを作った直後に、その名前を覚えておき、unset しない。macOS では、`HOME` がなくても brush は作らない。
+      3. ShlJS の環境に `PWD` がないとき（Windows、または作業フォルダが変わらない呼び出し）は、作業フォルダを入れる。`OLDPWD` がないときは unset する。前の呼び出しのテキストの中の `cd` が、次の呼び出しの `OLDPWD` に出ていた。
   - Ctrl-C（決めたことの外で、作って分かったこと）：
     1. brush は、子を待つあいだ tokio の `ctrl_c` で SIGINT を受ける。そのハンドラー（signal-hook）は、前のハンドラーが既定の動き（SIG_DFL）のときは何もしないので、そのままでは、最初の `brushroom` の後、何も走っていないときの Ctrl-C で ShlJS が終わらなくなる。そこで、走るあいだだけアドオンが自分の SIGINT のハンドラーを入れ（フラグを立て、前のハンドラー、つまり Node.js のものへ回す）、終わったら前のものに戻す。
     2. brush は、SIGINT で子が終わると、すぐ次のコマンドに進む（bash は、残りを捨てて終わる）。ShlJS（JavaScript）からの知らせは、その後に着くことがあった（`sleep 5; echo x` で `x` が出た）。そこで、run の Future と並べて、フラグを先に見る（`select!` の `biased`）。子が終わって run が起きたときには、フラグはもう立っている。フラグが立てば run の Future を捨てる。brush は、Future を捨てられたときに、入った関数とスコープを出る作り（`ShellGuard`）なので、`local` の変数も戻る（テストで確かめた）。
@@ -2155,7 +2159,7 @@ console.log(brush.count);                  // "3"
     4. brush の組み込みだけのループ（`while :; do :; done`）は、Future が起きないので止められない。2 回目の Ctrl-C で ShlJS を 130 で終える。
     5. SIGINT を無視する子（`trap '' INT` など）では、bash は子が終わるのを待つが、ここでは待たずに戻る（子は残る）。段階 3 までに、待つ形にするか考える。
   - テスト（`test/brushroom.test.js`）：変換のエラー、アドオンがないときの 127、状態が残ること、作業フォルダと環境変数（段の作業フォルダも）、失敗の後もシェルが使えること、二つ同時、Ctrl-C（中断、`local` が戻る、何も走っていないときに ShlJS が終わる、組み込みのループと 2 回目）。アドオンを使うテストは、アドオンがないと飛ばす。CI はまだアドオンを作らないので、CI では飛ぶ（段階 4）。M1（macOS）で全部通った。
-  - Windows：ビルドも試していない。S9 に、レビューで Windows でのビルドとテストを頼む。
+  - Windows：S9 がビルド（3 分 20 秒、8.9 MB）とテストを試した（#251）。Ctrl-C は確かめていない。アドオンの SIGINT の扱いは Unix だけで、Windows では Node.js の `SIGINT`（コンソールの Ctrl-C）から `interrupt()` を呼ぶ。brush が子を待つあいだに tokio の `ctrl_c` が入れるコンソールのハンドラーが残ると、何も走っていないときの Ctrl-C で ShlJS が終わらなくなるかもしれない（S9）。
 
 ## 6. 決めていないこと
 

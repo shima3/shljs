@@ -1750,7 +1750,9 @@ export async function brushroom(file, line, text) {
   const brush = loadBrush();
   if (!brush) throw new ShellError("brushroom: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS", { status: 127, ...where });
   const dir = cwd();
-  const env = Object.entries(childEnv({}, cwdStore.getStore() ? dir : null));
+  // On Windows, process.env has Path, which brush does not see as PATH
+  // (S9's review of shima3/shljs#251).
+  const env = Object.entries(childEnv({}, cwdStore.getStore() ? dir : null)).map(([k, v]) => [windows && k.toUpperCase() === "PATH" ? "PATH" : k, v]);
   // Ctrl-C goes to the commands that brush runs, which are in the process
   // group of ShlJS, and the rest of the text is left (brush itself would go
   // on to the next command). A second Ctrl-C ends ShlJS: brush cannot be

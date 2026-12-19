@@ -71,6 +71,19 @@ test("brushroom: variables and functions stay; the working directory and the env
   assert.deepEqual(lines(r), ["one", "f:a", "r", base, sub, "E1=e1", "E1=unset E2=unset", base, sub]);
 });
 
+test("brushroom: PWD is the working directory, and a cd in the text before leaves no OLDPWD (PLAN 5.54, S9's review of #251)", { skip }, () => {
+  const env = { ...process.env };
+  delete env.OLDPWD;
+  delete env.PWD;
+  const r = spawnSync(process.execPath, [bin, script([
+    '$ brushroom echo "$PWD ${OLDPWD-unset}"; cd sub',
+    '$ brushroom echo "$PWD ${OLDPWD-unset}"',
+    "",
+  ].join("\n"))], { cwd: base, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r), [`${base} unset`, `${base} unset`]);
+});
+
 test("brushroom: a status other than 0 is a failure, and the shell goes on (PLAN 5.54)", { skip }, () => {
   const r = run([
     "for (const t of ['false', 'exit 3', \"echo 'x\"]) {",
