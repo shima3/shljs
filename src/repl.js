@@ -187,6 +187,17 @@ export function startRepl({ shell = false, rc = true } = {}) {
     entered = true;
     process.on("SIGINT", ignore);
     server.pause();
+    // On Windows, the terminal is not read while the input runs: libuv would
+    // read it in line mode, and when it stops that read (setRawMode(true) in
+    // leave), the console can lose what brushroom wrote in the meantime
+    // (S9 in shima3/shljs#253). server.resume() starts the read again.
+    // _handle and readStop are internals of Node.js: look here when Node.js
+    // is updated, as without them the read goes on, as before the fix.
+    const h = process.stdin._handle;
+    if (process.platform === "win32" && h?.reading) {
+      h.reading = false;
+      h.readStop();
+    }
     process.stdin.setRawMode(false);
   };
   const leave = () => {

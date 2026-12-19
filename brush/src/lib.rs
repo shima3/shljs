@@ -75,6 +75,11 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Msg>> {
           .build()
           .expect("shljs-brush: a tokio runtime");
         rt.block_on(async move {
+          // tokio adds its handler of the console when brush first waits
+          // for Ctrl-C, and the handler last added runs first: added here,
+          // before that of a run (sigint::catch), it runs after it.
+          #[cfg(windows)]
+          let _ = tokio::signal::windows::ctrl_c();
           let built = Shell::builder()
             .default_builtins(BuiltinSet::BashMode)
             .kill_external_commands_on_drop(true)
@@ -319,7 +324,7 @@ async fn run_job(shell: &mut Shell, own: &HashSet<String>, text: &str, cwd: &str
   sigint::restore(saved);
   let result = if INTERRUPTED.load(Ordering::SeqCst) { None } else { result };
   match result {
-    None => Ok(130),
+    None => Ok(-1),
     Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code))),
     Some(Err(e)) => Err(format!("brushroom: {e}")),
   }
@@ -383,7 +388,58 @@ mod sigint {
   }
 }
 
-#[cfg(not(unix))]
+// On Windows, Ctrl-C is CTRL_C_EVENT to every process of the console, and
+// the handlers of the console run from the one added last, until one
+// returns TRUE. tokio's, which brush has while it waits for a child, returns
+// TRUE, so that Node.js (and its SIGINT) may not hear of it: the shell
+// thread adds tokio's first, and while a text runs, this handler, added
+// after it, sets INTERRUPTED and returns FALSE. It runs in a thread that the
+// system starts, before the child ends and brush goes on to the next command
+// (S9 in shima3/shljs#253).
+#[cfg(windows)]
+mod sigint {
+  use std::sync::atomic::Ordering;
+
+  type Handler = unsafe extern "system" fn(u32) -> i32;
+
+  #[link(name = "kernel32")]
+  extern "system" {
+    fn SetConsoleCtrlHandler(handler: Option<Handler>, add: i32) -> i32;
+  }
+
+  const CTRL_C_EVENT: u32 = 0;
+  const CTRL_BREAK_EVENT: u32 = 1;
+
+  pub struct Saved;
+
+  unsafe extern "system" fn handler(event: u32) -> i32 {
+    if event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT {
+      super::INTERRUPTED.store(true, Ordering::SeqCst);
+    }
+    0
+  }
+
+  pub fn catch() -> Option<Saved> {
+    // SAFETY: handler is a function of the right type that lives as long as
+    // the process.
+    if unsafe { SetConsoleCtrlHandler(Some(handler), 1) } != 0 {
+      Some(Saved)
+    } else {
+      None
+    }
+  }
+
+  pub fn restore(saved: Option<Saved>) {
+    if saved.is_some() {
+      // SAFETY: as in catch.
+      unsafe {
+        SetConsoleCtrlHandler(Some(handler), 0);
+      }
+    }
+  }
+}
+
+#[cfg(not(any(unix, windows)))]
 mod sigint {
   pub struct Saved;
   pub fn catch() -> Option<Saved> {
@@ -403,7 +459,8 @@ pub fn interrupt() {
 
 /// Runs the bash text in the shell, in the working directory cwd with the
 /// environment env (pairs of a name and a value); the promise gives its
-/// status. The shell runs one text at a time: the calls wait in turn.
+/// status, or -1 when Ctrl-C stopped it. The shell runs one text at a time:
+/// the calls wait in turn.
 #[napi]
 pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>) -> Result<Object<'a>> {
   let pairs = env
