@@ -329,20 +329,21 @@ class Scanner {
   // parseCommandLine read them, {assigns, at}, at where `bashroom` begins.
   bashroomPipe(pos, body, pre = null) {
     const src = this.src;
-    const form = "$ bashroom cmd ..., $ bashroom cmd ... |$ (input, output) => { ... }, or $ bashroom cmd ... <$ x >$ y 2>$ z [&]";
     let start;
+    // bashroom, or brushroom (PLAN 5.54), which has the same forms.
+    let kind;
     if (pre) {
-      const m = /^bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pre.at, pre.at + 30));
-      if (!m) throw this.error("NAME=value before bashroom needs a command of bash after it (NAME=value bashroom cmd ... |$ f, or >$ x); bashroom alone takes none", pos);
+      kind = /^brushroom/.test(src.slice(pre.at, pre.at + 9)) ? "brushroom" : "bashroom";
+      const m = /^(bashroom|brushroom)[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pre.at, pre.at + 30));
+      if (!m) throw this.error(`NAME=value before ${kind} needs a command of bash after it (NAME=value ${kind} cmd ... |$ f, or >$ x); ${kind} alone takes none`, pos);
       start = pre.at + m[0].length;
     } else {
       const m = /^\$[ \t]+(bashroom|brushroom)[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
       if (!m) return false;
+      kind = m[1];
       start = pos + m[0].length;
-      // `$ brushroom cmd ...` (PLAN 5.54): brush, in the addon. Its first
-      // stage has the form without |$ and the redirections only.
-      if (m[1] === "brushroom") return this.brushroom(pos, body, start);
     }
+    const form = `$ ${kind} cmd ..., $ ${kind} cmd ... |$ (input, output) => { ... }, or $ ${kind} cmd ... <$ x >$ y 2>$ z [&]`;
     const env = pre ? pre.assigns : null;
     let end = src.indexOf("\n", start);
     if (end < 0) end = src.length;
@@ -393,35 +394,35 @@ class Scanner {
       io = true;
       const cmd = src.slice(start, hash);
       if (/&[ \t\r]*$/.test(cmd) && !/&&[ \t\r]*$/.test(cmd)) {
-        throw this.error(`a & at the end of $ bashroom cmd ... is not made, as the line could not wait for the command: write >$ x & (or <$ x &, 2>$ x &) to run it while the script goes on`, pos);
+        throw this.error(`a & at the end of $ ${kind} cmd ... is not made, as the line could not wait for the command: write >$ x & (or <$ x &, 2>$ x &) to run it while the script goes on`, pos);
       }
     }
     const text = src.slice(start, sep).trim();
-    if (text === "") throw this.error(`$ bashroom needs a command of bash before ${io ? "<$, >$ or 2>$" : "|$"}: ${form}`, pos);
-    if (this.browser) throw this.error("bashroom is not made in the browser runtime, as the page has no terminal", pos);
+    if (text === "") throw this.error(`$ ${kind} needs a command of bash before ${io ? "<$, >$ or 2>$" : "|$"}: ${form}`, pos);
+    if (this.browser) throw this.error(kind === "brushroom" ? "brushroom is not made in the browser runtime, which cannot load the addon of brush" : "bashroom is not made in the browser runtime, as the page has no terminal", pos);
     const line = this.lineAt(pos);
     if (plain) {
-      this.edits.push({ start: pos, end, room: text, io: [], bg: false, env, line, body, at: end });
+      this.edits.push({ start: pos, end, room: text, kind, io: [], bg: false, env, line, body, at: end });
       this.i = end;
       this.setLast({ type: "punct", value: ";" });
       return true;
     }
     if (io) {
       const rest = /^((?:[ \t]*(?:<|2?>)\$[ \t]+[A-Za-z_$][\w$]*)+(?:[ \t]*&)?)[ \t]*(?:\/\/.*)?\r?$/.exec(src.slice(sep, end));
-      if (!rest) throw this.error(`after <$, >$ or 2>$ of bashroom, only <$ NAME, >$ NAME, 2>$ NAME and a & at the end can be written: ${form}`, sep);
+      if (!rest) throw this.error(`after <$, >$ or 2>$ of ${kind}, only <$ NAME, >$ NAME, 2>$ NAME and a & at the end can be written: ${form}`, sep);
       const ios = [];
       for (const r of rest[1].matchAll(/(<|2>|>)\$[ \t]+([A-Za-z_$][\w$]*)/g)) {
         const fd = { "<": 0, ">": 1, "2>": 2 }[r[1]];
-        if (ios.some((x) => x.fd === fd)) throw this.error(`bashroom takes ${r[1]}$ once`, sep);
+        if (ios.some((x) => x.fd === fd)) throw this.error(`${kind} takes ${r[1]}$ once`, sep);
         ios.push({ fd, name: r[2] });
       }
       const bg = rest[1].trimEnd().endsWith("&");
-      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, io: ios, bg, env, line, body, at: sep });
+      this.edits.push({ start: pos, end: sep + rest[1].length, room: text, kind, io: ios, bg, env, line, body, at: sep });
       this.i = sep + rest[1].length;
       this.setLast({ type: "punct", value: ";" });
       return true;
     }
-    this.edits.push({ start: pos, end: sep + 3, room: text, env, line });
+    this.edits.push({ start: pos, end: sep + 3, room: text, kind, env, line });
     // A function written there is made async, and its `for ... of` read
     // with await, as a command function (M1's review of #232): an edit of
     // its first character, or of the `async` written.
@@ -448,54 +449,6 @@ class Scanner {
     const atNewline = src[this.i] === "\n";
     const close = atNewline ? this.i + 1 : this.i;
     this.edits.push({ start: close, end: close, roomEnd: atNewline ? ");" : ")", line });
-    this.setLast({ type: "punct", value: ";" });
-    return true;
-  }
-
-  // `$ brushroom cmd ...` (PLAN 5.54), whose `$` is at pos and whose bash
-  // text begins at start: the whole line is bash, as `$ bashroom cmd ...`
-  // (5.53), run by the shell of brush; the line waits for it. `|$`, `<$`,
-  // `>$`, `2>$` and `NAME=value` before it are not made yet (stage 3).
-  brushroom(pos, body, start) {
-    const src = this.src;
-    let end = src.indexOf("\n", start);
-    if (end < 0) end = src.length;
-    const quote = (at) => this.error("an unterminated quote of bash in $ brushroom cmd ...; the command of bash is on one line", at);
-    let hash = end;
-    for (let i = start; i < end;) {
-      const c = src[i];
-      if (c === "\\") { i += 2; continue; }
-      if (c === "#" && (i === start || /[ \t;&|()<>]/.test(src[i - 1]))) {
-        hash = i;
-        break;
-      }
-      if (c === "'") {
-        const e = src.indexOf("'", i + 1);
-        if (e < 0 || e >= end) throw quote(i);
-        i = e + 1;
-        continue;
-      }
-      if (c === '"' || (c === "$" && src[i + 1] === "'")) {
-        const q = c === '"' ? '"' : "'";
-        let j = c === '"' ? i + 1 : i + 2;
-        while (j < end && src[j] !== q) j += src[j] === "\\" ? 2 : 1;
-        if (j >= end) throw quote(i);
-        i = j + 1;
-        continue;
-      }
-      if (((c === "|" && src[i - 1] !== "|") || ((c === "<" || c === ">") && src[i - 1] !== c)) && src[i + 1] === "$" && isBlank(src[i + 2] ?? "")) {
-        throw this.error(`${c === "|" ? "|$" : `${c}$`} of brushroom is not made yet (PLAN 5.54): write $ brushroom cmd ... alone, or use bashroom`, i);
-      }
-      i++;
-    }
-    const cmd = src.slice(start, hash);
-    if (/&[ \t\r]*$/.test(cmd) && !/&&[ \t\r]*$/.test(cmd)) {
-      throw this.error("a & at the end of $ brushroom cmd ... is not made, as the line could not wait for the command", pos);
-    }
-    const text = src.slice(start, end).trim();
-    if (this.browser) throw this.error("brushroom is not made in the browser runtime, which cannot load the addon of brush", pos);
-    this.edits.push({ start: pos, end, room: text, io: [], bg: false, env: null, brush: true, line: this.lineAt(pos), body, at: end });
-    this.i = end;
     this.setLast({ type: "punct", value: ";" });
     return true;
   }
@@ -848,7 +801,7 @@ function parseCommandLine(sc, pos, room = false) {
   };
   while (i < src.length) {
     const c = src[i];
-    if (room && !word && !pending && items.length === 0 && stages.length === 0 && words.length > 0 && words.every((w) => w.type === "assign") && /^bashroom(?=[ \t\r\n]|$)/.test(src.slice(i, i + 9))) {
+    if (room && !word && !pending && items.length === 0 && stages.length === 0 && words.length > 0 && words.every((w) => w.type === "assign") && /^(?:bashroom|brushroom)(?=[ \t\r\n]|$)/.test(src.slice(i, i + 10))) {
       return { room: { assigns: words, at: i } };
     }
     if (c === "\n") break;
@@ -1082,10 +1035,9 @@ const showsOnly = (words) => {
 // (PLAN 5.21).
 function checkBuiltin(sc, words, st, stages, pos, background) {
   const name = words[0].text;
-  // brushroom (PLAN 5.54): only `$ brushroom cmd ...`, which bashroomPipe
-  // reads; what comes here has no command, or is not alone.
+  // brushroom (PLAN 5.54): only `$ brushroom cmd ...` and its forms, which
+  // bashroomPipe reads; what comes here has no command, or is not alone.
   if (name === "brushroom") {
-    if (st.env.length > 0) throw sc.error("NAME=value before brushroom is not made yet (PLAN 5.54): set the variable in the bash text (X=1; cmd), or use bashroom", pos);
     if (words.length === 1) throw sc.error("brushroom needs a command of bash after it: $ brushroom cmd ...", pos);
     throw sc.error("brushroom is written as $ brushroom cmd ..., alone on its line", pos);
   }
@@ -1181,8 +1133,6 @@ function generate(sc, edit, how, named) {
   // there are declared with let, as with `>$` (PLAN 5.11). A constant (or an
   // import) is not assigned: the runtime checks that its value need not be
   // replaced (the input, or a data stream for the output).
-  // `$ brushroom cmd ...` (PLAN 5.54).
-  if (edit.brush) return `void await __shljs.brushroom(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)});`;
   if (edit.io) {
     const fresh = [];
     const fixed = [];
@@ -1192,11 +1142,11 @@ function generate(sc, edit, how, named) {
       else if (!kind && !fresh.includes(name)) fresh.push(name);
     }
     if (edit.body && fresh.length > 0) {
-      throw sc.error(`bashroom: ${fresh.join(", ")} ${fresh.length > 1 ? "are" : "is"} not declared; in the body of a control statement without braces, declare ${fresh.length > 1 ? "them" : "it"} before (let ${fresh.join(", ")};) or put the command line in a block { ... }`, edit.at);
+      throw sc.error(`${edit.kind}: ${fresh.join(", ")} ${fresh.length > 1 ? "are" : "is"} not declared; in the body of a control statement without braces, declare ${fresh.length > 1 ? "them" : "it"} before (let ${fresh.join(", ")};) or put the command line in a block { ... }`, edit.at);
     }
     const pairs = edit.io.map(({ fd, name }) => `${fd}: ${name}`).join(", ");
     const set = edit.io.filter(({ fd }) => !fixed.some((f) => f.startsWith(`${fd}:`))).map(({ fd, name }) => `${fd}: ${name}`).join(", ");
-    const call = `await __shljs.bashroomIO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }, { ${fixed.join(", ")} }${edit.bg || edit.env ? `, ${edit.bg}` : ""}${edit.env ? `, ${roomEnv(edit)}` : ""})`;
+    const call = `await __shljs.${edit.kind}IO(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, { ${pairs} }, { ${fixed.join(", ")} }${edit.bg || edit.env ? `, ${edit.bg}` : ""}${edit.env ? `, ${roomEnv(edit)}` : ""})`;
     const decl = fresh.length > 0 ? `let ${fresh.join(", ")}; ` : "";
     // void: the line has no value, which the interactive mode would show
     // (the object that bashroomIO returns); and the line before cannot call
@@ -1205,7 +1155,7 @@ function generate(sc, edit, how, named) {
     return roomText(sc, edit, `${decl}void ({ ${set} } = ${call});`);
   }
   // `$ bashroom cmd ... |$ f` (PLAN 5.45): the head and the end of f.
-  if (edit.room !== undefined) return roomText(sc, edit, `await __shljs.bashroomPipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, ${edit.env ? roomEnv(edit) : "null"}, `);
+  if (edit.room !== undefined) return roomText(sc, edit, `await __shljs.${edit.kind}Pipe(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)}, ${edit.env ? roomEnv(edit) : "null"}, `);
   if (edit.roomEnd) return edit.roomEnd;
   const { cmd, line } = edit;
   let capture = null;
