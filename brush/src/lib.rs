@@ -48,6 +48,21 @@ struct Job {
 struct Stop {
   stopped: AtomicBool,
   notify: tokio::sync::Notify,
+  // The names of the named pipes of the text (Windows), which the text may
+  // be waiting on.
+  pipes: Vec<String>,
+}
+
+impl Stop {
+  // Stops the text: also its wait for ShlJS to connect to its named pipes
+  // (Windows), which a client of the addon's own ends (M4's review of
+  // shima3/shljs#257).
+  fn stop(&self) {
+    self.notify.notify_one();
+    for name in &self.pipes {
+      pipes::unblock(name);
+    }
+  }
 }
 
 // A variable as JavaScript gets and gives it: kind is "string" (value),
@@ -303,8 +318,18 @@ async fn run_job(
   }
   // The named pipes (Windows): ShlJS connects to them when start returns.
   // files, which own them, live till the end of run_text.
+  // Ctrl-C and stop() during the wait end it (Stop::stop).
+  *RUNNING.lock().unwrap() = Some(stop.clone());
+  INTERRUPTED.store(false, Ordering::SeqCst);
   for w in &connect {
-    pipes::wait(w)?;
+    if let Err(e) = pipes::wait(w) {
+      *RUNNING.lock().unwrap() = None;
+      return Err(e);
+    }
+  }
+  if stop.stopped.load(Ordering::SeqCst) || INTERRUPTED.load(Ordering::SeqCst) {
+    *RUNNING.lock().unwrap() = None;
+    return Ok(-1);
   }
   let r = run_text(shell, own, &text, &cwd, &env, &extra, files, stop).await;
   // NAME=value before brushroom is for this text only.
@@ -520,7 +545,7 @@ mod sigint {
 pub fn interrupt() {
   if let Some(stop) = RUNNING.lock().unwrap().as_ref() {
     INTERRUPTED.store(true, Ordering::SeqCst);
-    stop.notify.notify_one();
+    stop.stop();
   }
 }
 
@@ -536,7 +561,7 @@ impl BrushRun {
   #[napi]
   pub fn stop(&self) {
     self.stop.stopped.store(true, Ordering::SeqCst);
-    self.stop.notify.notify_one();
+    self.stop.stop();
   }
 }
 
@@ -564,8 +589,8 @@ fn send(job: Job) {
   }
 }
 
-fn new_stop() -> Arc<Stop> {
-  Arc::new(Stop { stopped: AtomicBool::new(false), notify: tokio::sync::Notify::new() })
+fn new_stop(pipes: Vec<String>) -> Arc<Stop> {
+  Arc::new(Stop { stopped: AtomicBool::new(false), notify: tokio::sync::Notify::new(), pipes })
 }
 
 /// Runs the bash text in the shell, in the working directory cwd with the
@@ -576,7 +601,7 @@ fn new_stop() -> Arc<Stop> {
 #[napi]
 pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>) -> Result<Object<'a>> {
   let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
-  send(Job { text, cwd, env: pairs_of(env), extra: Vec::new(), files: [None, None, None], connect: Vec::new(), stop: new_stop(), done });
+  send(Job { text, cwd, env: pairs_of(env), extra: Vec::new(), files: [None, None, None], connect: Vec::new(), stop: new_stop(Vec::new()), done });
   Ok(promise)
 }
 
@@ -608,7 +633,7 @@ pub fn start<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String
   let fds: Vec<i64> = ours.iter_mut().map(|o| o.take().map_or(-1, pipes::Ours::into_fd)).collect();
   let names: Vec<String> = (0..3).map(|fd| connect.iter().find(|w| w.fd == fd).map_or_else(String::new, |w| w.name.clone())).collect();
   let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
-  let stop = new_stop();
+  let stop = new_stop(connect.iter().map(|w| w.name.clone()).collect());
   let handle = BrushRun { stop: stop.clone() };
   send(Job { text, cwd, env: pairs_of(env), extra: pairs_of(extra), files, connect, stop, done });
   let mut obj = Object::new(env_js)?;
@@ -654,6 +679,8 @@ mod pipes {
   pub fn wait(_: &Waiting) -> std::result::Result<(), String> {
     Ok(())
   }
+
+  pub fn unblock(_: &str) {}
 }
 
 // On Windows, a file descriptor cannot go to Node.js, whose C runtime has
@@ -673,6 +700,9 @@ mod pipes {
   extern "system" {
     fn CreateNamedPipeW(name: *const u16, open_mode: u32, pipe_mode: u32, max_instances: u32, out_size: u32, in_size: u32, timeout: u32, security: *mut std::ffi::c_void) -> Handle;
     fn ConnectNamedPipe(pipe: Handle, overlapped: *mut std::ffi::c_void) -> i32;
+    fn GetNamedPipeClientProcessId(pipe: Handle, pid: *mut u32) -> i32;
+    fn CreateFileW(name: *const u16, access: u32, share: u32, security: *mut std::ffi::c_void, disposition: u32, flags: u32, template: Handle) -> Handle;
+    fn CloseHandle(handle: Handle) -> i32;
   }
 
   const PIPE_ACCESS_INBOUND: u32 = 0x1;
@@ -718,16 +748,43 @@ mod pipes {
     Ok((file, Ours, Some(Waiting { fd, name, handle })))
   }
 
-  // Waits for ShlJS to connect.
+  // Waits for a client to connect, and sees that it is this process:
+  // ShlJS, or unblock. The name can be guessed, and with the default
+  // security another user could connect first and read the output (M4's
+  // review of shima3/shljs#257).
   pub fn wait(w: &Waiting) -> std::result::Result<(), String> {
     // SAFETY: the handle is open (see Waiting).
-    if unsafe { ConnectNamedPipe(w.handle as Handle, std::ptr::null_mut()) } != 0 {
-      return Ok(());
+    if unsafe { ConnectNamedPipe(w.handle as Handle, std::ptr::null_mut()) } == 0 {
+      let e = std::io::Error::last_os_error();
+      if !matches!(e.raw_os_error(), Some(ERROR_PIPE_CONNECTED) | Some(ERROR_NO_DATA)) {
+        return Err(format!("brushroom: {}: {e}", w.name));
+      }
     }
-    let e = std::io::Error::last_os_error();
-    match e.raw_os_error() {
-      Some(ERROR_PIPE_CONNECTED) | Some(ERROR_NO_DATA) => Ok(()),
-      _ => Err(format!("brushroom: {}: {e}", w.name)),
+    let mut pid = 0u32;
+    // SAFETY: as above; pid is a u32 to write.
+    let known = unsafe { GetNamedPipeClientProcessId(w.handle as Handle, &mut pid) } != 0;
+    if known && pid != std::process::id() {
+      return Err(format!("brushroom: {}: another process (pid {pid}) connected to it", w.name));
+    }
+    Ok(())
+  }
+
+  // Ends the wait of a text that is stopped: connects to the pipe and
+  // closes it at once. Does nothing when ShlJS has connected already (the
+  // pipe is busy) or when it is gone.
+  pub fn unblock(name: &str) {
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const OPEN_EXISTING: u32 = 3;
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    for access in [GENERIC_READ, GENERIC_WRITE] {
+      // SAFETY: wide is a NUL-terminated string.
+      let h = unsafe { CreateFileW(wide.as_ptr(), access, 0, std::ptr::null_mut(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
+      if h as isize != -1 {
+        // SAFETY: h is a handle that CreateFileW has just given.
+        unsafe { CloseHandle(h) };
+        return;
+      }
     }
   }
 }
@@ -756,4 +813,6 @@ mod pipes {
   pub fn wait(_: &Waiting) -> std::result::Result<(), String> {
     Ok(())
   }
+
+  pub fn unblock(_: &str) {}
 }

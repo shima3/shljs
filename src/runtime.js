@@ -1643,6 +1643,9 @@ function brushChild(where, text, vars, io) {
   process.on("SIGINT", onInt);
   brushRuns++;
   let killed = false;
+  // An error in connecting to a named pipe (Windows): the text is stopped,
+  // and fails with it (M4's review of shima3/shljs#257).
+  let connectError = null;
   // The ends of the pipes, which ShlJS closes (net.Socket of a file
   // descriptor: a pipe, as the streams of a child). On Windows, named pipes
   // that ShlJS connects to (S9, shima3/shljs#256): a connection is both
@@ -1651,6 +1654,12 @@ function brushChild(where, text, vars, io) {
   const end = (fd) => {
     if (r.names?.[fd]) {
       const s = connect(r.names[fd]);
+      const failed = (e) => {
+        connectError ??= e;
+        kill();
+      };
+      s.once("error", failed);
+      s.once("connect", () => s.off("error", failed));
       if (fd === 0) s.on("finish", () => s.destroy());
       return s;
     }
@@ -1658,6 +1667,7 @@ function brushChild(where, text, vars, io) {
   };
   const ended = r.done.then(
     (status) => {
+      if (connectError) return { error: `brushroom: ${connectError.message}` };
       // -1: stopped, by kill or cut, or by Ctrl-C, which the addon saw (on
       // Windows, ShlJS may not hear of it while brush waits for a child, S9
       // in shima3/shljs#253).
@@ -1670,11 +1680,16 @@ function brushChild(where, text, vars, io) {
     brushRuns--;
     process.off("SIGINT", onInt);
   });
+  // The ends are closed too: the input of brush is left unended when f
+  // throws (M4's review of shima3/shljs#257).
+  const ends = [];
   const kill = () => {
     killed = true;
     r.run.stop();
+    for (const s of ends) s?.destroy();
   };
-  return { stdin: end(0), stdout: end(1), stderr: end(2), ended, kill, cut: kill };
+  ends.push(end(0), end(1), end(2));
+  return { stdin: ends[0], stdout: ends[1], stderr: ends[2], ended, kill, cut: kill };
 }
 const startRoom = (kind, where, text, vars, io) => (kind === "brushroom" ? brushChild(where, text, vars, io) : bashChild(where, text, vars, io));
 // The failure of a room as its ended gave it, or null.
