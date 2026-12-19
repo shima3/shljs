@@ -707,8 +707,8 @@ between an external command and a Node.js stream given to `<` or `>` (6).
       object of strings and numbers an associative array. Other values
       are a `TypeError`, and so is a name that is not one of bash
       (`[A-Za-z_][A-Za-z0-9_]*`), a readonly variable, and an exported
-      variable (an environment variable, which ShlJS sets at each run:
-      write `env.NAME`). Numbers come back as strings.
+      variable (an environment variable, which ShlJS sets at each run,
+      but for brush's own, such as `HOME` on Windows: write `env.NAME`). Numbers come back as strings.
     - `delete brush.NAME` unsets it (an exported or readonly one is a
       `TypeError`).
     - While a `brushroom` runs (or waits to run), reading or writing is a

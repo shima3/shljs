@@ -148,8 +148,9 @@ fn to_js(shell: &Shell, value: &ShellValue) -> Option<BrushValue> {
 }
 
 // Reads, writes or unsets the global variable name (brush.NAME): an
-// exported variable (an environment variable, which ShlJS sets at each
-// run) and a readonly one are not written or unset.
+// exported variable (an environment variable: ShlJS sets them at each run,
+// but for brush's own, such as HOME on Windows) and a readonly one are not
+// written or unset.
 fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Option<BrushValue>, String> {
   if let VarOp::Get = op {
     return Ok(shell.env_var(name).and_then(|v| to_js(shell, v.value())));
@@ -159,7 +160,7 @@ fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Optio
       return Err(format!("{name} is readonly in the shell"));
     }
     if var.is_exported() {
-      return Err(format!("{name} is an environment variable, which ShlJS sets at each brushroom: write env.{name}"));
+      return Err(format!("{name} is an environment variable of the shell: write env.{name}"));
     }
   }
   match op {

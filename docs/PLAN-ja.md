@@ -2176,11 +2176,11 @@ console.log(brush.count);                  // "3"
   - アドオンに `get(name)`、`set(name, value)`、`unset(name)` を足した。シェルのスレッドに頼み、答えを待つ（同期）。値は `{kind, value, keys, values}` の形で渡す（kind は string、indexed、assoc）。`ShellValue::Dynamic`（`RANDOM` など）は、getter の値を返す。
   - ランタイムの `brush`：`Proxy` で、`globalThis.brush` に置く（`env` と同じく、宣言した名前が勝つ）。`get`、`set`、`deleteProperty`、`has` を持つ。`brushroom` の呼び出しを数え、走っているか待っているあいだは `TypeError`（決めたことの 1）。連想配列は、プロトタイプのないオブジェクトで返す（`__proto__` などの名前も、ただのキーになる）。
   - 上の決めたことに足したこと：
-    1. export された変数（環境変数）への書き込みと `delete` は `TypeError`（`write env.NAME`）。ShlJS が呼ぶたびに環境変数を入れ直すので、書いても次の `brushroom` で消えるため。
+    1. export された変数（環境変数）への書き込みと `delete` は `TypeError`（`write env.NAME`）。ShlJS が呼ぶたびに環境変数を入れ直すので、書いても次の `brushroom` で消えるため。Windows の `HOME` のような brush 自身のもの（#251）は入れ直さないが、`env.HOME` に書けば渡るので、同じエラーにする。エラーの文は「ShlJS が入れ直す」と言わない（S9 のレビュー）。
     2. readonly の変数への書き込みと `delete` も `TypeError`。
     3. bash の名前でない名前（`a-b`、`1x`）は `TypeError`。シンボルは読むと `undefined`。
     4. 配列の要素とオブジェクトの値が文字列でも数でもないときの `TypeError` は、その要素を名指す。
-  - 段階 1 のテストの誤り（M1 が見つけた）：「二つ同時」のテストは `await Promise.all([a(), b()])` で書いたが、ShlJS は async 関数の呼び出しに `await` を付ける（11）ので、`[await a(), await b()]` になり、順に走っていただけだった。5.47 の形（`const a = (async () => { ... })();`、変数に入れてすぐ呼ぶ関数は待たない）に直し、そのあいだの `brush.NAME` のエラーも同じテストで見る。
+  - 段階 1 のテストの誤り（M1 が見つけた）：「二つ同時」のテストは `await Promise.all([a(), b()])` で書いたが、ShlJS は async 関数の呼び出しに `await` を付ける（11）ので、`[await a(), await b()]` になり、順に走っていただけだった。5.47 の形（`const a = (async () => { ... })();`、変数に入れてすぐ呼ぶ関数は待たない）に直し、そのあいだの `brush.NAME` のエラーも同じテストで見る。最初のテキストが待つのは、`sleep` でなく bash の組み込みのループにした（Windows には `sleep` がないことがある。S9 のレビュー）。
   - 対話モードで `brush` だけを打つと、REPL が `Proxy` の中身を見せる（`util.inspect` の `showProxy`）。見た目だけなので、そのままにした。
   - テスト：型の対応（文字列、配列、穴のある配列、連想配列、ない変数、`in`、`delete`）、`TypeError` になるもの、宣言した `brush` が勝つこと、走っているあいだのエラー、アドオンがないときの 127。M1（macOS）で通った。
 

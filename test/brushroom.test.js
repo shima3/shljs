@@ -108,7 +108,7 @@ test("brushroom: a status other than 0 is a failure, and the shell goes on (PLAN
 test("brushroom: two at a time run one after the other, and brush.NAME is an error meanwhile (PLAN 5.54)", { skip }, () => {
   const r = run([
     "const a = (async () => {",
-    "  $ brushroom sleep 0.3; X=1; echo first",
+    "  $ brushroom for ((i = 0; i < 50000; i++)); do :; done; X=1; echo first",
     "})();",
     "const b = (async () => {",
     '  $ brushroom echo "second $X"',
@@ -155,8 +155,8 @@ test("brush.NAME reads and writes the variables of the shell (PLAN 5.54, stage 2
     JSON.stringify([["a.txt", "b c.txt"], ["x", null, null, null, null, "y"], { p: "q" }, null, ["1", "2"], "str", null, null, true, false]),
     "undefined 1 string",
     "s=unset",
-    "TypeError brush: PATH is an environment variable, which ShlJS sets at each brushroom: write env.PATH",
-    "TypeError brush: HOME is an environment variable, which ShlJS sets at each brushroom: write env.HOME",
+    "TypeError brush: PATH is an environment variable of the shell: write env.PATH",
+    "TypeError brush: HOME is an environment variable of the shell: write env.HOME",
     "TypeError brush: a-b is not a name of a variable of bash",
     "TypeError brush: 1x is not a name of a variable of bash",
     take("f", "a function"),
