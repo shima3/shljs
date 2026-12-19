@@ -2218,13 +2218,18 @@ console.log(brush.count);                  // "3"
      - `brush.yml`：すべての PR と `main` への push で、Linux（ubuntu-24.04、Node.js 24）だけでアドオンをビルドし、`test/brushroom.test.js` を走らせる。runtime.js や transpile.js を変えた PR でも brushroom のテストが走るように、毎回にする。Linux の runner はふだんすぐ始まり、ビルドも速い。
      - `brush-os.yml`：`brush/` かこの二つのワークフローが変わった PR と push（`paths`）だけ、macOS と Windows でもビルドしてテストする。macOS の runner は始まるまで 5〜30 分待つことがあり（CLAUDE.md）、Windows のビルドは約 3 分かかる（S9）。runtime.js だけを変えたときの macOS と Windows の brushroom は、M1 と S9 が手元で確かめる。
      - キャッシュ：`~/.cargo/registry`、`~/.cargo/git`、`brush/target` を、OS と `brush/Cargo.lock` のハッシュをキーにして、GitHub の `actions/cache` で取っておく。ほかの人のアクション（Swatinem/rust-cache など）は使わない（ワークフローが使うものを GitHub のものに限る）。Windows の `brush/target` は数百 MB になり、戻すのにも時間がかかるので、最初の PR で `~/.cargo/registry` と `~/.cargo/git` だけの形と比べ、速い方にする（S9 のレビュー、#258）。
+       - 比べた結果（#259、M1）：`npm run build-brush` の時間（キャッシュを戻す時間）。`brush/target` を入れると速いので、入れる形にした。
+         - キャッシュなし：Linux 72 秒、macOS 121 秒、Windows 171 秒。
+         - `brush/target` も入れたキャッシュ：Linux 18 秒（3 秒）、macOS 34 秒（11 秒）、Windows 55 秒（20 秒）。
+         - `~/.cargo` だけのキャッシュ：Linux 69 秒（1 秒）、macOS 106 秒（3 秒）、Windows 175 秒（16 秒）。依存する crate のビルドが残り、キャッシュなしとあまり変わらない。
      - Windows のテストの step は `shell: bash`（Git Bash）で走らせる。段階 3 のテストが使う `sort`、`tr`、`head`、`yes` は Git Bash の `usr/bin` にあり、cmd.exe の Path にはないことがあるため（`test.yml` の `windows.test.js` と同じ。S9 のレビュー）。
      - アドオンがないとテストを飛ばす今の形では、ビルドが黙って壊れても CI は通る。そこで、環境変数 `SHLJS_BRUSH_REQUIRED=1` のときは、アドオンがないとテストを失敗にする。この二つのワークフローはそれを付けて走らせる。
-     - 時間の見積もり（M1）：キャッシュがないとき（初めてと `Cargo.lock` を変えたとき）は一つの OS で 3〜6 分、あるときは 1 分前後。windows-latest は 4 コアなので、キャッシュがないと 5〜8 分かもしれない（S9。S9 の手元では、キャッシュなしで Windows 2 分 56 秒から 3 分 20 秒、WSL 2 分 31 秒）。最初の PR で測り、ここに書く。
+     - 時間の見積もり（M1）：キャッシュがないとき（初めてと `Cargo.lock` を変えたとき）は一つの OS で 3〜6 分、あるときは 1 分前後。windows-latest は 4 コアなので、キャッシュがないと 5〜8 分かもしれない（S9。S9 の手元では、キャッシュなしで Windows 2 分 56 秒から 3 分 20 秒、WSL 2 分 31 秒）。最初の PR で測り、ここに書く。測った結果（#259）：ジョブ全体で、キャッシュなしは Linux 1 分 51 秒、macOS 2 分 32 秒、Windows 3 分 24 秒、キャッシュありは Linux 36 秒、macOS 1 分 14 秒、Windows 1 分 39 秒（runner が始まるまでの待ちは含まない）。見積もりより短い。
   2. OS ごとのパッケージ：napi-rs の形にならい、`@shima3/shljs-brush` は読み込むための JavaScript だけを持ち、ビルドしたものは OS ごとのパッケージに入れて、`optionalDependencies` にする。npm は `os`、`cpu`、`libc` が合うものだけを入れる。
      - `@shima3/shljs-brush-darwin-arm64`（macos-latest）、`-linux-x64-gnu`（ubuntu-22.04）、`-linux-arm64-gnu`（ubuntu-22.04-arm）、`-win32-x64-msvc`（windows-latest）。中身は `shljs-brush.node` と `package.json` と、brush の MIT の著作権表示。
      - Linux は、GitHub にある一番古い Ubuntu でビルドする。glibc は、ビルドした機械のもの以上を求めるため（ubuntu-24.04 でビルドすると glibc 2.39 が要り、Ubuntu 22.04 の 2.35 や Debian 12 の 2.36 では読み込めない。S9 のレビュー）。ubuntu-22.04 の runner がなくなったら、求める glibc を REFERENCE.md 10 に書く。
      - Windows は CRT を静的にリンクする（`+crt-static`）。そのままでは `VCRUNTIME140.dll` を読み込み、VC++ の再頒布パッケージのない Windows では読み込めないことがある。Node.js の node.exe は CRT を静的にリンクしており、napi-rs も勧めている。`brush/.cargo/config.toml` の `[target.x86_64-pc-windows-msvc]` に書き、クローンでの `npm run build-brush` も同じにする（S9 が試した：2 分 56 秒、9.2 MB、`VCRUNTIME140.dll` の import がなくなり、テストが通る。#258）。これは CI の PR で入れる。
+       - cargo は `.cargo/config.toml` を、`--manifest-path` のフォルダでなく、走らせたフォルダから探す。そこで `npm run build-brush` を `cd brush && cargo build --release` にした（CI の PR、M1）。
      - 作らないもの：macOS の x86_64（brush はビルドの確かめだけ。GitHub の Intel の macOS の runner も減っている）、Linux の musl、Windows の arm64。要る人は、ShlJS のクローンで `npm run build-brush` を使う。
      - `brush/index.cjs` が探す順：となりの `shljs-brush.node`、OS のパッケージ（`require`）、`brush/target/release` のもの。
      - `@napi-rs/cli` は使わず、パッケージを組み立てる小さなスクリプト（`brush/pack.js`）を書く。ビルドは今と同じ cargo で、入れるものを増やさない。

@@ -1,0 +1,54 @@
+# CI of brushroom on macOS and Windows (docs/PLAN-ja.md 5.54, stage 4), as
+# brush.yml does on Linux, but only when brush/ or these workflows change:
+# the macOS runners may wait long to start, and Windows builds slowly. When
+# only src/ changes, M1 and S9 check brushroom on these by hand.
+name: brush-os
+
+on:
+  pull_request:
+    paths:
+      - "brush/**"
+      - ".github/workflows/brush.yml"
+      - ".github/workflows/brush-os.yml"
+  push:
+    branches: [main]
+    paths:
+      - "brush/**"
+      - ".github/workflows/brush.yml"
+      - ".github/workflows/brush-os.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  brush:
+    name: brushroom, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            brush/target
+          key: brush-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
+      - run: npm ci
+      - run: npm run build-brush
+      # In Git Bash on Windows: the tests use sort, tr, head and yes, which
+      # are in its usr/bin (S9's review of #258).
+      - run: node --test test/brushroom.test.js
+        shell: bash
+        env:
+          SHLJS_BRUSH_REQUIRED: "1"

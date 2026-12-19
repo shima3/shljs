@@ -1,0 +1,43 @@
+# CI of brushroom on Linux (docs/PLAN-ja.md 5.54, stage 4): builds the addon
+# of brush and runs test/brushroom.test.js, for every pull request and every
+# push of main, so that a change of src/ that breaks brushroom shows here.
+# It runs beside test.yml and does not make it slower. macOS and Windows are
+# in brush-os.yml, only when brush/ changes.
+name: brush
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  brush:
+    name: brushroom, ubuntu-24.04
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      # Only GitHub's own actions (PLAN 5.54 stage 4). The key changes when
+      # the crates do.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            brush/target
+          key: brush-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
+      - run: npm ci
+      - run: npm run build-brush
+      # With SHLJS_BRUSH_REQUIRED, a build that left no addon fails the tests.
+      - run: node --test test/brushroom.test.js
+        env:
+          SHLJS_BRUSH_REQUIRED: "1"

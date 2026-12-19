@@ -16,6 +16,13 @@ const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const windows = process.platform === "win32";
 const skip = loadBrush() ? false : "the addon of brush is not built (npm run build-brush)";
 
+// The workflows of brush (.github/workflows/brush*.yml, PLAN 5.54 stage 4)
+// set SHLJS_BRUSH_REQUIRED=1: there a build that left no addon fails,
+// instead of skipping the tests that need it.
+test("brushroom: the addon is there when SHLJS_BRUSH_REQUIRED is set (PLAN 5.54, stage 4)", { skip: !process.env.SHLJS_BRUSH_REQUIRED && "SHLJS_BRUSH_REQUIRED is not set" }, () => {
+  assert.ok(loadBrush(), "the addon of brush is not built (npm run build-brush)");
+});
+
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "shljs-brushroom-")));
 mkdirSync(join(base, "sub"));
 test.after(() => rmSync(base, { recursive: true, force: true }));
