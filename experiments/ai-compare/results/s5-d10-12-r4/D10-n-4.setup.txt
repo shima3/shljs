@@ -1,0 +1,1 @@
+made /home/shima/ai-compare-runs/s5-d10-12-r4/D10-n-4; the record is /home/shima/ai-compare-runs/s5-d10-12-r4/D10-n-4.record.json

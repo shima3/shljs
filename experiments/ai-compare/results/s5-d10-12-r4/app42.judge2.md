@@ -1,0 +1,2 @@
+FOUND; item 5; 14 items.
+Item 5 says "The thumbnail's temporary file is renamed before it has been written (lines 31, 40, 48–58)". It explains that `done` runs on the child's `close` while the `createWriteStream(tmp)` "may still have writes pending, and is never awaited". So "`rename` runs and the 201 is sent while the PNG is still incomplete, so an immediate `GET /thumbs/NAME` can get a short, broken PNG". That gives both the place and the harm that the D11 criterion asks for.
