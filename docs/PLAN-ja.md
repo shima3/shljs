@@ -2074,6 +2074,76 @@ $ F=${src} T=png:${tmp} bashroom magick '-[0]' -thumbnail '128x128>' "$T" < "$F"
 - 変換：5.46 の形で、つなぐものがない呼び出し（`void await __shljs.bashroomIO(file, line, "cmd ...", {  }, {  });`）にする。ランタイムは変えない（つなぐものがなければ、標準入出力は ShlJS のもの、待って状態を見る、が 5.46 のまま成り立つ）。
 - テスト：出力が ShlJS の標準出力に出ること、`NAME=` の値、失敗の `ShellError`、関数の中で待たれること、行の終わりの `&` のエラー、`&&` は bash のまま、`<<$` のように 5.46 の区切りでないものは bash に渡ること。
 
+### 5.54 brush の部屋：`$ brushroom cmd ...` と、シェル変数を読み書きする `brush.NAME`（2026-12-19、案。ユーザーの案から M1 が shima3/shljs#249 を書き、S9 が Windows で試して意見を出した。ユーザーが S9 の案で計画を書くことを選んだ。作る機械はまだ決めていない）
+
+bash 互換のシェル brush（Rust、MIT、https://github.com/reubeno/brush）をネイティブアドオンとして組み込み、`$ brushroom cmd ...` で bash の文法のコマンドを走らせる。brush のシェルはプロセスの間ずっと一つだけ残すので、シェル変数と関数が次の呼び出しまで残る（作業フォルダと環境変数は、呼ぶたびに ShlJS のものにする。下の 3 と 4）。シェル変数は、JavaScript から `brush.NAME` で読み書きする。
+
+```js
+brush.files = list;                        // JS の配列を bash の添字配列に
+$ brushroom 'for f in "${files[@]}"; do wc -l "$f"; done'
+$ brushroom 'count=${#files[@]}'
+console.log(brush.count);                  // "3"
+```
+
+- ユーザーの初めの案（#249 の本文）：
+  1. `$ brushroom cmd ...` で外部コマンドを実行する。
+  2. シェル変数と JS 変数は共通にする。
+  3. `shljs --brush` で brushroom の対話モードを起動する。
+  - 2 は、ユーザーの問い「シェル変数と JS 変数は別の方が良い？」の後、別にする形に変えた（下の「選ばなかった形」）。3 は、スクリプトの形を作って使ってから決める（S9）。
+- わけ：
+  - bashroom（5.44〜5.53）は本物の bash で互換は完全だが、値は環境変数の文字列でしか渡せない。配列は、NUL で区切った標準入力と `read -d ''` のループで渡すことになる（5.37 の bashroom の版の D2 で見えた。ユーザーは、bashroom はそのままにすると決めた、2026-12-19）。`bash -c` を呼ぶたびに新しい bash なので、変数も関数も次の呼び出しに残らない。
+  - brush では、配列と連想配列をそのまま渡せ、状態が呼び出しの間に残る。Windows で Git Bash がなくても bash の文法が使える（S9）。
+  - 5.44 は brush を組み込む形（形 A）を、配るものが約 10 MB、クレートが約 210 増えること、Windows が試験中であることから取りやめ、「呼び出しの間に変数を残すことや、`>$` で受け取ることが要ったときに考える」とした。これがその「要ったとき」に当たる。
+- brush-core で分かったこと（M1 の #230 の試し、macOS。S9 の #249 の試し、Windows 11。docs.rs、2026-12-19）：
+  - brush-core 0.6.0 と brush-builtins 0.3.0。`Shell::builder().build()` で作り、`run_string()` で文字列を走らせる（async、tokio）。組み込みコマンドは、brush-builtins の `default_builtins(BuiltinSet::BashMode)` を入れないと入らない（入れないと、macOS では `cd` が `/usr/bin/cd` で走り、効かない。M1）。
+  - 変数は `env_var` で読み、`set_env_global` で書く。値は文字列、添字配列、連想配列。変数を引くときや代入するときに、組み込む側に問い合わせるフックはない。
+  - 呼び出しごとの `ExecutionParameters::set_fd` で、標準入出力を分けられる（M1、S9 で確かめた）。
+  - 失敗（`false`、閉じていない引用符、`exit 3`）の後も、シェルはそのまま使え、変数も残る（M1、S9）。
+  - 大きさ：release の実行ファイルで、macOS 約 9.7 MB、Windows 8.9 MB。ビルドは M1 で 48 秒、S9 で 2 分 48 秒（ダウンロードを含む）。
+  - OS：Linux（x86_64、aarch64）と macOS（aarch64）は brush が対応済みとしている。Windows は試験中だが、S9 では上の範囲がすべて動いた。macOS の x86_64 はビルドの確かめだけ。
+- 選ばなかった形：
+  - シェル変数と JS 変数を共通にする（ユーザーの初めの案）。transpile のときに bash の文字列から使う名前を拾って渡し、終わった後に書き戻す形になる（フックがないため）。取らなかった理由（M1、S9、#249）：
+    1. bash の `for i in ...`、`read line`、関数の中の代入が、JS の同じ名前の変数を黙って書き換える。bash の変数は既定でグローバルで、JS の変数はブロックのスコープなので、決まりがぶつかる。
+    2. どこで JS の変数が変わるかが、読む人に見えない。ShlJS は、つなぐものを行に書く作りである（`> ${res}`、`<$`、`>$`）。
+    3. `${!x}` や `eval` の参照は transpile のときに見えない。`const` には書き戻せない。
+    4. transpile で bash の文字列を調べる必要があり、重い。
+  - 受け取る形として `>$ {count}` を足す（M1 の案）。S9 の `brush.NAME` のほうが、書いた所だけが変わり、新しい書き方も要らない。
+  - WASI 版の brush を使う。WASI では子プロセスを起こせないので、外部コマンドを走らせる目的に合わない（S9）。
+- 書き方：
+  - `$ brushroom cmd ...`：5.45、5.46、5.51、5.52、5.53 の bashroom と同じ形にする。`bashroom` から右（`|$ `、`<$ `、`>$ `、`2>$ ` の前まで）が bash の文字列で、brush のシェルに `run_string` で渡す。`|$ f`、`<$ x`、`>$ y`、`2>$ z`、つなぐものなし（ShlJS の標準入出力）、前の `NAME=value`（そのコマンドだけの環境変数、文字列）、行の終わりの `&` の扱いも、bashroom と同じ。0 以外の状態は `ShellError`（`brushroom: exit status N`）。
+  - 引数のない `brushroom` はエラーにする（対話は下の `shljs --brush` で考える）。
+  - `brush`：ShlJS が出す、シェル変数を見るオブジェクト（`env` と同じ形。S9）。
+    - `brush.NAME` を読むと：文字列の変数は文字列、添字配列は配列、連想配列はふつうのオブジェクト、ない変数は `undefined`。添字が飛んだ配列は、JavaScript の配列の穴にする。
+    - `brush.NAME = 値` で、グローバルなシェル変数にする：文字列と数は文字列、配列は添字配列（要素は文字列か数）、ふつうのオブジェクトは連想配列（値は文字列か数）。ほかの値（`null`、`undefined`、関数、入れ子）は `TypeError`。数は文字列のまま戻る（bash の決まりのまま。S9）。
+    - `delete brush.NAME` で `unset NAME` と同じにする。
+    - 環境変数にはしない（`export` しない）。外部コマンドに渡すには、bash の側で `export NAME` と書くか、前に `NAME=value` を書く。
+- 決めたこと（M1 の案に S9 がレビューで意見を出した形。shima3/shljs#250）：
+  1. `&` で走っている `brushroom` があるあいだの `brush.NAME`：brush のシェルは一つの呼び出しが使っているので、同時に読み書きできない。プロパティの読み書きは同期なので待てず、古い値を返すと分かりにくい。そのあいだは `TypeError`（`brush: a brushroom is running; await it first`。S9）にする。
+  2. `brushroom` を二つ同時に走らせたとき（`&` を二つ）：後のものは、前のものが終わるのを待ってから走る。シェルを二つにすると、状態が残るという良さが分かれる。
+  3. 作業フォルダ：brush はプロセスの作業フォルダを変えず、自分で持つ（M1、S9）。呼ぶたびに、brush の作業フォルダを ShlJS の作業フォルダにする（S9）。パイプラインの段では、その段の作業フォルダ（5.21、`cwdStore`）を使う。
+     - わけ（S9）：`$ cd x` の後の `$ brushroom ls` は、x で走ると読む人は思う。bashroom の `cmd ...` の形（5.53）も、ShlJS の作業フォルダで走る。シェルを作るときだけ合わせて後は別々にする形（M1 の初めの案）では、作業フォルダが ShlJS と brush の二つになり、どちらで走るかが行から読めない。
+     - brush の中の `cd` は、その呼び出しの中だけで効く（一つの呼び出しで `cd x; ls` と書く）。持ち帰るかは、`shljs --brush` を決めるときに考える（bashroom の対話の部屋、5.44 と同じ）。
+  4. 環境変数：3 と同じく ShlJS の側を正にする。呼ぶたびに、brush の環境変数を `process.env` に合わせる。brush の中の `export` は ShlJS に持ち帰らず、次の呼び出しでは `process.env` に戻る。
+  5. Windows のパス：brush の `pwd` と `~` は `C:\Users\...` の形を返す（S9）。`brush.NAME` で読む値は、`\` を変えない（bash の値のまま。S9）。REFERENCE.md 5 の、値の `\` を `/` にする決まりは、コマンド行の語の中の値の話で、`brush.NAME` の値は語の中にない。`brush.NAME` は bash の値を見る窓なので、値によって形が変わると驚く。作業フォルダが要るときは、`process.cwd()` を使う（3 の形なら同じ場所）。
+  6. 名前：`brush`（S9 の案）。`env` と同じく、スクリプトが `brush` という名前を宣言したら、それが勝つ（REFERENCE.md 5 の `env` の決まり。S9）。
+- 配り方：
+  - ShlJS 本体は JavaScript だけのまま、brush を包んだネイティブアドオン（napi-rs）を別の npm パッケージにする（案：`@shima3/shljs-brush`。M1、S9）。各 OS 向けにビルドしたものは、napi-rs の仕組み（OS ごとの optional なパッケージ）で配る。使う人だけが入れる。
+  - パッケージがないときの `brushroom` は、`brushroom: needs @shima3/shljs-brush`（状態 127）。`brush` を読み書きしても同じエラー。
+  - Windows でもエラーにせずに作り、Windows の CI で同じテストを走らせる（S9）。
+  - アドオンのソースは、このリポジトリの中に置く（`shljs-job` の `helper/` と同じく。案：`brush/`）。ビルドは cargo（5.41）。
+  - `@shima3/shljs-brush` には、brush の MIT の著作権表示を入れ、どのクレートのどのバージョンを使ったかを書く（CLAUDE.md の consh-rs と同じく、どこから来たかを残す。S9）。
+  - CI：`brush/` が変わったときだけビルドし、cargo のキャッシュを使う。Windows のビルドは約 3 分かかり（S9）、ShlJS のほかの PR の CI を重くしないため（S9）。
+- bashroom は残す（S9）。本物の bash が要る人と、パッケージを足したくない人のため。
+- `shljs --brush`（対話）：スクリプトの形を作って使ってから決める（S9）。作るときは、brush-interactive（reedline の上の行の編集）を使い、JavaScript は組み込みコマンド `js '...'` で書く形を考える（M1、S9）。
+- 段階（案）：
+  1. パッケージの骨組みと、`$ brushroom cmd ...`（つなぐものなし）。状態が残ること、終了状態、`ShellError`。Ctrl-C も、この段階で確かめる（S9）：brush は ShlJS と同じプロセスの中で走るので、Ctrl-C で brush が起こした子プロセスを止め、`run_string` を終わらせて ShlJS に戻り、brush のシェルはそのまま残す。`run_string` が終わらないと、次の `brushroom` が待ち続ける（決めたことの 2 の形のため）。
+  2. `brush.NAME`。
+  3. `|$`、`<$`、`>$`、`2>$` と `NAME=value`。JS のストリームとのつなぎは、M1 も S9 もまだ試していない。
+  4. 各 OS 向けのビルドと配り方（CI での三つの OS のビルド、npm への公開の手順。公開はユーザーがする）。
+  - 1 の前に、REFERENCE.md に書く（CLAUDE.md）。
+- テスト：状態が呼び出しの間に残る（変数、関数）、作業フォルダと環境変数が呼ぶたびに ShlJS のものになる（パイプラインの段の作業フォルダも）、`brush.NAME` の型の対応（文字列、配列、穴のある配列、連想配列、ない変数、`delete`、`TypeError` になる値）、決めたことの 1 と 2 の形、Ctrl-C の後もシェルが使えること、パッケージがないときのエラー、失敗の後もシェルが使えること、Windows の CI。
+- 言えないこと（前もって）：brush は bash と完全には同じでない（README によると `select`、`wait -n`、`disown`、一部の trap がまだない。#230）。Git Bash の `usr/bin` のコマンドと対話は、M1 も S9 もまだ試していない（S9）。Ctrl-C は段階 1 で確かめる。
+
 ## 6. 決めていないこと
 
 
