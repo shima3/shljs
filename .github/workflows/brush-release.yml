@@ -88,8 +88,12 @@ jobs:
           out=$(node node_modules/@shima3/shljs/bin/shljs.js t.shljs)
           echo "$out"
           test "$out" = "$(printf 'brush 2\nz')"
+      # The tests import src/ of the checkout, which needs its dependencies;
+      # the helper of job control is not needed (--ignore-scripts).
       - name: the tests of brushroom with the packaged addon
-        run: node --test test/brushroom.test.js
+        run: |
+          npm ci --ignore-scripts
+          node --test test/brushroom.test.js
         env:
           SHLJS_BRUSH: ${{ runner.temp }}/out/shljs-brush-${{ matrix.name }}/shljs-brush.node
           SHLJS_BRUSH_REQUIRED: "1"
