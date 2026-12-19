@@ -191,6 +191,8 @@ export function startRepl({ shell = false, rc = true } = {}) {
     // read it in line mode, and when it stops that read (setRawMode(true) in
     // leave), the console can lose what brushroom wrote in the meantime
     // (S9 in shima3/shljs#253). server.resume() starts the read again.
+    // _handle and readStop are internals of Node.js: look here when Node.js
+    // is updated, as without them the read goes on, as before the fix.
     const h = process.stdin._handle;
     if (process.platform === "win32" && h?.reading) {
       h.reading = false;
