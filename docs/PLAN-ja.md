@@ -2198,7 +2198,7 @@ console.log(brush.count);                  // "3"
   - ランタイム：bashroom の `|$` と `<$ >$ 2>$` の処理を、子のように見えるもの（`stdin`、`stdout`、`stderr`、`ended`、`kill`、`cut`）を相手にする形に分け、bash（子プロセス）と brush（アドオン）で同じものを使う。値の扱い、失敗、`&` は bashroom と同じになる。
   - アドオン：`start(text, cwd, env, extra, io)` を足した。`io` の fd ごとにパイプ（`std::io::pipe`）を作り、片方を brush の `ExecutionParameters::set_fd` に、もう片方のファイル記述子を ShlJS に返す。ShlJS はそれを `net.Socket({ fd })` にする（子のパイプと同じ扱い）。テキストが終わると brush の側を閉じるので、ShlJS は終わりを読める。`extra`（`NAME=value`）は、このテキストのあいだだけ export し、終わったら `env` に戻す。
   - 止め方：`start` が返す `BrushRun` の `stop()` で、そのテキストだけを止める（待っているものは、始めずに終わる）。`interrupt()`（Ctrl-C）は、走っているものを止める。`f` が throw したとき、`f` が読むのを途中でやめたとき、`>$` の Writable がなくなったときに `stop()` を呼ぶ。bash では子が SIGPIPE で終わるが、brush の組み込みは ShlJS の中にあり SIGPIPE で終わらないため。組み込みだけのループ（`while :; do echo y; done |$ f`）は、Ctrl-C と同じく止められない（REFERENCE.md 10 に書いた）。
-  - Windows：パイプのファイル記述子を Node.js に渡す形は Unix だけで作った。Windows では、`|$`、`<$`、`>$`、`2>$` はエラー（`brushroom: |$, <$, >$ and 2>$ are not made on this OS yet`）。Windows の形（名前付きパイプなど）は S9 に頼む（S9 で起きて M1 で試せない問題は S9 が直す、2026-12-19 のユーザーの決めたこと）。`NAME=value` とつなぐものなしの形は Windows でも動く。
+  - Windows：パイプのファイル記述子を Node.js に渡す形は Unix だけで作った。Windows では、`|$`、`<$`、`>$`、`2>$` はエラー（`brushroom: |$, <$, >$ and 2>$ are not made on this OS yet; use bashroom`）。Windows の形（名前付きパイプなど）は S9 に頼む（S9 で起きて M1 で試せない問題は S9 が直す、2026-12-19 のユーザーの決めたこと）。`NAME=value` とつなぐものなしの形は Windows でも動く。
   - テスト：変換（形とエラー）、`<$ >$ 2>$`（文字列、Buffer、Readable、データストリーム、`&` と `$ wait`、そのあいだの `brush.NAME` のエラー）、`NAME=value` がそのテキストだけであること、`|$`（読み書き、途中でやめた `yes`、`f` の throw）、失敗。Windows では入出力のテストを飛ばす。M1（macOS）で全部通った。Ctrl-C と `>$` は手で試した。
 
 ## 6. 決めていないこと

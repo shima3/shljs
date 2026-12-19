@@ -579,15 +579,18 @@ pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>
 #[napi]
 pub fn start<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>, extra: Vec<Vec<String>>, io: Vec<bool>) -> Result<Object<'a>> {
   let mut files: [Option<brush_core::openfiles::OpenFile>; 3] = [None, None, None];
-  let mut fds = vec![-1i64; 3];
+  // The ends of ShlJS stay owned until all pipes are made: if one cannot
+  // be made, those before are closed (S9's review of shima3/shljs#256).
+  let mut ours: Vec<Option<Ours>> = vec![None, None, None];
   for fd in 0..3 {
     if !io.get(fd).copied().unwrap_or(false) {
       continue;
     }
-    let (theirs, ours) = pipe_end(fd == 0)?;
+    let (theirs, end) = pipe_end(fd == 0)?;
     files[fd] = Some(theirs);
-    fds[fd] = ours;
+    ours[fd] = Some(end);
   }
+  let fds: Vec<i64> = ours.into_iter().map(|o| o.map_or(-1, raw_fd)).collect();
   let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
   let stop = new_stop();
   let handle = BrushRun { stop: stop.clone() };
@@ -599,20 +602,42 @@ pub fn start<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String
   Ok(obj)
 }
 
+// The end of a pipe that ShlJS gets (none yet on Windows).
+#[cfg_attr(not(unix), allow(dead_code))]
+enum Ours {
+  Reader(std::io::PipeReader),
+  Writer(std::io::PipeWriter),
+}
+
 // A pipe: the end that brush gets (the read end for its standard input,
-// input true, else the write end), and the file descriptor of the other.
+// input true, else the write end), and the other.
 #[cfg(unix)]
-fn pipe_end(input: bool) -> Result<(brush_core::openfiles::OpenFile, i64)> {
-  use std::os::fd::IntoRawFd;
+fn pipe_end(input: bool) -> Result<(brush_core::openfiles::OpenFile, Ours)> {
   let (reader, writer) = std::io::pipe().map_err(|e| Error::from_reason(format!("brushroom: a pipe: {e}")))?;
   Ok(if input {
-    (reader.into(), i64::from(writer.into_raw_fd()))
+    (reader.into(), Ours::Writer(writer))
   } else {
-    (writer.into(), i64::from(reader.into_raw_fd()))
+    (writer.into(), Ours::Reader(reader))
+  })
+}
+
+// The file descriptor of an end, which ShlJS closes from now on.
+#[cfg(unix)]
+fn raw_fd(end: Ours) -> i64 {
+  use std::os::fd::IntoRawFd;
+  i64::from(match end {
+    Ours::Reader(r) => r.into_raw_fd(),
+    Ours::Writer(w) => w.into_raw_fd(),
   })
 }
 
 #[cfg(not(unix))]
-fn pipe_end(_input: bool) -> Result<(brush_core::openfiles::OpenFile, i64)> {
-  Err(Error::from_reason("brushroom: |$, <$, >$ and 2>$ are not made on this OS yet"))
+fn pipe_end(_input: bool) -> Result<(brush_core::openfiles::OpenFile, Ours)> {
+  Err(Error::from_reason("brushroom: |$, <$, >$ and 2>$ are not made on this OS yet; use bashroom"))
+}
+
+#[cfg(not(unix))]
+fn raw_fd(end: Ours) -> i64 {
+  drop(end);
+  -1
 }
