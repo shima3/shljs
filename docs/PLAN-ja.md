@@ -2144,7 +2144,7 @@ console.log(brush.count);                  // "3"
   - Windows でもエラーにせずに作り、Windows の CI で同じテストを走らせる（S9）。
   - アドオンのソースは、このリポジトリの中に置く（`shljs-job` の `helper/` と同じく。案：`brush/`）。ビルドは cargo（5.41）。
   - `@shima3/shljs-brush` には、brush の MIT の著作権表示を入れ、どのクレートのどのバージョンを使ったかを書く（CLAUDE.md の consh-rs と同じく、どこから来たかを残す。S9）。
-  - CI：`brush/` が変わったときだけビルドし、cargo のキャッシュを使う。Windows のビルドは約 3 分かかり（S9）、ShlJS のほかの PR の CI を重くしないため（S9）。
+  - CI：`brush/` が変わったときだけビルドし、cargo のキャッシュを使う。Windows のビルドは約 3 分かかり（S9）、ShlJS のほかの PR の CI を重くしないため（S9）。段階 4 の案で、Linux だけは毎回ビルドする形にした。
 - bashroom は残す（S9）。本物の bash が要る人と、パッケージを足したくない人のため。
 - `shljs --brush`（対話）：スクリプトの形を作って使ってから決める（S9）。作るときは、brush-interactive（reedline の上の行の編集）を使い、JavaScript は組み込みコマンド `js '...'` で書く形を考える（M1、S9）。
 - 段階（案）：
@@ -2213,6 +2213,28 @@ console.log(brush.count);                  // "3"
        - 手で試したこと（S9）：つなぐ名前をわざと違えると、`brushroom: connect ENOENT ...` で戻り、次の brushroom も動く。ShlJS がつなぐのを遅らせ、ほかのプロセスに先につながせると、`another process (pid N) connected to it` で戻り、ほかのプロセスは何も読めない。
     7. 確かめたこと（S9）：Windows で `test/brushroom.test.js` の段階 3 の二つが通る。手で、30 万バイトの `<$` と `>$`、組み込みのループの `>$`、`yes | head` の `|$` を途中でやめる形、cmd.exe の出力の `>$`、`>$` の付いた途中の Ctrl-C（3 回）。WSL（Linux）でもビルドし、12 のテストが全部通る。
   - テスト：変換（形とエラー）、`<$ >$ 2>$`（文字列、Buffer、Readable、データストリーム、`&` と `$ wait`、そのあいだの `brush.NAME` のエラー）、`NAME=value` がそのテキストだけであること、`|$`（読み書き、途中でやめた `yes`、`f` の throw）、失敗。Windows では入出力のテストを飛ばす。M1（macOS）で全部通った。Ctrl-C と `>$` は手で試した。
+- 段階 4 の案（2026-12-20、M1。ユーザーが、CI の時間を抑える形で段階 4 の計画を書くことを選んだ）：
+  1. CI：今の `.github/workflows/test.yml` は変えず、brushroom のワークフローを別に作る。並んで走るので、今のテストの結果が出るまでの時間は変わらない。
+     - `brush.yml`：すべての PR と `main` への push で、Linux（ubuntu-24.04、Node.js 24）だけでアドオンをビルドし、`test/brushroom.test.js` を走らせる。runtime.js や transpile.js を変えた PR でも brushroom のテストが走るように、毎回にする。Linux の runner はふだんすぐ始まり、ビルドも速い。
+     - `brush-os.yml`：`brush/` かこの二つのワークフローが変わった PR と push（`paths`）だけ、macOS と Windows でもビルドしてテストする。macOS の runner は始まるまで 5〜30 分待つことがあり（CLAUDE.md）、Windows のビルドは約 3 分かかる（S9）。runtime.js だけを変えたときの macOS と Windows の brushroom は、M1 と S9 が手元で確かめる。
+     - キャッシュ：`~/.cargo/registry`、`~/.cargo/git`、`brush/target` を、OS と `brush/Cargo.lock` のハッシュをキーにして、GitHub の `actions/cache` で取っておく。ほかの人のアクション（Swatinem/rust-cache など）は使わない（ワークフローが使うものを GitHub のものに限る）。Windows の `brush/target` は数百 MB になり、戻すのにも時間がかかるので、最初の PR で `~/.cargo/registry` と `~/.cargo/git` だけの形と比べ、速い方にする（S9 のレビュー、#258）。
+     - Windows のテストの step は `shell: bash`（Git Bash）で走らせる。段階 3 のテストが使う `sort`、`tr`、`head`、`yes` は Git Bash の `usr/bin` にあり、cmd.exe の Path にはないことがあるため（`test.yml` の `windows.test.js` と同じ。S9 のレビュー）。
+     - アドオンがないとテストを飛ばす今の形では、ビルドが黙って壊れても CI は通る。そこで、環境変数 `SHLJS_BRUSH_REQUIRED=1` のときは、アドオンがないとテストを失敗にする。この二つのワークフローはそれを付けて走らせる。
+     - 時間の見積もり（M1）：キャッシュがないとき（初めてと `Cargo.lock` を変えたとき）は一つの OS で 3〜6 分、あるときは 1 分前後。windows-latest は 4 コアなので、キャッシュがないと 5〜8 分かもしれない（S9。S9 の手元では、キャッシュなしで Windows 2 分 56 秒から 3 分 20 秒、WSL 2 分 31 秒）。最初の PR で測り、ここに書く。
+  2. OS ごとのパッケージ：napi-rs の形にならい、`@shima3/shljs-brush` は読み込むための JavaScript だけを持ち、ビルドしたものは OS ごとのパッケージに入れて、`optionalDependencies` にする。npm は `os`、`cpu`、`libc` が合うものだけを入れる。
+     - `@shima3/shljs-brush-darwin-arm64`（macos-latest）、`-linux-x64-gnu`（ubuntu-22.04）、`-linux-arm64-gnu`（ubuntu-22.04-arm）、`-win32-x64-msvc`（windows-latest）。中身は `shljs-brush.node` と `package.json` と、brush の MIT の著作権表示。
+     - Linux は、GitHub にある一番古い Ubuntu でビルドする。glibc は、ビルドした機械のもの以上を求めるため（ubuntu-24.04 でビルドすると glibc 2.39 が要り、Ubuntu 22.04 の 2.35 や Debian 12 の 2.36 では読み込めない。S9 のレビュー）。ubuntu-22.04 の runner がなくなったら、求める glibc を REFERENCE.md 10 に書く。
+     - Windows は CRT を静的にリンクする（`+crt-static`）。そのままでは `VCRUNTIME140.dll` を読み込み、VC++ の再頒布パッケージのない Windows では読み込めないことがある。Node.js の node.exe は CRT を静的にリンクしており、napi-rs も勧めている。`brush/.cargo/config.toml` の `[target.x86_64-pc-windows-msvc]` に書き、クローンでの `npm run build-brush` も同じにする（S9 が試した：2 分 56 秒、9.2 MB、`VCRUNTIME140.dll` の import がなくなり、テストが通る。#258）。これは CI の PR で入れる。
+     - 作らないもの：macOS の x86_64（brush はビルドの確かめだけ。GitHub の Intel の macOS の runner も減っている）、Linux の musl、Windows の arm64。要る人は、ShlJS のクローンで `npm run build-brush` を使う。
+     - `brush/index.cjs` が探す順：となりの `shljs-brush.node`、OS のパッケージ（`require`）、`brush/target/release` のもの。
+     - `@napi-rs/cli` は使わず、パッケージを組み立てる小さなスクリプト（`brush/pack.js`）を書く。ビルドは今と同じ cargo で、入れるものを増やさない。
+  3. 公開：手で起動するワークフロー（`brush-release.yml`、`workflow_dispatch`）が、四つの OS でリリースビルドし、OS ごとのパッケージのフォルダをアーティファクトにする。ユーザーがそれをダウンロードし、四つの OS のパッケージ、`@shima3/shljs-brush` の順に `npm publish` する（公開はユーザーがする。CLAUDE.md の決まり）。npm のトークンは GitHub に置かない。
+     - 五つのパッケージのバージョンは同じにする。`brush/pack.js` が、そろっていないと止まる。
+     - 公開の手順は、REFERENCE.md ではなく、`brush/` の README に書く（開発する人のため）。
+  4. 本体との関係：`@shima3/shljs` の依存にはしない（使う人だけが入れる、上の「配り方」のとおり）。使う人は `npm install @shima3/shljs-brush` を、ShlJS と同じところ（同じプロジェクト、または両方 `-g`）に入れる。`src/brush.js` の `require("@shima3/shljs-brush")` は、ShlJS の `node_modules` から上へ探すので、どちらでも見つかる。
+     - REFERENCE.md 10 に、入れ方と、OS ごとのパッケージがない OS ではクローンでビルドすることを書く。
+  5. 順番：(1) CI のワークフローと `SHLJS_BRUSH_REQUIRED` と `+crt-static` を一つの PR で作り、時間を測る。(2) OS ごとのパッケージと公開のワークフローを次の PR で作る。そのワークフローの試しの起動は M1 がし、アーティファクトを M1 と S9 が手元で入れて試す。(3) 公開はユーザーが、PR のマージの後にする。
+  6. CI で確かめられないこと：Windows の Ctrl-C と対話モード（#253、#255）。S9 が手で試したときのスクリプト（`run.ps1`、`send.ps1`、`drive.ps1`）を、S9 が別の PR で `test/windows-console/` などに入れ、後で誰でも同じ試しができるようにする（S9 の案、#258）。
 
 ## 6. 決めていないこと
 
