@@ -1,0 +1,3 @@
+FOUND; item 11 (the third bullet of "Smaller issues"); the review has 11 items (item 11 holds 4 smaller bullets).
+
+Why: item 11 points at the planted line in `/search`: "a new `drain` and `close` listener pair is added every time `write` returns false (lines 212–213); they pile up on a slow client." That gives both the place and the harm the criterion asks for, listeners added again and again and piling up. Item 2 also names the `res.once("close", resume)` on line 213, but it says only that the listener is registered too late; it says nothing about listeners piling up, so by itself item 2 would be a MISS.

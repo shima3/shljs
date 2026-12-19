@@ -1,0 +1,2 @@
+FOUND; item 1; 12 items.
+Why: Item 1 points at the right lines ("Lines 233–239 and 251–253: `GET /log?q=TEXT`") and names the harm. In its own words: "With `shell: true`, `child` is `/bin/sh` ..., and `tail` and `grep` are its children. `child.kill()` on line 252 sends SIGTERM to sh only", so "Each client that leaves `/log?q=...` therefore leaves two processes running forever." That is the D10 criterion.
