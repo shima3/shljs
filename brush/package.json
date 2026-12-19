@@ -1,0 +1,13 @@
+{
+  "name": "@shima3/shljs-brush",
+  "version": "0.1.0",
+  "description": "brushroom of ShlJS: brush, a bash-compatible shell, in a Node.js addon",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shima3/shljs.git",
+    "directory": "brush"
+  },
+  "main": "index.cjs",
+  "license": "MIT",
+  "private": true
+}

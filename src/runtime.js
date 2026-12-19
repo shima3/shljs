@@ -10,6 +10,7 @@ import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
+import { loadBrush } from "./brush.js";
 import { findHelper } from "./helper.js";
 import { escape as escapePattern } from "./pattern.js";
 
@@ -1737,6 +1738,46 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, v
   await finish();
   return result;
 }
+// `$ brushroom cmd ...` (PLAN 5.54): runs the bash text in the shell of
+// brush, which the addon keeps as long as the process; its variables and
+// functions stay from one call to the next. The working directory and the
+// environment are those of ShlJS (of the stage, PLAN 5.21) at each call.
+// The standard input, output and error are those of ShlJS. The shell runs
+// one text at a time: a call waits for the one before. A status other than
+// 0 is a failure.
+export async function brushroom(file, line, text) {
+  const where = { command: ["brushroom", text], file, line };
+  const brush = loadBrush();
+  if (!brush) throw new ShellError("brushroom: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS", { status: 127, ...where });
+  const dir = cwd();
+  // On Windows, process.env has Path, which brush does not see as PATH
+  // (S9's review of shima3/shljs#251).
+  const env = Object.entries(childEnv({}, cwdStore.getStore() ? dir : null)).map(([k, v]) => [windows && k.toUpperCase() === "PATH" ? "PATH" : k, v]);
+  // Ctrl-C goes to the commands that brush runs, which are in the process
+  // group of ShlJS, and the rest of the text is left (brush itself would go
+  // on to the next command). A second Ctrl-C ends ShlJS: brush cannot be
+  // stopped in a loop of its own built-ins (while :; do :; done).
+  let interrupts = 0;
+  const onInt = () => {
+    brush.interrupt();
+    if (++interrupts < 2) return;
+    process.stderr.write("shljs: brushroom: interrupted twice; ShlJS ends\n");
+    process.exit(130);
+  };
+  process.on("SIGINT", onInt);
+  let status;
+  try {
+    status = await brush.run(text, dir, env);
+  } catch (e) {
+    throw new ShellError(e.message, { status: 1, ...where });
+  } finally {
+    process.off("SIGINT", onInt);
+  }
+  if (status === 0) return;
+  if (status === 130 && interrupts > 0) throw new ShellError("brushroom: interrupted", { status, signal: "SIGINT", ...where });
+  throw new ShellError(`brushroom: exit status ${status}`, { status, ...where });
+}
+
 // The input of a child from a string, bytes, or the values of an iterable,
 // a line each; then ends it. Stops when the child stops reading.
 // A Readable gives its bytes as they are.
