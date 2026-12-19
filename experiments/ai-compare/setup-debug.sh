@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the folder of one debugging session (docs/PLAN-ja.md 5.37, stage 2;
 # README.md, "Debugging tasks").
-#   ./setup-debug.sh D1|D2|...|D9|D6f n|shljs|zx|bashroom DIR
+#   ./setup-debug.sh D1|D2|...|D12|D6f n|shljs|zx|bashroom DIR
 # DIR gets the app with the planted mistake (server.js, server.shljs or
 # server.mjs for zx), REPORT.md (the symptom, the same for all), TASKS.md
 # (what the app does: tasks 1 to 4), the shown tests of tasks 1 to 4, and
@@ -28,10 +28,17 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-case "${1-}" in D[1-9] | D6f) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx DIR" >&2; exit 2 ;; esac
-case "${2-}" in n|shljs|zx|bashroom) ;; *) echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx|bashroom DIR" >&2; exit 2 ;; esac
+case "${1-}" in D[1-9] | D1[0-2] | D6f) ;; *) echo "usage: $0 D1|D2|...|D12|D6f n|shljs|zx DIR" >&2; exit 2 ;; esac
+case "${2-}" in n|shljs|zx|bashroom) ;; *) echo "usage: $0 D1|D2|...|D12|D6f n|shljs|zx|bashroom DIR" >&2; exit 2 ;; esac
 bug=$1 way=$2 dir=${3-}
-[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D9|D6f n|shljs|zx|bashroom DIR" >&2; exit 2; }
+[ -n "$dir" ] || { echo "usage: $0 D1|D2|...|D12|D6f n|shljs|zx|bashroom DIR" >&2; exit 2; }
+# Versions for the review experiment only (PLAN 5.37, the tasks from the
+# record of ShlJS's own work): D12, whose symptom is a warning only, and
+# D11, which failed its hidden test in fewer than 15 runs of 20 (0 on S5).
+# setup-review.sh makes their folders with FOR_REVIEW=yes.
+case $bug in D11 | D12)
+  [ "${FOR_REVIEW-}" = yes ] || { echo "$0: $bug is for the review experiment only (PLAN 5.37): use setup-review.sh" >&2; exit 2; } ;;
+esac
 # ShlJS is installed for shljs and bashroom.
 uses_shljs=no
 case $way in shljs|bashroom) uses_shljs=yes ;; esac
@@ -62,7 +69,8 @@ file=server.js
 [ "$way" = zx ] && file=server.mjs
 [ -f "$here/debug/$bug/$way/$file" ] || { rmdir "$dir"; echo "$0: no $way version of $bug" >&2; exit 2; }
 cp "$here/debug/$bug/$way/$file" "$dir/$file"
-cp "$here/debug/$bug/REPORT.md" "$dir/REPORT.md"
+# A version for the review only may have no REPORT.md (D12).
+[ ! -f "$here/debug/$bug/REPORT.md" ] || cp "$here/debug/$bug/REPORT.md" "$dir/REPORT.md"
 # zx: the package.json of the version, which names the version of zx
 # (PLAN 5.37, the review round of D4 in zx).
 if [ -f "$here/debug/$bug/$way/package.json" ]; then

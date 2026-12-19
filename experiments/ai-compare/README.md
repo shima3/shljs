@@ -661,6 +661,44 @@ every form was found and fixed at once in N and in ShlJS
 D9 was run once in N and in ShlJS first, in the debugging and in the
 review experiments (the user's choice, 2026-12-14).
 
+### D10 to D12: shapes of bugs from the record of ShlJS's own work (draft)
+
+D10 to D12 put into `base` the shapes of bugs that an AI wrote in the
+runtime of ShlJS (in Node.js), found in the reviews, fixes and CI
+failures of this repository (PLAN 5.37, "ShlJS の作業の記録から作る課題
+D10〜D12"; shima3/shljs#155, #246). No code of the runtime is copied:
+only the shape. All four tasks; N only: the runtime of ShlJS prevents
+all three shapes in ShlJS written as REFERENCE.md shows (`> ${res}`
+stops the process group of the commands; `> ${tmp}` is written by the
+command itself; `> ${res}` waits for "drain" itself), so there is no
+ShlJS or bashroom version (the PLAN gives the checks).
+
+| | From | The mistake | Used in | Fails |
+|---|---|---|---|---|
+| D10 | 3cb8f93, 64e4627, 21f9d92 | with q, the log is one `spawn` of sh with the pipeline in it (`shell: true`; the log and q in its environment); when the client goes away, `child.kill()` stops sh only, and tail and grep run on. Without q, tail is spawned by itself, as in base (the dash of Ubuntu would not exec it, and sh would leave it too, on Linux only). With q, the status is that of sh (grep's): the reply ends cleanly only on 0 | debugging and review | hidden: `tests/debug/pipeline.test.js`, and task 4's "following stops when the client goes away" |
+| D11 | fbee89c | magick writes the thumbnail to its standard output, piped into `createWriteStream(tmp)`; on the "close" of magick the file is renamed and the upload answered, without waiting for the "finish" of the stream | review only (below) | hidden: `tests/debug/whole.test.js`, 0 runs of 20 on S5 |
+| D12 | c045b76 | in `GET /search`, a `res.once("close", ...)` next to every `res.once("drain", ...)`: the close listeners pile up on a slow client | review only | (no test; no REPORT.md) |
+
+`check-debug.sh` runs `pipeline.test.js` for D10 only and
+`whole.test.js` for D11 only. `pipeline.test.js` puts on the PATH a
+`tail` and a `grep` that write their PIDs and sleep, as `gone.test.js`
+does, starts `GET /log?q=apple`, goes away, and looks for 5 s whether
+either is still there; task 4's hidden test finds a grep left by its
+command line, but not a tail left alone. `whole.test.js` uploads one
+200 x 200 PNG and gets its thumbnail at once: it must end with its IEND
+chunk. It is not made bigger or repeated (M1, #246).
+
+D11 failed `whole.test.js` 0 times of 20 on S5 (Linux), and the hidden
+and shown tests of task 1 0 times of 20 too, so it left the debugging
+experiment by the rule set before it was made (fewer than 15 of 20 on
+either machine): `setup-debug.sh` refuses D11 and D12, and
+`setup-review.sh` makes their folders (`FOR_REVIEW=yes`).
+Checked on S5 (Linux, WSL 2, Ubuntu; 2026-12-19): `base` is FIXED for
+D10 and D11; D10 is NOT FIXED (both tests), and FIXED with
+`detached: true` and `process.kill(-child.pid)`; D11 is FIXED in 3 runs
+of 4 (the mistake does not show; the fourth failed task 2's hidden "the
+zip stops when the client goes away", which D11 does not touch).
+
 ### One debugging session
 
 As "One trial" says for 5.35: start the Claude Code session that runs

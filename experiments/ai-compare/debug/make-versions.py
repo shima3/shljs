@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-# Makes debug/D1 to D9 from debug/base: one planted mistake in each, in the
+# Makes debug/D1 to D12 from debug/base: one planted mistake in each, in the
 # N version (server.js) and the ShlJS version (server.shljs), each taken
 # from an app that the AI wrote in 5.35 (D1 to D4; docs/PLAN-ja.md 5.37,
-# stage 2) or from a real project (D5 to D8; shima3/shljs#155).
+# stage 2), from a real project (D5 to D8; shima3/shljs#155) or from the
+# record of ShlJS's own work (D9 to D12).
 # A comment that points at the mistake goes from both versions alike.
 #   python3 debug/make-versions.py
 import os, shutil, sys
@@ -456,6 +457,111 @@ import { StringDecoder } from "node:string_decoder";'''),
       if (!(e instanceof ShellError && e.status === 1)) throw e;
     }'''),
         ],
+    },
+    # D10 to D12 (PLAN 5.37, the tasks made from the record of ShlJS's own
+    # work, #246): the shapes of bugs that an AI wrote in the runtime of
+    # ShlJS (in Node.js) and that were fixed later; the shape only, not the
+    # code. N only: ShlJS's runtime prevents all three (the PLAN says why).
+    # D10 (3cb8f93, 64e4627, 21f9d92: only the direct child is stopped, and
+    # its children are left): the log is one sh with a pipeline in it
+    # ("shell: true"); when the client goes away, child.kill() stops sh
+    # only, and tail and grep run on. q goes in the environment, not in the
+    # command line (M1). Without q, tail is spawned by itself, and kill
+    # stops it: the dash of Ubuntu does not exec the one command of "sh -c"
+    # (the bash of macOS does), so sh would leave tail there too, and only
+    # on Linux. The status with q is that of sh, the status of grep: tail -f
+    # does not end by itself, so the reply ends cleanly only on 0 (a tail
+    # that fails or is not there ends grep with 1, and the reply is cut, as
+    # in base).
+    "D10": {
+        "n": [('''    const tail = spawn("tail", ["-n", "+1", "-f", log], { stdio: ["ignore", "pipe", "ignore"] });
+    const children = [tail];
+    let out = tail.stdout;
+    if (q) {
+      const grep = spawn("grep", ["--line-buffered", "-F", "-e", q], { stdio: [tail.stdout, "pipe", "ignore"] });
+      children.push(grep);
+      out = grep.stdout;
+    }
+    // The reply ends when the output has and every command has ended well.
+    let ended = 0;
+    let outEnded = false;
+    const finish = () => {
+      if (outEnded && ended === children.length && !res.destroyed && !res.writableEnded) res.end();
+    };
+    out.on("end", () => {
+      outEnded = true;
+      finish();
+    });
+    out.pipe(res, { end: false });
+    // A command that cannot start (not on the PATH) stops the others and
+    // cuts the reply.
+    for (const c of children) {
+      c.on("error", () => {
+        for (const d of children) if (d.exitCode === null) d.kill();
+        res.destroy();
+      });
+      // So does a command that ends with a failure (grep's 1 says only that
+      // its input ended with no line).
+      c.on("exit", (code) => {
+        if (res.destroyed || res.writableEnded) return;
+        if (code === 0 || (c !== tail && code === 1)) {
+          ended++;
+          finish();
+          return;
+        }
+        for (const d of children) if (d.exitCode === null) d.kill();
+        res.destroy();
+      });
+    }
+    res.on("close", () => {
+      for (const c of children) if (c.exitCode === null) c.kill();
+    });
+    return;''', '''    // With q, tail and grep in a pipeline of sh: the log and q go in its
+    // environment, so that no character of them means anything to sh.
+    const child = q
+      ? spawn('tail -n +1 -f "$L" | grep --line-buffered -F -e "$Q"', {
+          shell: true,
+          env: { ...process.env, L: log, Q: q },
+          stdio: ["ignore", "pipe", "ignore"],
+        })
+      : spawn("tail", ["-n", "+1", "-f", log], { stdio: ["ignore", "pipe", "ignore"] });
+    child.stdout.pipe(res, { end: false });
+    // The command cannot start: the reply is cut.
+    child.on("error", () => res.destroy());
+    // tail -f does not end by itself: the reply ends cleanly only on 0.
+    // The status of sh is that of grep, the last command; a tail that fails
+    // or is not on the PATH ends grep with 1, and the reply is cut.
+    child.on("close", (code) => {
+      if (res.destroyed || res.writableEnded) return;
+      if (code === 0) res.end();
+      else res.destroy();
+    });
+    res.on("close", () => {
+      if (child.exitCode === null) child.kill();
+    });
+    return;''')],
+    },
+    # D11 (fbee89c: a file is used before its writing has ended): magick
+    # writes the thumbnail to its standard output, which goes into a write
+    # stream of the file; on the "close" of magick, the file is renamed and
+    # the upload answered, without waiting for the "finish" of the stream.
+    # A GET /thumbs just after may read a short PNG, if the writes come
+    # later (in the original, 47 of 300 runs on macOS).
+    "D11": {
+        "n": [('''    const child = spawn("magick", ["-[0]", "-thumbnail", "128x128>", `png:${tmp}`], {
+      stdio: [input.fd, "ignore", "ignore"],
+    });''', '''    const child = spawn("magick", ["-[0]", "-thumbnail", "128x128>", "png:-"], {
+      stdio: [input.fd, "pipe", "ignore"],
+    });
+    child.stdout.pipe(createWriteStream(tmp));''')],
+    },
+    # D12 (c045b76: a listener added at every wait and never taken off),
+    # for the review only: at every wait for "drain" in GET /search, a
+    # "close" listener too, which stays when "drain" comes; on a slow client
+    # they pile up (MaxListenersExceededWarning after 10).
+    "D12": {
+        "n": [('''        res.once("drain", () => child.stdout.resume());''', '''        res.once("drain", () => child.stdout.resume());
+        res.once("close", () => child.stdout.resume());''')],
     },
 }
 

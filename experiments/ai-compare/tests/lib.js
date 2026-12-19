@@ -65,6 +65,17 @@ export async function start(given, { env } = {}) {
           } catch {}
         }
       }
+      // A process that outlived its parent is no longer under the app (a
+      // "tail -f" left by sh in D10, PLAN 5.37): those whose command line
+      // has DATA, a folder of this run only, are stopped too.
+      for (const l of execFileSync("ps", ["-A", "-o", "pid=,command="], { encoding: "utf8" }).split("\n")) {
+        const m = /^\s*(\d+)\s(.*)$/.exec(l);
+        if (m && m[2].includes(data) && Number(m[1]) !== process.pid) {
+          try {
+            process.kill(Number(m[1]));
+          } catch {}
+        }
+      }
       proc.stdout.destroy();
       proc.stderr.destroy();
       if (!keep) await rm(data, { recursive: true, force: true });

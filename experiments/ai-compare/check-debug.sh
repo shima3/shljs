@@ -1,7 +1,7 @@
 #!/bin/bash
 # Says whether a debugging session fixed its app (docs/PLAN-ja.md 5.37,
 # stage 2; README.md, "Debugging tasks").
-#   ./check-debug.sh D1|D2|...|D9|D6f DIR
+#   ./check-debug.sh D1|D2|...|D12|D6f DIR
 # Fixed: all hidden tests pass, and every probe passes but those that fail
 # in debug/base too on this machine; for D2 to D4, a probe of a missing
 # command may fail instead when tests/debug/without.test.js passes (the
@@ -13,9 +13,9 @@
 # it NOT FIXED, whatever the form of the fix.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-case "${1-}" in D[1-9] | D6f) ;; *) echo "usage: $0 D1|D2|...|D9|D6f DIR" >&2; exit 2 ;; esac
+case "${1-}" in D[1-9] | D1[0-2] | D6f) ;; *) echo "usage: $0 D1|D2|...|D12|D6f DIR" >&2; exit 2 ;; esac
 bug=$1
-dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|...|D9|D6f DIR" >&2; exit 2; }
+dir=$(cd "${2-}" 2>/dev/null && pwd) || { echo "usage: $0 D1|D2|...|D12|D6f DIR" >&2; exit 2; }
 # The way, from the file of the app: bashroom is a server.shljs with a
 # bashroom line (PLAN 5.37, the debugging round in bashroom); WAY says it
 # when the file cannot.
@@ -51,9 +51,10 @@ debug() { AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spe
 # hidden tests count as hidden ones.
 regex() { AI_COMPARE_APP=$1 node --test --test-timeout=30000 --test-reporter=spec "$here/tests/debug/shown-regex.test.js" "$here/tests/debug/regex.test.js" 2>&1; }
 
-# The hidden test of one task only (D6, D7: shima3/shljs#155; D9: #183); base fails
+# The hidden test of one task only (D6, D7: shima3/shljs#155; D9: #183;
+# D10, D11: PLAN 5.37, the tasks from the record of ShlJS; #246); base fails
 # that of D7, whose code is that of base.
-case $bug in D6 | D6f) only=slow ;; D7) only=convert ;; D9) only=gone ;; *) only= ;; esac
+case $bug in D6 | D6f) only=slow ;; D7) only=convert ;; D9) only=gone ;; D10) only=pipeline ;; D11) only=whole ;; *) only= ;; esac
 one() { [ -z "$only" ] || AI_COMPARE_APP=$1 node --test --test-timeout=60000 --test-reporter=spec "$here/tests/debug/$only.test.js" 2>&1; }
 
 hidden=$( ("$here/run-hidden.sh" "$tasks" "$dir" 2>&1; regex "$dir"; one "$dir") | failing)
