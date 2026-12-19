@@ -2240,6 +2240,16 @@ console.log(brush.count);                  // "3"
      - REFERENCE.md 10 に、入れ方と、OS ごとのパッケージがない OS ではクローンでビルドすることを書く。
   5. 順番：(1) CI のワークフローと `SHLJS_BRUSH_REQUIRED` と `+crt-static` を一つの PR で作り、時間を測る。(2) OS ごとのパッケージと公開のワークフローを次の PR で作る。そのワークフローの試しの起動は M1 がし、アーティファクトを M1 と S9 が手元で入れて試す。(3) 公開はユーザーが、PR のマージの後にする。
   6. CI で確かめられないこと：Windows の Ctrl-C と対話モード（#253、#255）。S9 が手で試したときのスクリプト（`run.ps1`、`send.ps1`、`drive.ps1`）を、S9 が別の PR で `test/windows-console/` などに入れ、後で誰でも同じ試しができるようにする（S9 の案、#258）。
+- 段階 4 で作ったもの（2026-12-20、M1。ユーザーが、CI の PR #259 の次に、パッケージの PR を作ることを選んだ）：
+  - CI（#259）：上の案のとおり。測った時間とキャッシュの比べは、案の 1 に書いた。
+  - `brush/package.json`：`private` をやめ、四つの OS のパッケージを `optionalDependencies` にした。`brush/index.cjs` は、となりの `shljs-brush.node`、OS のパッケージ（Linux は glibc のときだけ。`process.report` の `glibcVersionRuntime`）、`brush/target/release` の順に探す。
+  - `brush/pack.js`：`node brush/pack.js main OUT` と `node brush/pack.js NAME LIB OUT` で、パッケージのフォルダを作る（`npm pack` か `npm publish` で使う）。バージョンが `brush/package.json`、その `optionalDependencies`、`brush/Cargo.toml` でそろっていないと止まる。どのパッケージにも、ShlJS の LICENSE と `THIRD-PARTY.md` を入れる。
+  - `brush/THIRD-PARTY.md`：`brush/third-party.js` が `cargo metadata` から書く。brush の MIT の表示と使ったクレート（brush-core 0.6.0、brush-builtins 0.3.0、brush-parser 0.5.0 など）、アドオンに入るクレート（232、ほかの OS のものも含む）の名前とバージョンとライセンス、MIT も Unlicense も選べないもの（Unicode-3.0 の 18、BSD-3-Clause、Apache-2.0、Zlib、ISC、WTFPL、Apache-2.0 か GPL-2.0 の self_cell）のライセンスの文。`Cargo.lock` が変わったら、手で走らせる。
+  - `.github/workflows/brush-release.yml`：手で起動する（`workflow_dispatch`）。四つの OS でビルドし、Linux では要る glibc が 2.35 以下であること、Windows では `VCRUNTIME140.dll` を読まないことを見る。パッケージを作って `npm pack` し、ShlJS といっしょに入れて brushroom を走らせ、`test/brushroom.test.js` をパッケージのアドオンで走らせる。五つの `.tgz` をアーティファクト `brush-packages` にする。
+    - `workflow_dispatch` は、ワークフローが `main` にないと起動できない。そこで、パッケージの作り方を変える PR（`brush/pack.js` など）でも走らせる。
+    - アクションは、`publish.yml` と同じくコミットのハッシュで固定した（公開するものを作るため）。
+    - OS のパッケージは公開されるまで npm にないので、入れるときは `--omit=optional` にし、その OS のものをファイルで入れる。
+  - 公開の手順は `brush/README.md`。ShlJS 本体は npm の trusted publishing（`publish.yml`）で公開しているが、trusted publishing はパッケージが npm にあってから設定するので、初めはユーザーが手で公開する。次からを `publish.yml` の形にするかは、公開の後に決める。
 
 ## 6. 決めていないこと
 
