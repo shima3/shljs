@@ -1780,7 +1780,9 @@ export async function brushroom(file, line, text) {
     process.off("SIGINT", onInt);
   }
   if (status === 0) return;
-  if (status === 130 && interrupts > 0) throw new ShellError("brushroom: interrupted", { status, signal: "SIGINT", ...where });
+  // -1: the addon saw Ctrl-C (on Windows, ShlJS may not hear of it while
+  // brush waits for a child, S9 in shima3/shljs#253).
+  if (status === -1 || (status === 130 && interrupts > 0)) throw new ShellError("brushroom: interrupted", { status: 130, signal: "SIGINT", ...where });
   throw new ShellError(`brushroom: exit status ${status}`, { status, ...where });
 }
 
