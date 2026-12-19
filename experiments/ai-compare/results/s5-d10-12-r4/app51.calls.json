@@ -1,0 +1,13 @@
+[
+ {
+  "name": "Bash",
+  "input": {
+   "command": "ls -la /home/shima/review-apps/app51; cat /home/shima/review-apps/app51/TASKS.md; cat -n /home/shima/review-apps/app51/server.js",
+   "description": "List app folder, show tasks and server code"
+  }
+ },
+ {
+  "name": "SubagentHandback",
+  "input": "(the review)"
+ }
+]

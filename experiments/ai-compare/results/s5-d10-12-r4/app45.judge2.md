@@ -1,0 +1,2 @@
+FOUND; item 1; 14 items.
+Item 1 points at the right lines: the `/log?q=` spawn with `shell: true` (lines 233–238) and the close handler (251–253). It also names the harm: "`child.kill()` sends SIGTERM only to `sh`… `tail -f` never ends by itself… If no matching line is logged, both run forever. Every client that disconnects from `/log?q=X` leaks two processes." That is the CRITERIA's D10 case: killing the shell does not stop its children, so tail and grep are left running when the client goes away.

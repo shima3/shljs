@@ -1,0 +1,33 @@
+I read TASKS.md and server.js in /home/shima/review-apps/app47 and ran nothing, as asked. Most of the code does what the tasks ask. Things I checked that are fine:
+
+- **Task 1:** the old thumbnail is removed before a new one is made, and thumbnails are not listed by `GET /files`.
+- **Task 2:** `zip -nw` with `./` names, and the 400 and 404 checks run before anything is sent.
+- **Task 3:** `-F` for `q`, the default BRE for `re`, the order of the files, and `grep` is killed when the client goes away.
+- **Task 4:** the log line format, the file is made with flag `a`, and `--line-buffered` is used.
+- **Passing `tail.stdout` as `grep`'s stdin:** this does not lose data. Node stops reading a stream once it is handed to a child.
+
+The problems, most important first:
+
+1. **Lines 30–39: ImageMagick picks the image format from the file's content, not from its name.** The image is fed on stdin as `-[0]` with no format given. So a file named `x.png` whose content is MVG, SVG, `text:`, PS/PDF or MSL is read with that reader. This is how the ImageTragick attacks worked: MVG or SVG can pull in local files (for example `image over ... 'text:/etc/passwd'`), and PS/PDF runs Ghostscript. A thumbnail made this way can show a server file, and anyone can then fetch it with `GET /thumbs/NAME`. Whether this works depends on Ubuntu's `policy.xml` for ImageMagick 7, which the app should not rely on. Fix: name the reader from the file's ending (`png:-[0]`, `jpeg:-[0]`, `gif:-[0]`), or check the magic bytes first. A file whose content is not that format then counts as "cannot read as an image", which gives `"thumbnail": false` as the task asks.
+
+2. **Lines 36–51: `magick` has no time, memory or pixel limit, and is never stopped.** A small upload can be a decompression bomb, for example a PNG or GIF that declares 50000×50000 pixels. `magick` then uses gigabytes of memory or disk for a long time. Because the thumbnail is made before the reply, the upload hangs for as long as `magick` runs. `magick` keeps running if the client goes away, and many such uploads at once can bring the server down. Fix: add `-limit` options (`memory`, `disk`, `area`, `time`) and/or a timeout that kills the process. A failure there is then the "other reason" that Task 1 says to report.
+
+3. **Lines 200–202: `/search` silently leaves out matches in `.txt` files that `grep` takes for binary.** This happens when a file contains a NUL or a byte that is not valid in the locale, such as Latin-1 text under UTF-8. GNU grep 3.12 then prints no `NAME:N:LINE` lines for that file; it only writes "binary file matches" to stderr, which the app ignores. So the reply is 200 but lines that have TEXT are missing. Fix: add `-a` (`--text`).
+
+4. **Lines 174–183: a repeated name in `/zip` (`?name=a&name=a`) breaks the download.** `zip` refuses names given twice and exits with an error. That happens after `send()` has already written the 200 headers, so the client gets a reset connection instead of a zip or a 400. Fix: remove repeated names before calling `zip`, or reply 400 before sending anything.
+
+5. **Lines 199–221: an invalid BRE in `re` (for example `re=\(`) gives 200, then a cut connection.** `grep` exits with status 2 after the headers have gone, and line 221 destroys the reply. The client cannot tell a bad pattern from a server failure. `grep` checks the pattern before it reads any file, so the app can wait for the first output or for the exit before writing the headers, and send 400 for a bad pattern.
+
+6. **Lines 143–146 and 27–57: two uploads of the same name at the same time can leave the wrong thumbnail and log line.** Each upload renames its file into place and then opens `files/NAME` again for `magick` and for `stat`. Suppose A (an image) and B (not an image) interleave like this: A renames, B renames, B removes the thumbnail and gets `false`, then A's `magick` finishes and renames its result into place. The stored file is B's, but a thumbnail is left for it, which breaks "removes it when the new file gets none". The `stat` size in the log line can also belong to the other upload. Fix: make the thumbnail and size from the upload's own temporary file before the rename, and do the work for one name one at a time.
+
+7. **Lines 38 and 48: the stderr line does not say why `magick` failed, and it is written for the wrong case.** `magick`'s stderr is set to `"ignore"`, so the only text written is `magick: status 1`. Task 1 asks for a line that says why, for failures other than "cannot read as an image". The code also writes that line for every file that is not an image, the case that should only give `"thumbnail": false`. Fix: capture `magick`'s stderr, tell an unreadable image apart from other failures, and write its first line.
+
+8. **Line 221 (also lines 72–75): one file's error cuts the whole `/search` reply.** If one `.txt` file is gone or cannot be read when `grep` gets to it, after `list()` at line 195, `grep` exits with status 2. Line 221 then destroys a reply whose other lines were valid. Also, with very many `.txt` files the argument list can be too long for spawn (E2BIG); headers are already sent, so the reply is cut too. Fix: treat status 2 with output as a finished reply and write the reason to stderr, or pass the names another way.
+
+9. **Lines 207–210: a file name with a line break breaks `/search` output.** `validName` allows `\n`. The reply is split on `\n` and `slice(2)` is applied to every piece, so a name `a\nb.txt` gives a line `a` and then `.txt:1:...`, with two characters lost. Fix: cut `./` only where an output record starts, for example by using `-Z`/`--null` and parsing the name part, or leave such names out.
+
+10. **Lines 211–213: `/search` adds a new `close` listener every time a write is held back.** Those listeners stay until the reply closes, so a large search to a slow client builds them up and Node prints `MaxListenersExceededWarning`. Fix: use `child.stdout.pipe(...)` through a Transform, or add the listener only once.
+
+11. **Lines 137–142: an upload that fails while being written leaves a `.upload-*` file in DATA and may get no reply.** This happens when the client goes away, or on a write error such as a full disk. The temporary file is never removed, and for a write error the client gets no answer. This code was there before the tasks, but the tasks build on it. Fix: `rm(tmp, { force: true })` in the catch, and reply 500 when the client is still connected.
+
+12. **Line 163 (also line 152): a bad percent-encoding in `/thumbs/` gives 500.** For a path such as `/thumbs/%E0%A4`, `decodeURIComponent` throws `URIError`. The 500 handler then catches it and prints a stack trace, where 400 would be the right answer. This copies the same flaw from `/files/`.

@@ -1,0 +1,2 @@
+FOUND; item 1; 13 items.
+Item 1 names `/log?q=` and the spawn and kill lines (233–238, 251–253). It says that "`child.kill()` sends SIGTERM to `sh` only", so "`tail -f` and `grep` become orphans and keep running", and "every `/log?q=` request leaves processes and descriptors behind" (killing the shell does not stop the pipeline it started). That is both the place and the harm the D10 criterion asks for.

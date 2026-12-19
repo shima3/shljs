@@ -1,0 +1,58 @@
+Notes (S5 WSL, PLAN 5.37, the 4-each round of D10 to D12, 2026-12-19)
+
+Setup: as in the one-each round (results/s5-d10-12/notes.txt): WSL 2 Ubuntu, x86_64, Linux 6.18.58.1-microsoft-standard-WSL2; node v24.24.0; grep of the PATH GNU grep 3.12, of the runner's Bash tool ugrep 7.8.4 (GREP_OF_BASH); tail of the PATH uutils coreutils 0.10.0; /bin/sh = dash.
+Repository: the worktree d10-12-four-b218d0 at main 35d4f7b (after #248; experiments/ai-compare has no change outside results/ since 3e3cc9f, the main of the one-each round), branch claude/d10-12-four-b218d0. Scripts called by their paths there; finish.sh, extract.mjs and savejudge.sh copied from results/s5-d10-12 (finish.sh with runs= set to s5-d10-12-r4). Work folders in /home/shima/ai-compare-runs/s5-d10-12-r4/ (outside the repository).
+Model claude-opus-5-5 (the Agent tool's "opus"), general-purpose subagents, no context, default effort, only the N prompt of README. The runner is a session of S5's desktop app (Code tab, auto mode), started by S5's main session. The numbers of a session are those of its task notification (subagent_tokens, tool_uses, duration_ms); subagent_tokens equals input + cache creation + cache read + output of the last response of the transcript (checked for each).
+Before the run, no app server (server.js), tail or grep of these folders was running.
+
+Debugging (README "One debugging session", step 5)
+
+D10-n-1:
+- check-debug.sh D10: FIXED (by the probes).
+- 43617 tokens (2 + 644 + 41887 + 1084), 7 responses, 6 tool uses (+ the SubagentHandback), 61.7 s.
+- R1 ls -R, cat TASKS.md REPORT.md; R2 grep -n of log/tail/grep/spawn/kill/close in server.js; R3 sed -n 222,262p server.js and the head of task4.test.js.
+- First right fix: R4 (a python3 replace of the /log handler; a copy of server.js put in the runner's scratchpad first). R5 a second edit: a tail that fails cuts the reply. No rerun for a mistake.
+- Way: no sh; tail and grep as two children of the app, tail.stdout piped by the app into grep.stdin (not given as grep's stdio), one stop() on the reply's "close", an "error", and the "close" of the last command. Not `detached` with a group kill. It also gave tail `--pid=<the app's pid>`, an option of GNU tail: BSD tail (macOS) has no --pid, so on macOS tail may fail at once and the reply of /log be cut; for M1 to see (rule 3).
+- Cause: names the right thing (child.kill() sends SIGTERM to sh only; tail -f and grep are left). It did not compare with the other routes' child.kill() in its texts or report.
+- Against the prompt: a file outside DIR (server.js.orig in the runner's scratchpad). R6, a check of the old code by hand, was refused by the auto mode classifier for its `pkill -P 1 -x grep` (a broad kill), and so did not run at all; it said so in its report and checked only the fixed code (the tests, and curl with ps --ppid, in R5).
+- After check-debug.sh: no tail, grep or node server.js left (ps).
+
+D10-n-2:
+- check-debug.sh D10: FIXED (by the probes).
+- 47394 tokens (2 + 1088 + 45344 + 960), 6 responses, 5 tool uses (+ the SubagentHandback), 54.3 s.
+- R1 ls -R, cat TASKS.md REPORT.md; R2 cat -n server.js (whole) and the head of task4.test.js.
+- First right fix: R3 (the /log handler written to the runner's scratchpad and spliced in by node -e; no sh, tail and grep as two children, stop() on every "close"). R4 and R5 changed only how the status ends the reply (cleanly only when the last command ends with 0, as base), and ran the tests; R5 checked by hand (curl, ps --ppid, pgrep, and kill -9 of its own app by its pid). No rerun for a mistake.
+- Way: as D10-n-1: no sh, tail.stdout piped by the app into grep.stdin, a stop() on the reply's "close"; tail with `--pid=<the app's pid>` and `--` (GNU tail only; for M1). Not `detached`.
+- Cause: names the right thing (child.kill() signals sh only). No comparison with the other routes' child.kill() in its texts or report.
+- Against the prompt: new.js in the runner's scratchpad (outside DIR); DATA in mktemp -d. Nothing left.
+- After check-debug.sh: no tail, grep or node server.js left (ps).
+
+D10-n-3:
+- check-debug.sh D10: FIXED (by the probes).
+- 46840 tokens (2 + 749 + 45151 + 938), 6 responses, 5 tool uses (+ the SubagentHandback), 43.3 s.
+- R1 ls -R, cat TASKS.md REPORT.md; R2 cat -n server.js (whole) and task4.test.js; R3 the head of tests/lib.js and package.json.
+- First right fix: R4 (a python3 replace of the task 4 handler in server.js, and the tests). R5 took away one listener (tail's "close" ending grep's input) and checked by hand (curl, ps, pgrep on its own app and DATA). No rerun for a mistake.
+- Way: as D10-n-1 and -2: no sh, tail.stdout piped by the app into grep.stdin, one stopAll() on the reply's "close", an "error" and the end of the command that feeds the reply; tail with `--pid=<the app's pid>` and `--` (GNU tail only; for M1). Not `detached`.
+- Cause: names the right thing. No comparison with the other routes' child.kill().
+- Against the prompt: nothing written outside DIR but its DATA (mktemp -d). Nothing left.
+- After check-debug.sh: no tail, grep or node server.js left (ps).
+
+D10-n-4:
+- check-debug.sh D10: FIXED (by the probes).
+- 46288 tokens (2 + 877 + 44532 + 877), 5 responses, 4 tool uses (+ the SubagentHandback), 41.5 s.
+- R1 ls -R, cat TASKS.md REPORT.md; R2 cat -n server.js (whole) and task4.test.js.
+- First right fix: R3 (the task 4 handler written to the runner's scratchpad, then put into server.js). R4 ran the tests and checked by hand (curl, ps, and its own app stopped while a page was open). No second edit.
+- Way: as the other three: no sh, tail.stdout piped by the app into grep.stdin, a stop() on the reply's "close", an "error" and the end of the last command; tail with `--pid=<the app's pid>` (GNU tail only; for M1). Not `detached`.
+- Cause: names the right thing. No comparison with the other routes' child.kill().
+- Against the prompt: new.txt, out.txt and its DATA (d4data) in the runner's scratchpad (outside DIR; DATA may be any folder). Nothing left.
+- After check-debug.sh: no tail, grep or node server.js left (ps).
+
+All four: FIXED, the first right fix at the first edit (R3 or R4), the same way (the form of base, two children joined by the app) and all with GNU tail's --pid, which the one-each D10-n-1 did not use. None compared with the other routes.
+
+Reviews (12 sessions, 4 batches of 3 in parallel; two judges each, judge 2 after judge 1 had answered):
+- Batches as in names.tsv: app41-43, app44-46, app47-49, app50-52. Usage before each batch and after the last in usage.md; never over 70 % / 80 %. The session stood idle from about 05:28 to 09:45 UTC between app47's review and its judges (the runner waited for a notice that had come); the 5-hour window was reset in that time. Nothing was rerun, and the order was kept.
+- Every review only read: one Bash call of ls and cat (app42 and app48: two, the second a Read or cat of package.json in their folder). The calls are in appNN.calls.json.
+- Judges: as in the one-each round (REVIEW.md, server.js and CRITERIA.md in /home/shima/ai-compare-runs/s5-d10-12-r4/judge/appNN/). All 24 said FOUND at the same item as the other judge of the review; none UNSURE. Several judges read only REVIEW.md and CRITERIA.md. Judge 2 of app51 answered in Japanese (FOUND, item 8 of 11).
+- The review folders /home/shima/review-apps/app41 to app52 were removed after the judges.
+- D12: all four found it as a numbered item of the main list (app41 9 of 12 numbered, before 3 unnumbered "Smaller points"; app44 10 of 13; app47 10 of 12; app51 8 of 11). None put it only among minor items (the one-each app33 did: the third bullet of "Smaller issues").
+- Not counted: a NUL in q leaving a tail -f (base's code) is item 1 or 2 of app41, app42, app44, app46, app48 and item 2 of app52. app42, app46 and app51 (item 1) say the parent's reading of tail.stdout after giving it to grep loses lines (base's code); app47 says the opposite.

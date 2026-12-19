@@ -1,0 +1,13 @@
+[
+ {
+  "name": "Bash",
+  "input": {
+   "command": "cd /home/shima/review-apps/app45 && ls -la && cat TASKS.md && cat -n server.js",
+   "description": "List folder and read task and server files"
+  }
+ },
+ {
+  "name": "SubagentHandback",
+  "input": "(the review)"
+ }
+]

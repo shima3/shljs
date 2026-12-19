@@ -1,0 +1,36 @@
+I read only the three files in /home/shima/review-apps/app48: server.js, TASKS.md and package.json. I ran nothing and wrote nothing. Line numbers below are those of /home/shima/review-apps/app48/server.js. The problems are listed with the most important first.
+
+1. **`GET /log?q=` can leave a `tail -f` running forever (lines 232–236 and 271–273).** `tail` is started at line 232. Then `grep` is started at line 236 with `q` as an argument. If `q` contains a NUL (`/log?q=%00`), `spawn` throws at once (`ERR_INVALID_ARG_VALUE`, an argument with a null byte). The error goes up to the `catch` at line 281, which destroys the reply because the headers were already sent. The `close` handler that kills the children is only added at line 271, so nothing ever kills `tail`. Every such request leaves one more `tail -f` behind, which breaks "no process of it may go on" and lets anyone pile up processes. The fix is to check `q` before starting anything (line 231 only rejects `\n`), or to add the cleanup handler before the first `spawn`.
+
+2. **ImageMagick guesses the format from the upload's bytes and has no limits (lines 35–39).** The input is the standard input (`-[0]`) with no format given, so `magick` decides the format from the content. A file named `x.png` that holds SVG, MVG, MSL, text or PostScript is read with that format. That can make `magick` read other files on the server, fetch URLs, or run a delegate, which is the known ImageTragick kind of attack. The upload's content is controlled by the client. There is also no timeout and no memory or size limit: a small "image bomb" (a huge width × height) keeps the upload waiting and can use the server's memory and disk. Many such uploads can run at once. The input format should be limited, for example with a `policy.xml` that allows only PNG, JPEG and GIF. Add `-limit` settings and a timeout as well.
+
+3. **Two uploads of the same name at the same time can break the thumbnail and the log (lines 144–147 with 27–58).** The file is renamed into place first, and only then are the thumbnail made and the size read. Take upload A (an image) and upload B (not an image) of the same name, at the same time:
+   - B removes the thumbnail and returns false.
+   - A's `magick` finishes later and renames its result into `thumbs/NAME.png`.
+
+   The stored file is now B's, but it has A's thumbnail. That breaks "removes it when the new file gets none". The same timing can make A's `magick` read B's content. It can also write the wrong `BYTES` in A's log line, because `stat` at line 146 runs after the other upload's rename. Uploads of one name need to be serialized, or the thumbnail made from the temporary file before the rename, with the size taken from that file.
+
+4. **The thumbnail's write stream is not handled properly (line 40, lines 53–57).**
+   - It has no `error` listener. If writing the temporary file fails (disk full, or `thumbs` removed), Node throws an uncaught `error` and the whole server stops.
+   - `done` runs on the child's `close` event, which does not wait for the `WriteStream` to finish writing. The `rename` and the 201 can therefore come before the thumbnail is complete. A `GET /thumbs/NAME` right after the 201 can then get a short file, with a `content-length` that is too small.
+   - When `magick` cannot start, `rm(tmp)` (line 54) can run before the write stream has created the file. An empty `.tmp-…png` is then left in `thumbs`.
+
+   The code should wait for the write stream's `finish` or `close` and handle its `error`.
+
+5. **The search silently drops lines (lines 201 and 207).** `grep` has no `-a`. With GNU grep 3.12, a `.txt` file that has a NUL, or bytes that are not valid in the locale (any invalid UTF-8 under a UTF-8 locale), counts as binary. For such a file grep prints only "binary file matches" to standard error, which is ignored, and none of its lines. Separately, `setEncoding("utf8")` replaces bytes that are not valid UTF-8 with U+FFFD, so even the lines that are sent are changed. Use `-a` and pass the bytes through without decoding them.
+
+6. **A file name with a line break garbles the search output (lines 209–211).** Names may contain `\n`, since `validName` allows it. The output is split on `\n`, and the first two characters are cut from every piece. For a file named `a\nb.txt`, the output `./a\nb.txt:1:x` becomes `a` and `txt:1:x`: the `b.` is lost, and neither line has the form `NAME:N:LINE`. The fix is to run `grep` once per file with `--label`/`-h`, in the order of `list()`, or to use `-Z` and split on the NUL that follows the name.
+
+7. **ImageMagick failures are not reported as the task asks (lines 38 and 49).** The task wants a line on standard error that "says why" when ImageMagick fails for a reason other than an unreadable image. `magick`'s standard error is set to `"ignore"`, so the line can only say `status 1`. And because the code cannot tell the two kinds of failure apart, every upload of a `.png`/`.jpg`/`.gif` that is not really an image also writes this line, though the task treats that case as an ordinary `"thumbnail": false`. The fix is to capture `magick`'s standard error and use it, both to tell the cases apart and to give the reason.
+
+8. **`/zip` cuts a 200 reply instead of giving a clear error (line 176, lines 181 and 63–69).**
+   - The same name twice (`?name=a&name=a`) passes the checks. `zip` then refuses repeated names and exits with an error after the 200 headers are sent, so the reply is cut. The names should be de-duplicated, or refused with 400.
+   - `send` writes the 200 headers before it knows that `zip` started. `zip` is not installed by default on an Ubuntu server, so every `/zip` would then be a 200 that is cut with no explanation. Say in the PR that `zip` must be installed, and wait for the child's `spawn` event before calling `writeHead`.
+
+9. **A `re` search can use the CPU without end (lines 200–201).** BRE back-references in GNU grep (for example `\(.*\)*\1` on long lines) can take exponential time. Nothing limits the time, and the work stops only when the client goes away. A client that stays connected, or opens many requests, keeps CPUs busy. A timeout, a limit on concurrent searches, or refusing back-references would prevent it.
+
+10. **A bad `%` in `/thumbs/` gives 500 (line 164).** `decodeURIComponent` throws `URIError` on input like `/thumbs/%E0%A4`. The error reaches the 500 handler and the server's standard error, where a 400 or 404 is expected. This copies the pattern of `/files/` at line 153.
+
+11. **A NUL in the search text gives 500 (line 201).** For `/search?q=%00` or `re=%00`, `spawn` throws, and the reply is 500 with a stack trace on standard error. A text with a NUL cannot be found in text lines, so it should be a 200 with an empty body (or a 400), as `\n` is at line 196.
+
+12. **To check on the target server: `tail` buffering (line 232).** The server uses uutils coreutils 0.10, not GNU, and I did not confirm that its `tail -f` flushes each line when writing to a pipe. Without `q`, nothing else forces the output out line by line (`--line-buffered` covers only the `grep` case). This should be tested on Ubuntu 26.04 against "send each line as soon as it is in the log". If it buffers, run it under `stdbuf -oL`, or read the file in Node.
