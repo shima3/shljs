@@ -336,9 +336,12 @@ class Scanner {
       if (!m) throw this.error("NAME=value before bashroom needs a command of bash after it (NAME=value bashroom cmd ... |$ f, or >$ x); bashroom alone takes none", pos);
       start = pre.at + m[0].length;
     } else {
-      const m = /^\$[ \t]+bashroom[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
+      const m = /^\$[ \t]+(bashroom|brushroom)[ \t]+(?=[^ \t\r\n])/.exec(src.slice(pos, pos + 30));
       if (!m) return false;
       start = pos + m[0].length;
+      // `$ brushroom cmd ...` (PLAN 5.54): brush, in the addon. Its first
+      // stage has the form without |$ and the redirections only.
+      if (m[1] === "brushroom") return this.brushroom(pos, body, start);
     }
     const env = pre ? pre.assigns : null;
     let end = src.indexOf("\n", start);
@@ -445,6 +448,54 @@ class Scanner {
     const atNewline = src[this.i] === "\n";
     const close = atNewline ? this.i + 1 : this.i;
     this.edits.push({ start: close, end: close, roomEnd: atNewline ? ");" : ")", line });
+    this.setLast({ type: "punct", value: ";" });
+    return true;
+  }
+
+  // `$ brushroom cmd ...` (PLAN 5.54), whose `$` is at pos and whose bash
+  // text begins at start: the whole line is bash, as `$ bashroom cmd ...`
+  // (5.53), run by the shell of brush; the line waits for it. `|$`, `<$`,
+  // `>$`, `2>$` and `NAME=value` before it are not made yet (stage 3).
+  brushroom(pos, body, start) {
+    const src = this.src;
+    let end = src.indexOf("\n", start);
+    if (end < 0) end = src.length;
+    const quote = (at) => this.error("an unterminated quote of bash in $ brushroom cmd ...; the command of bash is on one line", at);
+    let hash = end;
+    for (let i = start; i < end;) {
+      const c = src[i];
+      if (c === "\\") { i += 2; continue; }
+      if (c === "#" && (i === start || /[ \t;&|()<>]/.test(src[i - 1]))) {
+        hash = i;
+        break;
+      }
+      if (c === "'") {
+        const e = src.indexOf("'", i + 1);
+        if (e < 0 || e >= end) throw quote(i);
+        i = e + 1;
+        continue;
+      }
+      if (c === '"' || (c === "$" && src[i + 1] === "'")) {
+        const q = c === '"' ? '"' : "'";
+        let j = c === '"' ? i + 1 : i + 2;
+        while (j < end && src[j] !== q) j += src[j] === "\\" ? 2 : 1;
+        if (j >= end) throw quote(i);
+        i = j + 1;
+        continue;
+      }
+      if (((c === "|" && src[i - 1] !== "|") || ((c === "<" || c === ">") && src[i - 1] !== c)) && src[i + 1] === "$" && isBlank(src[i + 2] ?? "")) {
+        throw this.error(`${c === "|" ? "|$" : `${c}$`} of brushroom is not made yet (PLAN 5.54): write $ brushroom cmd ... alone, or use bashroom`, i);
+      }
+      i++;
+    }
+    const cmd = src.slice(start, hash);
+    if (/&[ \t\r]*$/.test(cmd) && !/&&[ \t\r]*$/.test(cmd)) {
+      throw this.error("a & at the end of $ brushroom cmd ... is not made, as the line could not wait for the command", pos);
+    }
+    const text = src.slice(start, end).trim();
+    if (this.browser) throw this.error("brushroom is not made in the browser runtime, which cannot load the addon of brush", pos);
+    this.edits.push({ start: pos, end, room: text, io: [], bg: false, env: null, brush: true, line: this.lineAt(pos), body, at: end });
+    this.i = end;
     this.setLast({ type: "punct", value: ";" });
     return true;
   }
@@ -658,7 +709,7 @@ class Scanner {
   }
 }
 
-const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env", "bashroom"]);
+const BUILTINS = new Set(["cd", "export", "exit", "wait", "jobs", "fg", "bg", "alias", "unalias", "builtin", "env", "bashroom", "brushroom"]);
 // A quoted name is an external command, also that of a built-in (PLAN 5.22).
 const isBuiltin = (w) => w.type === "literal" && !w.quoted && BUILTINS.has(w.text);
 // `alias -f NAME...` (PLAN 5.18): each NAME as NAME=${NAME}.
@@ -1031,6 +1082,13 @@ const showsOnly = (words) => {
 // (PLAN 5.21).
 function checkBuiltin(sc, words, st, stages, pos, background) {
   const name = words[0].text;
+  // brushroom (PLAN 5.54): only `$ brushroom cmd ...`, which bashroomPipe
+  // reads; what comes here has no command, or is not alone.
+  if (name === "brushroom") {
+    if (st.env.length > 0) throw sc.error("NAME=value before brushroom is not made yet (PLAN 5.54): set the variable in the bash text (X=1; cmd), or use bashroom", pos);
+    if (words.length === 1) throw sc.error("brushroom needs a command of bash after it: $ brushroom cmd ...", pos);
+    throw sc.error("brushroom is written as $ brushroom cmd ..., alone on its line", pos);
+  }
   if (st.env.length > 0) throw sc.error(`the built-in command ${name} cannot take NAME=value before it`, pos);
   // cd changes the working directory of its stage there (PLAN 5.21), and
   // env runs a command.
@@ -1123,6 +1181,8 @@ function generate(sc, edit, how, named) {
   // there are declared with let, as with `>$` (PLAN 5.11). A constant (or an
   // import) is not assigned: the runtime checks that its value need not be
   // replaced (the input, or a data stream for the output).
+  // `$ brushroom cmd ...` (PLAN 5.54).
+  if (edit.brush) return `void await __shljs.brushroom(__shljs_file, ${edit.line}, ${JSON.stringify(edit.room)});`;
   if (edit.io) {
     const fresh = [];
     const fixed = [];

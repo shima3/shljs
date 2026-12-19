@@ -1,0 +1,25 @@
+[package]
+name = "shljs-brush"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "brushroom of ShlJS: brush, a bash-compatible shell, in a Node.js addon (docs/PLAN-ja.md 5.54)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+brush-builtins = "=0.3.0"
+brush-core = "=0.6.0"
+napi = { version = "3", default-features = false, features = ["napi4"] }
+napi-derive = "3"
+tokio = { version = "1.54.2", features = ["rt", "macros", "sync"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+opt-level = 2

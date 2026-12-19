@@ -466,7 +466,7 @@ between an external command and a Node.js stream given to `<` or `>` (6).
 ## 10. Built-in commands
 
 `cd`, `export`, `exit`, `wait`, `jobs`, `fg`, `bg`, `alias`, `unalias`,
-`builtin`, `env` and `bashroom`.
+`builtin`, `env`, `bashroom` and `brushroom`.
 
 - `jobs` and `alias` without definitions can be in a pipeline and take
   redirections (`$ alias | grep ll`, `$ jobs > jobs.txt`), but cannot end
@@ -658,11 +658,44 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     `>$` and `2>$` (`const d = new DataStream()`); else (`undefined`, or a
     string, a `Buffer` or a `Readable` for `>$` and `2>$`) it is an error
     when the line runs.
+- `$ brushroom cmd ...` runs the bash text `cmd ...` in the shell of
+  brush, a bash-compatible shell in Rust (https://github.com/reubeno/brush,
+  MIT), which an addon keeps as long as ShlJS runs. Its variables and
+  functions stay from one `brushroom` to the next; it is not a child, and
+  no bash is needed.
+
+  ```js
+  $ brushroom X=one; f() { echo "f:$1"; }; arr=(p q r)
+  $ brushroom echo "$X"; f a; echo "${arr[2]}"    # one, f:a, r
+  ```
+
+  - The working directory and the environment variables are those of
+    ShlJS at each call (of the stage in a pipeline, as above): a `cd` or
+    an `export` in the text lasts to its end only.
+  - The whole line, to its end, is bash, as in `$ bashroom cmd ...`; the
+    standard input, output and error are those of ShlJS, and the line
+    waits. A status other than 0 is a failure
+    (`brushroom: exit status N`). The shell goes on after it, also after
+    `exit`.
+  - The shell runs one text at a time: a `brushroom` that starts while
+    another runs waits for it.
+  - Ctrl-C stops the text: the command that runs gets SIGINT, as from a
+    terminal, the rest of the text is left, and the line throws
+    `brushroom: interrupted` (status 130); the shell stays. In a loop of
+    the built-ins of brush (`while :; do :; done`), which Ctrl-C cannot
+    stop, a second Ctrl-C ends ShlJS with 130.
+  - `|$`, `<$`, `>$`, `2>$`, `NAME=value` before `brushroom`, a `&` at
+    the end, and `brushroom` alone are errors; they are not made yet.
+    brushroom is not in the browser runtime.
+  - The addon is the package `@shima3/shljs-brush` (not published yet). In
+    the clone of ShlJS, `npm run build-brush` builds it with cargo (about
+    10 MB); without it, `brushroom` fails with status 127. `SHLJS_BRUSH`
+    names the file of the addon to load instead.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 
-**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51, 5.52, 5.53;
-shima3/shljs#230–#232.
+**Why:** PLAN 3.10, 5.4, 5.18, 5.21 (as of 4c86a93), 5.44, 5.45, 5.46, 5.51, 5.52, 5.53, 5.54;
+shima3/shljs#230–#232, #249, #250.
 
 ## 11. await
 

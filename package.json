@@ -34,6 +34,7 @@
     "test": "node --test \"test/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"bin/**\" --test-coverage-include=\"src/**\" --test-coverage-include=\"lib/**\" --enable-source-maps \"test/*.test.js\"",
     "build-helper": "cargo build --release --manifest-path helper/Cargo.toml",
+    "build-brush": "cargo build --release --manifest-path brush/Cargo.toml",
     "postinstall": "node helper/postinstall.js"
   },
   "license": "MIT",

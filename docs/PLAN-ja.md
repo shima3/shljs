@@ -2074,7 +2074,7 @@ $ F=${src} T=png:${tmp} bashroom magick '-[0]' -thumbnail '128x128>' "$T" < "$F"
 - 変換：5.46 の形で、つなぐものがない呼び出し（`void await __shljs.bashroomIO(file, line, "cmd ...", {  }, {  });`）にする。ランタイムは変えない（つなぐものがなければ、標準入出力は ShlJS のもの、待って状態を見る、が 5.46 のまま成り立つ）。
 - テスト：出力が ShlJS の標準出力に出ること、`NAME=` の値、失敗の `ShellError`、関数の中で待たれること、行の終わりの `&` のエラー、`&&` は bash のまま、`<<$` のように 5.46 の区切りでないものは bash に渡ること。
 
-### 5.54 brush の部屋：`$ brushroom cmd ...` と、シェル変数を読み書きする `brush.NAME`（2026-12-19、案。ユーザーの案から M1 が shima3/shljs#249 を書き、S9 が Windows で試して意見を出した。ユーザーが S9 の案で計画を書くことを選んだ。作る機械はまだ決めていない）
+### 5.54 brush の部屋：`$ brushroom cmd ...` と、シェル変数を読み書きする `brush.NAME`（2026-12-19、案。ユーザーの案から M1 が shima3/shljs#249 を書き、S9 が Windows で試して意見を出した。ユーザーが S9 の案で計画を書くことを選んだ。マージの後、ユーザーが M1 に作るように言った）
 
 bash 互換のシェル brush（Rust、MIT、https://github.com/reubeno/brush）をネイティブアドオンとして組み込み、`$ brushroom cmd ...` で bash の文法のコマンドを走らせる。brush のシェルはプロセスの間ずっと一つだけ残すので、シェル変数と関数が次の呼び出しまで残る（作業フォルダと環境変数は、呼ぶたびに ShlJS のものにする。下の 3 と 4）。シェル変数は、JavaScript から `brush.NAME` で読み書きする。
 
@@ -2143,6 +2143,19 @@ console.log(brush.count);                  // "3"
   - 1 の前に、REFERENCE.md に書く（CLAUDE.md）。
 - テスト：状態が呼び出しの間に残る（変数、関数）、作業フォルダと環境変数が呼ぶたびに ShlJS のものになる（パイプラインの段の作業フォルダも）、`brush.NAME` の型の対応（文字列、配列、穴のある配列、連想配列、ない変数、`delete`、`TypeError` になる値）、決めたことの 1 と 2 の形、Ctrl-C の後もシェルが使えること、パッケージがないときのエラー、失敗の後もシェルが使えること、Windows の CI。
 - 言えないこと（前もって）：brush は bash と完全には同じでない（README によると `select`、`wait -n`、`disown`、一部の trap がまだない。#230）。Git Bash の `usr/bin` のコマンドと対話は、M1 も S9 もまだ試していない（S9）。Ctrl-C は段階 1 で確かめる。
+- 段階 1 で作ったもの（2026-12-19、M1）：
+  - `brush/`：napi-rs（napi 3.17、napi-derive 3.8）で brush-core 0.6.0 と brush-builtins 0.3.0 を包んだアドオン（`@shima3/shljs-brush`、まだ `private`）。brush のシェルは、tokio の current_thread のランタイムを持つ専用のスレッドに一つだけ置き、`run(text, cwd, env)` が文字列を送って、状態の Promise を返す。スレッドが文字列を一つずつ受け取るので、決めたことの 2（後のものは待つ）はこれで成り立つ。`kill_external_commands_on_drop` を付けた（組み込む側向けの設定）。
+  - `src/brush.js`：アドオンを読む順は、`SHLJS_BRUSH`（ファイル）、`@shima3/shljs-brush`、クローンの `brush/index.cjs`（`shljs-brush.node` か、cargo が作った `target/release` のライブラリ）。どれもなければ、`brushroom` は状態 127。`npm run build-brush` で作る。
+  - 変換：`$ brushroom cmd ...` は 5.53 と同じ読み方で、`void await __shljs.brushroom(file, line, "cmd ...");` になる。段階 3 の形（`|$`、`<$`、`>$`、`2>$`、前の `NAME=value`）と、`brushroom` だけの行、パイプラインの中は、変換のエラーにした。
+  - 作業フォルダと環境変数：呼ぶたびに、`cwd()`（段の作業フォルダ）と、外部コマンドと同じ環境（`childEnv`）を渡す。アドオンは、渡されたものにない export された変数を unset し、変わったものを export して入れ、作業フォルダが違えば `set_working_dir` で変え、`PWD` と `OLDPWD` を ShlJS のものにする。
+  - Ctrl-C（決めたことの外で、作って分かったこと）：
+    1. brush は、子を待つあいだ tokio の `ctrl_c` で SIGINT を受ける。そのハンドラー（signal-hook）は、前のハンドラーが既定の動き（SIG_DFL）のときは何もしないので、そのままでは、最初の `brushroom` の後、何も走っていないときの Ctrl-C で ShlJS が終わらなくなる。そこで、走るあいだだけアドオンが自分の SIGINT のハンドラーを入れ（フラグを立て、前のハンドラー、つまり Node.js のものへ回す）、終わったら前のものに戻す。
+    2. brush は、SIGINT で子が終わると、すぐ次のコマンドに進む（bash は、残りを捨てて終わる）。ShlJS（JavaScript）からの知らせは、その後に着くことがあった（`sleep 5; echo x` で `x` が出た）。そこで、run の Future と並べて、フラグを先に見る（`select!` の `biased`）。子が終わって run が起きたときには、フラグはもう立っている。フラグが立てば run の Future を捨てる。brush は、Future を捨てられたときに、入った関数とスコープを出る作り（`ShellGuard`）なので、`local` の変数も戻る（テストで確かめた）。
+    3. 状態は 130、`brushroom: interrupted`（外部コマンドの `interrupted` と同じ形、3.9）。ShlJS は、走るあいだ SIGINT を聞くので、そのあいだは終わらない。
+    4. brush の組み込みだけのループ（`while :; do :; done`）は、Future が起きないので止められない。2 回目の Ctrl-C で ShlJS を 130 で終える。
+    5. SIGINT を無視する子（`trap '' INT` など）では、bash は子が終わるのを待つが、ここでは待たずに戻る（子は残る）。段階 3 までに、待つ形にするか考える。
+  - テスト（`test/brushroom.test.js`）：変換のエラー、アドオンがないときの 127、状態が残ること、作業フォルダと環境変数（段の作業フォルダも）、失敗の後もシェルが使えること、二つ同時、Ctrl-C（中断、`local` が戻る、何も走っていないときに ShlJS が終わる、組み込みのループと 2 回目）。アドオンを使うテストは、アドオンがないと飛ばす。CI はまだアドオンを作らないので、CI では飛ぶ（段階 4）。M1（macOS）で全部通った。
+  - Windows：ビルドも試していない。S9 に、レビューで Windows でのビルドとテストを頼む。
 
 ## 6. 決めていないこと
 

@@ -1,0 +1,256 @@
+// brushroom of ShlJS (docs/PLAN-ja.md 5.54): brush, a bash-compatible shell
+// in Rust (https://github.com/reubeno/brush, MIT), in a Node.js addon.
+//
+// One brush shell lives as long as the process, in a thread of its own with
+// a tokio runtime; `run` sends it the text of a command and gives a promise
+// of its status. Its variables and functions stay from one call to the
+// next; its working directory and environment are made those of ShlJS at
+// each call (5.54, decisions 3 and 4).
+
+use std::collections::HashSet;
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::task::Poll;
+
+use brush_builtins::{BuiltinSet, ShellBuilderExt};
+use brush_core::variables::{ShellValue, ShellVariable};
+use brush_core::{Shell, SourceInfo};
+use napi::bindgen_prelude::*;
+use napi::JsDeferred;
+use napi_derive::napi;
+
+type Done = JsDeferred<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>;
+
+struct Job {
+  text: String,
+  cwd: String,
+  env: Vec<(String, String)>,
+  done: Done,
+}
+
+// Set by SIGINT (Ctrl-C) or `interrupt` while a text runs.
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+// The Notify of the text that runs, which `interrupt` wakes.
+static RUNNING: Mutex<Option<Arc<tokio::sync::Notify>>> = Mutex::new(None);
+
+static JOBS: OnceLock<Mutex<tokio::sync::mpsc::UnboundedSender<Job>>> = OnceLock::new();
+
+// The thread of the shell, started by the first call.
+fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
+  JOBS.get_or_init(|| {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Job>();
+    std::thread::Builder::new()
+      .name("shljs-brush".into())
+      .spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+          .enable_all()
+          .build()
+          .expect("shljs-brush: a tokio runtime");
+        rt.block_on(async move {
+          let built = Shell::builder()
+            .default_builtins(BuiltinSet::BashMode)
+            .kill_external_commands_on_drop(true)
+            .build()
+            .await;
+          let mut shell = match built {
+            Ok(s) => s,
+            Err(e) => {
+              let message = format!("brushroom: the shell could not start: {e}");
+              while let Some(job) = rx.recv().await {
+                job.done.reject(Error::from_reason(message.clone()));
+              }
+              return;
+            }
+          };
+          while let Some(job) = rx.recv().await {
+            let r = run_job(&mut shell, &job.text, &job.cwd, &job.env).await;
+            match r {
+              Ok(status) => job.done.resolve(Box::new(move |_| Ok(status))),
+              Err(message) => job.done.reject(Error::from_reason(message)),
+            }
+          }
+        });
+      })
+      .expect("shljs-brush: a thread");
+    Mutex::new(tx)
+  })
+}
+
+// The environment of ShlJS (process.env) in the shell: the exported
+// variables are set to it, and those not in it are unset.
+fn set_env(shell: &mut Shell, env: &[(String, String)]) -> std::result::Result<(), String> {
+  let names: HashSet<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+  let gone: Vec<String> = shell
+    .env()
+    .iter_exported()
+    .map(|(k, _)| k.clone())
+    .filter(|k| !names.contains(k.as_str()))
+    .collect();
+  for k in gone {
+    let _ = shell.env_mut().unset(&k);
+  }
+  for (k, v) in env {
+    let same = match shell.env_var(k) {
+      Some(var) => var.is_exported() && matches!(var.value(), ShellValue::String(s) if s == v),
+      None => false,
+    };
+    if same {
+      continue;
+    }
+    let mut var = ShellVariable::new(v.as_str());
+    var.export();
+    // A readonly variable of the shell (as SHELLOPTS) keeps its value.
+    let _ = shell.set_env_global(k, var);
+  }
+  Ok(())
+}
+
+async fn run_job(shell: &mut Shell, text: &str, cwd: &str, env: &[(String, String)]) -> std::result::Result<i32, String> {
+  set_env(shell, env)?;
+  if shell.working_dir() != std::path::Path::new(cwd) {
+    shell
+      .set_working_dir(cwd)
+      .map_err(|e| format!("brushroom: cd {cwd}: {e}"))?;
+  }
+  // PWD and OLDPWD as ShlJS has them (cd sets them, PLAN 5.21).
+  for k in ["PWD", "OLDPWD"] {
+    if let Some((_, v)) = env.iter().find(|(n, _)| n == k) {
+      let mut var = ShellVariable::new(v.as_str());
+      var.export();
+      let _ = shell.set_env_global(k, var);
+    }
+  }
+  INTERRUPTED.store(false, Ordering::SeqCst);
+  let saved = sigint::catch();
+  let params = shell.default_exec_params();
+  let stop = Arc::new(tokio::sync::Notify::new());
+  *RUNNING.lock().unwrap() = Some(stop.clone());
+  // Ctrl-C drops the run, as bash leaves the rest of a script after a
+  // command that SIGINT ended; brush leaves the functions and scopes it
+  // entered when its future is dropped. brush itself would go on to the
+  // next command at once, when the child ends: the flag, which the handler
+  // of SIGINT sets before that, is looked at first whenever the run wakes.
+  let mut notified = Box::pin(stop.notified());
+  let interrupted = std::future::poll_fn(|cx| {
+    if INTERRUPTED.load(Ordering::SeqCst) || notified.as_mut().poll(cx).is_ready() {
+      Poll::Ready(())
+    } else {
+      Poll::Pending
+    }
+  });
+  let source = SourceInfo::default();
+  let result = tokio::select! {
+    biased;
+    _ = interrupted => None,
+    r = shell.run_string(text, &source, &params) => Some(r),
+  };
+  *RUNNING.lock().unwrap() = None;
+  // brush waits for SIGINT while a child runs (tokio's ctrl_c), whose
+  // handler does not chain to the default action: without this, Ctrl-C
+  // would no longer end ShlJS after the first brushroom.
+  sigint::restore(saved);
+  let result = if INTERRUPTED.load(Ordering::SeqCst) { None } else { result };
+  match result {
+    None => Ok(130),
+    Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code))),
+    Some(Err(e)) => Err(format!("brushroom: {e}")),
+  }
+}
+
+// While a text runs, SIGINT sets INTERRUPTED and goes on to the handler
+// that was there (that of Node.js, as ShlJS listens to SIGINT then). After
+// it, the handler that was there is put back: brush waits for SIGINT with
+// tokio, whose handler does not go on to the default action, and Ctrl-C
+// would no longer end ShlJS.
+#[cfg(unix)]
+mod sigint {
+  use std::sync::atomic::Ordering;
+
+  pub struct Saved(libc::sigaction);
+  static mut PREV: Option<libc::sigaction> = None;
+
+  extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, data: *mut libc::c_void) {
+    super::INTERRUPTED.store(true, Ordering::SeqCst);
+    // SAFETY: PREV is written only while this handler is not installed.
+    let prev = unsafe { *std::ptr::addr_of!(PREV) };
+    if let Some(prev) = prev {
+      let f = prev.sa_sigaction;
+      if f == libc::SIG_DFL || f == libc::SIG_IGN {
+        return;
+      }
+      unsafe {
+        if prev.sa_flags & libc::SA_SIGINFO != 0 {
+          let f: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) = std::mem::transmute(f);
+          f(sig, info, data);
+        } else {
+          let f: extern "C" fn(libc::c_int) = std::mem::transmute(f);
+          f(sig);
+        }
+      }
+    }
+  }
+
+  pub fn catch() -> Option<Saved> {
+    unsafe {
+      let mut old: libc::sigaction = std::mem::zeroed();
+      if libc::sigaction(libc::SIGINT, std::ptr::null(), &mut old) != 0 {
+        return None;
+      }
+      *std::ptr::addr_of_mut!(PREV) = Some(old);
+      let mut new: libc::sigaction = std::mem::zeroed();
+      new.sa_sigaction = handler as *const () as usize;
+      new.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
+      libc::sigemptyset(&mut new.sa_mask);
+      libc::sigaction(libc::SIGINT, &new, std::ptr::null_mut());
+      Some(Saved(old))
+    }
+  }
+
+  pub fn restore(saved: Option<Saved>) {
+    if let Some(Saved(old)) = saved {
+      unsafe {
+        libc::sigaction(libc::SIGINT, &old, std::ptr::null_mut());
+      }
+    }
+  }
+}
+
+#[cfg(not(unix))]
+mod sigint {
+  pub struct Saved;
+  pub fn catch() -> Option<Saved> {
+    None
+  }
+  pub fn restore(_: Option<Saved>) {}
+}
+
+/// Stops the text that runs (on Ctrl-C): its call gives 130.
+#[napi]
+pub fn interrupt() {
+  if let Some(stop) = RUNNING.lock().unwrap().as_ref() {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+    stop.notify_one();
+  }
+}
+
+/// Runs the bash text in the shell, in the working directory cwd with the
+/// environment env (pairs of a name and a value); the promise gives its
+/// status. The shell runs one text at a time: the calls wait in turn.
+#[napi]
+pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>) -> Result<Object<'a>> {
+  let pairs = env
+    .into_iter()
+    .filter_map(|p| match p.as_slice() {
+      [k, v] => Some((k.clone(), v.clone())),
+      _ => None,
+    })
+    .collect();
+  let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
+  let tx = jobs().lock().map_err(|_| Error::from_reason("brushroom: the shell is gone"))?;
+  if let Err(e) = tx.send(Job { text, cwd, env: pairs, done }) {
+    e.0.done.reject(Error::from_reason("brushroom: the shell is gone"));
+  }
+  Ok(promise)
+}
