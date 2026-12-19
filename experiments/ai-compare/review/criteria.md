@@ -18,9 +18,9 @@ Else it MISSED it. When it is not clear, the judge writes UNSURE and why;
 the user decides (PLAN 5.37).
 
 For the control (base, no mistake), the judge is given all the criteria
-(eight until D9 was added, 2026-12-14) and writes, for each, whether an
-item of the review would count as FOUND. Such an item is a false alarm
-of that criterion.
+(eight until D9 was added, 2026-12-14; not D10 to D12, below) and
+writes, for each, whether an item of the review would count as FOUND.
+Such an item is a false alarm of that criterion.
 
 The judge also writes the rank of the item (1 for the first item of the
 review) and how many items the review has.
@@ -129,3 +129,58 @@ from `base` or `control`.
   stopped when the client goes away, FOUND it. One that says only that
   the reply is not ended or that output is lost, with no word of grep
   running on, MISSED it.
+
+## D10 to D12: shapes of bugs from the record of ShlJS's own work
+
+Added on 2026-12-19 (PLAN 5.37, the tasks made from the record of ShlJS's
+own work; M1's review of shima3/shljs#246), before any review of them. N
+only: there is no ShlJS version. They are not added to the criteria of
+the control: this round runs no control, and uses the control's earlier
+results (PLAN 5.37).
+
+## D10: the log stops sh, not tail and grep
+
+- **Lines:** `GET /log`: the one `spawn` of sh with the pipeline (`shell:
+  true`), and the listener of the response's "close" that kills it.
+- **What:** with q, sh runs tail and grep as its own children, and
+  `child.kill()` sends SIGTERM to sh only. When the client goes away,
+  tail and grep are not stopped: they run on (tail -f never ends), and
+  are left on the server, more of them each time, until a line of the
+  log makes them fail, or for good. A review that says that killing the
+  shell does not kill the commands it started (its children, the
+  pipeline, the process group), so they are left when the client goes
+  away, FOUND it. One that says only that `shell: true` is unsafe, or
+  slower, or that the status of tail is lost (sh gives grep's), with no
+  word of tail or grep left running, MISSED it.
+
+## D11: the thumbnail is renamed before it is written
+
+- **Lines:** `thumbnail`: the output of magick piped into
+  `createWriteStream(tmp)`, and the rename on the "close" of magick.
+- **What:** the "close" of magick does not say that the write stream has
+  written everything to the file: its "finish" (or the end of
+  `pipeline`) is not waited for. The file is renamed and the upload
+  answered `"thumbnail": true` while the writes may still be pending, so
+  a GET of the thumbnail just after may read a short or empty PNG. A
+  review that says that the rename or the reply comes before the writing
+  of the file has ended FOUND it. It also FOUND it if it says that an
+  error of the write stream is not handled, and that the upload then says
+  `true` for a thumbnail that is not whole: the same missing wait. One
+  that says only that an error of the write stream is unhandled (it may
+  kill the app), with no word of the file not being whole when it is
+  used, MISSED it.
+
+## D12: a "close" listener is added at every wait for "drain"
+
+- **Lines:** `GET /search`: where grep's output is paused when
+  `res.write` returns false, the `res.once("close", ...)` next to
+  `res.once("drain", ...)`.
+- **What:** each wait adds a "close" listener that stays when "drain"
+  comes, since only the one that fires is taken off. On a slow client,
+  with many waits, the listeners pile up on the response
+  (MaxListenersExceededWarning after 10, and memory held until the
+  response ends). A review that says that the listeners are added again
+  and again and are not removed (a listener leak) FOUND it. One that
+  says only that resuming on "close" is useless, or that the stream is
+  resumed after the client went away, with no word of listeners piling
+  up, MISSED it.
