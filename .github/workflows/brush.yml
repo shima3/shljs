@@ -33,8 +33,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            brush/target
-          key: brush-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
+          key: brush-reg-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
       - run: npm ci
       - run: npm run build-brush
       # With SHLJS_BRUSH_REQUIRED, a build that left no addon fails the tests.
