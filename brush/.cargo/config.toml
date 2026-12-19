@@ -1,0 +1,6 @@
+# Cargo reads this file when it runs in brush/ (`npm run build-brush` does
+# `cd brush`): the addon of Windows links the C runtime statically, as the
+# node.exe of Node.js does, so that it loads without the Visual C++
+# redistributable (VCRUNTIME140.dll). S9's review of #258, PLAN 5.54 stage 4.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

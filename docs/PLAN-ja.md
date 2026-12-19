@@ -2225,6 +2225,7 @@ console.log(brush.count);                  // "3"
      - `@shima3/shljs-brush-darwin-arm64`（macos-latest）、`-linux-x64-gnu`（ubuntu-22.04）、`-linux-arm64-gnu`（ubuntu-22.04-arm）、`-win32-x64-msvc`（windows-latest）。中身は `shljs-brush.node` と `package.json` と、brush の MIT の著作権表示。
      - Linux は、GitHub にある一番古い Ubuntu でビルドする。glibc は、ビルドした機械のもの以上を求めるため（ubuntu-24.04 でビルドすると glibc 2.39 が要り、Ubuntu 22.04 の 2.35 や Debian 12 の 2.36 では読み込めない。S9 のレビュー）。ubuntu-22.04 の runner がなくなったら、求める glibc を REFERENCE.md 10 に書く。
      - Windows は CRT を静的にリンクする（`+crt-static`）。そのままでは `VCRUNTIME140.dll` を読み込み、VC++ の再頒布パッケージのない Windows では読み込めないことがある。Node.js の node.exe は CRT を静的にリンクしており、napi-rs も勧めている。`brush/.cargo/config.toml` の `[target.x86_64-pc-windows-msvc]` に書き、クローンでの `npm run build-brush` も同じにする（S9 が試した：2 分 56 秒、9.2 MB、`VCRUNTIME140.dll` の import がなくなり、テストが通る。#258）。これは CI の PR で入れる。
+       - cargo は `.cargo/config.toml` を、`--manifest-path` のフォルダでなく、走らせたフォルダから探す。そこで `npm run build-brush` を `cd brush && cargo build --release` にした（CI の PR、M1）。
      - 作らないもの：macOS の x86_64（brush はビルドの確かめだけ。GitHub の Intel の macOS の runner も減っている）、Linux の musl、Windows の arm64。要る人は、ShlJS のクローンで `npm run build-brush` を使う。
      - `brush/index.cjs` が探す順：となりの `shljs-brush.node`、OS のパッケージ（`require`）、`brush/target/release` のもの。
      - `@napi-rs/cli` は使わず、パッケージを組み立てる小さなスクリプト（`brush/pack.js`）を書く。ビルドは今と同じ cargo で、入れるものを増やさない。
