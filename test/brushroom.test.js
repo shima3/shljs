@@ -28,20 +28,22 @@ const script = (src) => {
 const run = (src, env = {}) => spawnSync(process.execPath, [bin, script(src)], { cwd: base, encoding: "utf8", env: { ...process.env, ...env } });
 const lines = (r) => r.stdout.trim().split(/\r?\n/);
 
-test("brushroom: the forms not made yet and the wrong forms are errors of the transpiler (PLAN 5.54)", () => {
+test("brushroom: the wrong forms are errors of the transpiler, and the forms of bashroom are made (PLAN 5.54)", () => {
   const bad = (src, message) => assert.throws(() => transpile(src, { file: "t.shljs", runtimeUrl: "rt" }), message, src);
   bad("$ brushroom\n", /brushroom needs a command of bash after it/);
-  bad("$ X=1 brushroom echo hi\n", /NAME=value before brushroom is not made yet/);
-  bad("$ brushroom echo hi |$ (i, o) => {}\n", /\|\$ of brushroom is not made yet/);
-  bad("$ brushroom sort <$ x\n", /<\$ of brushroom is not made yet/);
-  bad("$ brushroom sort >$ x\n", />\$ of brushroom is not made yet/);
+  bad("$ X=1 brushroom\n", /NAME=value before brushroom needs a command of bash after it/);
+  bad("$ brushroom echo hi |$ \n", /\|\$ needs a function after it: \$ brushroom cmd/);
+  bad("$ brushroom sort <$ x >$ y >$ z\n", /brushroom takes >\$ once/);
+  bad("$ brushroom sort >$ x y\n", /after <\$, >\$ or 2>\$ of brushroom, only/);
   bad("$ brushroom sleep 1 &\n", /a & at the end of \$ brushroom cmd \.\.\. is not made/);
   bad('$ brushroom echo "x\n', /an unterminated quote of bash in \$ brushroom/);
   bad("$ echo a | brushroom echo b\n", /brushroom is written as \$ brushroom cmd \.\.\., alone on its line/);
   assert.throws(() => transpile("$ brushroom echo hi\n", { file: "t.shljs", runtimeUrl: "rt", browser: true }), /brushroom is not made in the browser runtime/);
+  const js = (src) => transpile(src, { file: "t.shljs", runtimeUrl: "rt" });
   // The rest of the line is bash: && and quoted |$, and a comment of bash.
-  const js = transpile("$ brushroom echo 'a |$ b' && echo c # x >$ y\n", { file: "t.shljs", runtimeUrl: "rt" });
-  assert.match(js, /__shljs\.brushroom\(__shljs_file, 1, "echo 'a \|\$ b' && echo c # x >\$ y"\)/);
+  assert.match(js("$ brushroom echo 'a |$ b' && echo c # x >$ y\n"), /__shljs\.brushroomIO\(__shljs_file, 1, "echo 'a \|\$ b' && echo c # x >\$ y", \{  \}, \{  \}\)/);
+  assert.match(js("$ brushroom sort |$ f\n"), /__shljs\.brushroomPipe\(__shljs_file, 1, "sort", null, f\n\);/);
+  assert.match(js("$ Q=${q} brushroom sort <$ a >$ b &\n"), /let a, b; void \(\{ 0: a, 1: b \} = await __shljs\.brushroomIO\(__shljs_file, 1, "sort", \{ 0: a, 1: b \}, \{  \}, true, \[\["Q", /);
 });
 
 test("brushroom: without the addon, status 127 (PLAN 5.54)", () => {
@@ -219,4 +221,61 @@ test("brushroom: a second Ctrl-C ends ShlJS in a loop of built-ins (PLAN 5.54)",
   const r = await interrupt("$ brushroom echo READY; while :; do :; done\n", 2);
   assert.equal(r.code, 130, r.err);
   assert.match(r.err, /brushroom: interrupted twice; ShlJS ends/);
+});
+
+// Stage 3: |$, <$ >$ 2>$ and NAME=value, as those of bashroom. Not made on
+// Windows yet.
+const skipIO = skip || (windows ? "|$, <$, >$ and 2>$ of brushroom are not made on Windows yet" : false);
+
+test("brushroom: <$ >$ 2>$ and NAME=value (PLAN 5.54, stage 3)", { skip: skipIO }, () => {
+  const r = run([
+    'import { DataStream } from "shljs";',
+    'let text = "b\\na\\nb\\n", sorted = "", err = Buffer.alloc(0);',
+    "$ brushroom sort -u | tr a-z A-Z; S=kept; echo e1 >&2 <$ text >$ sorted 2>$ err",
+    "console.log(JSON.stringify([sorted, err.toString(), brush.S]));",
+    'const q = "x y";',
+    '$ Q=${q} brushroom echo "Q=$Q"; QQ=$Q >$ out',
+    "for await (const c of out) process.stdout.write(c);",
+    "console.log(brush.Q, brush.QQ, env.Q);",
+    "const lines = new DataStream();",
+    "$ brushroom printf '%s\\n' 1 2 3 >$ lines &",
+    "try { brush.S; } catch (e) { console.log(e.message); }",
+    "$ wait",
+    "lines.close();",
+    "for (const l of lines) console.log('line', l);",
+    "try {",
+    '  $ brushroom echo out; exit 3 >$ z',
+    "} catch (e) { console.log(e.message, e.status); }",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r), [
+    JSON.stringify(["A\nB\n", "e1\n", "kept"]),
+    "Q=x y",
+    "undefined x y undefined",
+    "brush: a brushroom is running; await it first",
+    "line 1", "line 2", "line 3",
+    "brushroom: exit status 3 3",
+  ]);
+});
+
+test("brushroom: |$ f, and f that stops reading or throws (PLAN 5.54, stage 3)", { skip: skipIO }, () => {
+  const r = run([
+    "$ brushroom sort -u | head -n 2 |$ (input, output) => {",
+    '  output.end("c\\nb\\na\\nb\\n");',
+    "  for (const c of input) process.stdout.write(c);",
+    "}",
+    "$ brushroom yes; echo not-here |$ (input) => {",
+    "  for (const c of input) { console.log('yes', c.length > 0); break; }",
+    "}",
+    "try {",
+    "  $ brushroom sleep 5; echo not-here |$ () => { throw new Error('f threw'); }",
+    "} catch (e) { console.log(e.message); }",
+    '$ brushroom echo "after $((1 + 1))" |$ (input) => {',
+    "  for (const c of input) process.stdout.write(c);",
+    "}",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r), ["a", "b", "yes true", "f threw", "after 2"]);
 });

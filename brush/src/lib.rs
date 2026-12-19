@@ -28,7 +28,21 @@ struct Job {
   text: String,
   cwd: String,
   env: Vec<(String, String)>,
+  // NAME=value before brushroom (PLAN 5.54 stage 3): exported for this
+  // text only.
+  extra: Vec<(String, String)>,
+  // The ends of the pipes that the text gets as its standard input, output
+  // and error (|$, <$, >$, 2>$); None for those of ShlJS.
+  files: [Option<brush_core::openfiles::OpenFile>; 3],
+  stop: Arc<Stop>,
   done: Done,
+}
+
+// How a text is stopped: by Ctrl-C (interrupt) or by its BrushRun (stop),
+// also before it begins.
+struct Stop {
+  stopped: AtomicBool,
+  notify: tokio::sync::Notify,
 }
 
 // A variable as JavaScript gets and gives it: kind is "string" (value),
@@ -58,8 +72,8 @@ enum Msg {
 // Set by SIGINT (Ctrl-C) or `interrupt` while a text runs.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
-// The Notify of the text that runs, which `interrupt` wakes.
-static RUNNING: Mutex<Option<Arc<tokio::sync::Notify>>> = Mutex::new(None);
+// The Stop of the text that runs, which `interrupt` wakes.
+static RUNNING: Mutex<Option<Arc<Stop>>> = Mutex::new(None);
 
 static JOBS: OnceLock<Mutex<tokio::sync::mpsc::UnboundedSender<Msg>>> = OnceLock::new();
 
@@ -113,7 +127,7 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Msg>> {
           while let Some(msg) = rx.recv().await {
             match msg {
               Msg::Run(job) => {
-                let r = run_job(&mut shell, &own, &job.text, &job.cwd, &job.env).await;
+                let r = run_job(&mut shell, &own, job.text, job.cwd, job.env, job.extra, job.files, job.stop).await;
                 match r {
                   Ok(status) => job.done.resolve(Box::new(move |_| Ok(status))),
                   Err(message) => job.done.reject(Error::from_reason(message)),
@@ -266,8 +280,43 @@ fn set_env(shell: &mut Shell, own: &HashSet<String>, env: &[(String, String)]) -
   Ok(())
 }
 
-async fn run_job(shell: &mut Shell, own: &HashSet<String>, text: &str, cwd: &str, env: &[(String, String)]) -> std::result::Result<i32, String> {
-  set_env(shell, own, env)?;
+#[allow(clippy::too_many_arguments)]
+async fn run_job(
+  shell: &mut Shell,
+  own: &HashSet<String>,
+  text: String,
+  cwd: String,
+  env: Vec<(String, String)>,
+  extra: Vec<(String, String)>,
+  files: [Option<brush_core::openfiles::OpenFile>; 3],
+  stop: Arc<Stop>,
+) -> std::result::Result<i32, String> {
+  // Stopped before it began (its BrushRun): the pipes are closed.
+  if stop.stopped.load(Ordering::SeqCst) {
+    return Ok(-1);
+  }
+  let r = run_text(shell, own, &text, &cwd, &env, &extra, files, stop).await;
+  // NAME=value before brushroom is for this text only.
+  if !extra.is_empty() {
+    set_env(shell, own, &env)?;
+  }
+  r
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_text(
+  shell: &mut Shell,
+  own: &HashSet<String>,
+  text: &str,
+  cwd: &str,
+  env: &[(String, String)],
+  extra: &[(String, String)],
+  files: [Option<brush_core::openfiles::OpenFile>; 3],
+  stop: Arc<Stop>,
+) -> std::result::Result<i32, String> {
+  let mut all: Vec<(String, String)> = env.iter().filter(|(k, _)| !extra.iter().any(|(e, _)| key(e) == key(k))).cloned().collect();
+  all.extend(extra.iter().cloned());
+  set_env(shell, own, &all)?;
   if shell.working_dir() != std::path::Path::new(cwd) {
     shell
       .set_working_dir(cwd)
@@ -295,17 +344,21 @@ async fn run_job(shell: &mut Shell, own: &HashSet<String>, text: &str, cwd: &str
   }
   INTERRUPTED.store(false, Ordering::SeqCst);
   let saved = sigint::catch();
-  let params = shell.default_exec_params();
-  let stop = Arc::new(tokio::sync::Notify::new());
+  let mut params = shell.default_exec_params();
+  for (fd, file) in files.into_iter().enumerate() {
+    if let Some(file) = file {
+      params.set_fd(fd as brush_core::ShellFd, file);
+    }
+  }
   *RUNNING.lock().unwrap() = Some(stop.clone());
   // Ctrl-C drops the run, as bash leaves the rest of a script after a
   // command that SIGINT ended; brush leaves the functions and scopes it
   // entered when its future is dropped. brush itself would go on to the
   // next command at once, when the child ends: the flag, which the handler
   // of SIGINT sets before that, is looked at first whenever the run wakes.
-  let mut notified = Box::pin(stop.notified());
+  let mut notified = Box::pin(stop.notify.notified());
   let interrupted = std::future::poll_fn(|cx| {
-    if INTERRUPTED.load(Ordering::SeqCst) || notified.as_mut().poll(cx).is_ready() {
+    if INTERRUPTED.load(Ordering::SeqCst) || stop.stopped.load(Ordering::SeqCst) || notified.as_mut().poll(cx).is_ready() {
       Poll::Ready(())
     } else {
       Poll::Pending
@@ -322,7 +375,10 @@ async fn run_job(shell: &mut Shell, own: &HashSet<String>, text: &str, cwd: &str
   // handler does not chain to the default action: without this, Ctrl-C
   // would no longer end ShlJS after the first brushroom.
   sigint::restore(saved);
-  let result = if INTERRUPTED.load(Ordering::SeqCst) { None } else { result };
+  // The pipes of the text are closed here (params), before its status is
+  // given.
+  drop(params);
+  let result = if INTERRUPTED.load(Ordering::SeqCst) || stop.stopped.load(Ordering::SeqCst) { None } else { result };
   match result {
     None => Ok(-1),
     Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code))),
@@ -448,34 +504,115 @@ mod sigint {
   pub fn restore(_: Option<Saved>) {}
 }
 
-/// Stops the text that runs (on Ctrl-C): its call gives 130.
+/// Stops the text that runs (on Ctrl-C): its call gives -1.
 #[napi]
 pub fn interrupt() {
   if let Some(stop) = RUNNING.lock().unwrap().as_ref() {
     INTERRUPTED.store(true, Ordering::SeqCst);
-    stop.notify_one();
+    stop.notify.notify_one();
   }
 }
 
-/// Runs the bash text in the shell, in the working directory cwd with the
-/// environment env (pairs of a name and a value); the promise gives its
-/// status, or -1 when Ctrl-C stopped it. The shell runs one text at a time:
-/// the calls wait in turn.
+/// A text sent by `start`: `stop()` stops it, also before it begins; its
+/// call then gives -1.
 #[napi]
-pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>) -> Result<Object<'a>> {
-  let pairs = env
-    .into_iter()
+pub struct BrushRun {
+  stop: Arc<Stop>,
+}
+
+#[napi]
+impl BrushRun {
+  #[napi]
+  pub fn stop(&self) {
+    self.stop.stopped.store(true, Ordering::SeqCst);
+    self.stop.notify.notify_one();
+  }
+}
+
+fn pairs_of(v: Vec<Vec<String>>) -> Vec<(String, String)> {
+  v.into_iter()
     .filter_map(|p| match p.as_slice() {
       [k, v] => Some((k.clone(), v.clone())),
       _ => None,
     })
-    .collect();
-  let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
-  let tx = jobs().lock().map_err(|_| Error::from_reason("brushroom: the shell is gone"))?;
-  if let Err(e) = tx.send(Msg::Run(Job { text, cwd, env: pairs, done })) {
+    .collect()
+}
+
+fn send(job: Job) {
+  let tx = match jobs().lock() {
+    Ok(tx) => tx,
+    Err(_) => {
+      job.done.reject(Error::from_reason("brushroom: the shell is gone"));
+      return;
+    }
+  };
+  if let Err(e) = tx.send(Msg::Run(job)) {
     if let Msg::Run(job) = e.0 {
       job.done.reject(Error::from_reason("brushroom: the shell is gone"));
     }
   }
+}
+
+fn new_stop() -> Arc<Stop> {
+  Arc::new(Stop { stopped: AtomicBool::new(false), notify: tokio::sync::Notify::new() })
+}
+
+/// Runs the bash text in the shell, in the working directory cwd with the
+/// environment env (pairs of a name and a value), and the standard input,
+/// output and error of the process; the promise gives its status, or -1
+/// when Ctrl-C stopped it. The shell runs one text at a time: the calls
+/// wait in turn.
+#[napi]
+pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>) -> Result<Object<'a>> {
+  let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
+  send(Job { text, cwd, env: pairs_of(env), extra: Vec::new(), files: [None, None, None], stop: new_stop(), done });
   Ok(promise)
+}
+
+/// As `run`, with extra (pairs, NAME=value before brushroom) in the
+/// environment of this text only, and pipes for the standard input, output
+/// and error whose io is true (PLAN 5.54 stage 3). Gives { done, fds, run }:
+/// done is the promise of the status (-1 when it was stopped), fds the file
+/// descriptors of the ends of the pipes that ShlJS has (the one it writes
+/// for 0, those it reads for 1 and 2; -1 where io is false), and run the
+/// BrushRun. The descriptors are ShlJS's to close.
+#[napi]
+pub fn start<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>, extra: Vec<Vec<String>>, io: Vec<bool>) -> Result<Object<'a>> {
+  let mut files: [Option<brush_core::openfiles::OpenFile>; 3] = [None, None, None];
+  let mut fds = vec![-1i64; 3];
+  for fd in 0..3 {
+    if !io.get(fd).copied().unwrap_or(false) {
+      continue;
+    }
+    let (theirs, ours) = pipe_end(fd == 0)?;
+    files[fd] = Some(theirs);
+    fds[fd] = ours;
+  }
+  let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
+  let stop = new_stop();
+  let handle = BrushRun { stop: stop.clone() };
+  send(Job { text, cwd, env: pairs_of(env), extra: pairs_of(extra), files, stop, done });
+  let mut obj = Object::new(env_js)?;
+  obj.set_named_property("done", promise)?;
+  obj.set_named_property("fds", fds)?;
+  obj.set_named_property("run", handle)?;
+  Ok(obj)
+}
+
+// A pipe: the end that brush gets (the read end for its standard input,
+// input true, else the write end), and the file descriptor of the other.
+#[cfg(unix)]
+fn pipe_end(input: bool) -> Result<(brush_core::openfiles::OpenFile, i64)> {
+  use std::os::fd::IntoRawFd;
+  let (reader, writer) = std::io::pipe().map_err(|e| Error::from_reason(format!("brushroom: a pipe: {e}")))?;
+  Ok(if input {
+    (reader.into(), i64::from(writer.into_raw_fd()))
+  } else {
+    (writer.into(), i64::from(reader.into_raw_fd()))
+  })
+}
+
+#[cfg(not(unix))]
+fn pipe_end(_input: bool) -> Result<(brush_core::openfiles::OpenFile, i64)> {
+  Err(Error::from_reason("brushroom: |$, <$, >$ and 2>$ are not made on this OS yet"))
 }

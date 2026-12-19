@@ -9,6 +9,7 @@ import { accessSync, closeSync, constants as fsConstants, createReadStream, crea
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { Socket } from "node:net";
 import { Readable } from "node:stream";
 import { loadBrush } from "./brush.js";
 import { findHelper } from "./helper.js";
@@ -1567,9 +1568,12 @@ eval "$__shljs_text"`.replaceAll("\r", "");
 // and a value: strings for the environment of the command, as NAME=value
 // before an external command (5.12).
 const roomVars = (pairs) => Object.fromEntries((pairs ?? []).map(([n, t]) => [n, String(t instanceof Value ? t.value : t)]));
-export async function bashroomPipe(file, line, text, vars, fn) {
-  const where = { command: ["bashroom", text], file, line };
-  if (typeof fn !== "function") throw new TypeError(`${file}:${line}: bashroom ... |$ takes a function (input, output) => ..., not ${describe(fn)}`);
+// A room as a child, for |$ and <$ >$ 2>$: {stdin, stdout, stderr} (the
+// streams of the fds in io, else null), ended (a promise of {code, signal},
+// or {interrupted} after Ctrl-C, or {error}), kill() and cut() (a Writable
+// went away, PLAN 5.51). bash is a child process (PLAN 5.45, 5.46); brush
+// runs in the addon (5.54 stage 3).
+async function bashChild(where, text, vars, io) {
   const bash = findBash();
   if (!bash) throw new ShellError("bashroom: bash: command not found", { status: 127, ...where });
   makeRoomDir();
@@ -1579,10 +1583,13 @@ export async function bashroomPipe(file, line, text, vars, fn) {
   const child = spawn(bash, ["-c", "set -f;IFS=;eval $SHLJS_PIPE"], {
     ...(dir === null ? {} : { cwd: dir }),
     env: windows ? windowsEnv(env) : env,
-    stdio: ["pipe", "pipe", "inherit"],
+    stdio: [0, 1, 2].map((fd) => (io.includes(fd) ? "pipe" : "inherit")),
     windowsHide: true,
   });
   const ended = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
+  // For cutChild: the bash runs until it exits.
+  const state = { running: true };
+  child.on("exit", () => { state.running = false; });
   try {
     await new Promise((resolve, reject) => {
       child.once("spawn", resolve);
@@ -1591,14 +1598,98 @@ export async function bashroomPipe(file, line, text, vars, fn) {
   } catch (e) {
     throw new ShellError(`bashroom: ${e.message}`, { status: e.code === "ENOENT" ? 127 : 126, ...where });
   }
+  return {
+    stdin: child.stdin, stdout: child.stdout, stderr: child.stderr, ended,
+    kill: () => child.kill("SIGTERM"),
+    // The bash and the commands it started stop, as a stage before one
+    // that ended (5.38): the bash has no process group of its own, so they
+    // are found by descendants. On Windows, as 5.36.
+    cut: () => {
+      if (state.cut) return;
+      state.cut = true;
+      if (windows) stopTree(child);
+      else cutChild(child, state);
+    },
+  };
+}
+// The environment of ShlJS for brush (of the stage, PLAN 5.21): on Windows,
+// process.env has Path, which brush does not see as PATH (S9's review of
+// shima3/shljs#251).
+const brushEnv = (dir) => Object.entries(childEnv({}, cwdStore.getStore() ? dir : null)).map(([k, v]) => [windows && k.toUpperCase() === "PATH" ? "PATH" : k, v]);
+// The calls of brushroom that run or wait to run: brush.NAME is an error
+// while there are any (PLAN 5.54, decision 1).
+let brushRuns = 0;
+function brushChild(where, text, vars, io) {
+  const brush = loadBrush();
+  if (!brush) throw new ShellError(`brushroom: ${NO_BRUSH}`, { status: 127, ...where });
+  const dir = cwd();
+  // Ctrl-C goes to the commands that brush runs, which are in the process
+  // group of ShlJS, and the rest of the text is left (brush itself would go
+  // on to the next command). A second Ctrl-C ends ShlJS: brush cannot be
+  // stopped in a loop of its own built-ins (while :; do :; done).
+  let interrupts = 0;
+  const onInt = () => {
+    brush.interrupt();
+    if (++interrupts < 2) return;
+    process.stderr.write("shljs: brushroom: interrupted twice; ShlJS ends\n");
+    process.exit(130);
+  };
+  let r;
+  try {
+    r = brush.start(text, dir, brushEnv(dir), Object.entries(roomVars(vars)), [0, 1, 2].map((fd) => io.includes(fd)));
+  } catch (e) {
+    throw new ShellError(e.message, { status: 1, ...where });
+  }
+  process.on("SIGINT", onInt);
+  brushRuns++;
+  let killed = false;
+  // The ends of the pipes, which ShlJS closes (net.Socket of a file
+  // descriptor: a pipe, as the streams of a child).
+  const end = (fd) => (r.fds[fd] < 0 ? null : new Socket({ fd: r.fds[fd], readable: fd !== 0, writable: fd === 0 }));
+  const ended = r.done.then(
+    (status) => {
+      // -1: stopped, by kill or cut, or by Ctrl-C, which the addon saw (on
+      // Windows, ShlJS may not hear of it while brush waits for a child, S9
+      // in shima3/shljs#253).
+      if (status === -1 && killed) return { code: null, signal: "SIGTERM" };
+      if (status === -1 || (status === 130 && interrupts > 0)) return { interrupted: true };
+      return { code: status, signal: null };
+    },
+    (e) => ({ error: e.message }),
+  ).finally(() => {
+    brushRuns--;
+    process.off("SIGINT", onInt);
+  });
+  const kill = () => {
+    killed = true;
+    r.run.stop();
+  };
+  return { stdin: end(0), stdout: end(1), stderr: end(2), ended, kill, cut: kill };
+}
+const startRoom = (kind, where, text, vars, io) => (kind === "brushroom" ? brushChild(where, text, vars, io) : bashChild(where, text, vars, io));
+// The failure of a room as its ended gave it, or null.
+function roomFailure(kind, r, where) {
+  if (r.error) return new ShellError(r.error, { status: 1, ...where });
+  if (r.interrupted) return new ShellError(`${kind}: interrupted`, { status: 130, signal: "SIGINT", ...where });
+  if (r.signal) return new ShellError(`${kind}: killed by ${r.signal}`, { status: 128 + (constants.signals[r.signal] ?? 0), signal: r.signal, ...where });
+  if (r.code !== 0) return new ShellError(`${kind}: exit status ${r.code}`, { status: r.code, ...where });
+  return null;
+}
+
+export const bashroomPipe = (file, line, text, vars, fn) => roomPipe("bashroom", file, line, text, vars, fn);
+export const brushroomPipe = (file, line, text, vars, fn) => roomPipe("brushroom", file, line, text, vars, fn);
+async function roomPipe(kind, file, line, text, vars, fn) {
+  const where = { command: [kind, text], file, line };
+  if (typeof fn !== "function") throw new TypeError(`${file}:${line}: ${kind} ... |$ takes a function (input, output) => ..., not ${describe(fn)}`);
+  const child = await startRoom(kind, where, text, vars, [0, 1]);
   // A command that ends before it reads all: writing then fails (EPIPE),
   // which is no failure of f.
   child.stdin.on("error", () => {});
   try {
     await fn(child.stdout, child.stdin);
   } catch (e) {
-    child.kill("SIGTERM");
-    await ended;
+    child.kill();
+    await child.ended;
     throw e;
   }
   if (!child.stdin.writableEnded) child.stdin.end();
@@ -1610,13 +1701,16 @@ export async function bashroomPipe(file, line, text, vars, fn) {
   const out = child.stdout;
   if (!out.readableEnded && !out.destroyed && out.listenerCount("data") === 0 && out.readableFlowing !== true) out.destroy();
   const stopped = out.destroyed && !out.readableEnded;
-  const { code, signal } = await ended;
+  // brush is stopped too: its built-ins do not end by SIGPIPE, as they are
+  // in ShlJS (PLAN 5.54 stage 3).
+  if (stopped && kind === "brushroom") child.kill();
+  const r = await child.ended;
   // After f stopped reading, the status is not looked at: the command ends
   // by SIGPIPE, or, where Node.js joins it by a socket (Linux) or on
   // Windows, by a failure to write ("Connection reset by peer").
-  if (stopped) return;
-  if (signal) throw new ShellError(`bashroom: killed by ${signal}`, { status: 128 + (constants.signals[signal] ?? 0), signal, ...where });
-  if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
+  if (stopped && !r.interrupted) return;
+  const failure = roomFailure(kind, r, where);
+  if (failure) throw failure;
 }
 
 // `$ bashroom cmd ... <$ x >$ y 2>$ z` (PLAN 5.46): io has the values of the
@@ -1628,9 +1722,11 @@ export async function bashroomPipe(file, line, text, vars, fn) {
 // without bg, an output is read to its end, and given as a Readable. Run as
 // `|$` (5.45). fixed has the names of the constants (and imports) by fd,
 // which are not assigned.
-export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, vars = null) {
-  const where = { command: ["bashroom", text], file, line };
-  const bad = (message) => new TypeError(`${file}:${line}: bashroom: ${message}`);
+export const bashroomIO = (file, line, text, io, fixed = {}, bg = false, vars = null) => roomIO("bashroom", file, line, text, io, fixed, bg, vars);
+export const brushroomIO = (file, line, text, io, fixed = {}, bg = false, vars = null) => roomIO("brushroom", file, line, text, io, fixed, bg, vars);
+async function roomIO(kind, file, line, text, io, fixed, bg, vars) {
+  const where = { command: [kind, text], file, line };
+  const bad = (message) => new TypeError(`${file}:${line}: ${kind}: ${message}`);
   const sign = { 0: "<$", 1: ">$", 2: "2>$" };
   const fds = Object.keys(io).map(Number);
   const bytes = (x) => x instanceof Uint8Array;
@@ -1659,39 +1755,7 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, v
     if (io[fd] === undefined) throw bad(`${name} is a constant, and undefined; ${sign[fd]} puts a stream in it: declare it with let`);
     if (fd !== "0" && !(io[fd] instanceof DataStream || writableOnly(io[fd]))) throw bad(`${name} is a constant; ${sign[fd]} replaces a string, a Buffer or a Readable: declare it with let, or put a data stream or a Writable in it`);
   }
-  const bash = findBash();
-  if (!bash) throw new ShellError("bashroom: bash: command not found", { status: 127, ...where });
-  makeRoomDir();
-  const room = roomDir.replaceAll("\\", "/");
-  const dir = cwdStore.getStore() ? cwd() : null;
-  const env = childEnv({ env: { ...roomVars(vars), SHLJS_BASH: text, SHLJS_ROOM: room, SHLJS_PIPE: ROOM_PIPE } }, dir);
-  const child = spawn(bash, ["-c", "set -f;IFS=;eval $SHLJS_PIPE"], {
-    ...(dir === null ? {} : { cwd: dir }),
-    env: windows ? windowsEnv(env) : env,
-    stdio: [0, 1, 2].map((fd) => (fd in io ? "pipe" : "inherit")),
-    windowsHide: true,
-  });
-  const ended = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
-  // For cutChild: the bash runs until it exits.
-  const state = { running: true };
-  child.on("exit", () => { state.running = false; });
-  try {
-    await new Promise((resolve, reject) => {
-      child.once("spawn", resolve);
-      child.once("error", reject);
-    });
-  } catch (e) {
-    throw new ShellError(`bashroom: ${e.message}`, { status: e.code === "ENOENT" ? 127 : 126, ...where });
-  }
-  // A Writable went away (PLAN 5.51): the bash and the commands it started
-  // stop, as a stage before one that ended (5.38): the bash has no process
-  // group of its own, so they are found by descendants. On Windows, as 5.36.
-  const cutRoom = () => {
-    if (state.cut) return;
-    state.cut = true;
-    if (windows) stopTree(child);
-    else cutChild(child, state);
-  };
+  const child = await startRoom(kind, where, text, vars, fds);
   // Writing to a command that has ended fails (EPIPE): no failure.
   child.stdin?.on("error", () => {});
   const result = {};
@@ -1711,7 +1775,7 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, v
       tasks.push(bytesTo(s, x).then((st) => {
         if (!st) return;
         stopped = true;
-        cutRoom();
+        child.cut();
       }));
     } else if (x === undefined || isReadable(x)) {
       // With &, the stream of the child; without, the whole output.
@@ -1723,11 +1787,11 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, v
   }
   const finish = async () => {
     await Promise.all(tasks);
-    const { code, signal } = await ended;
+    const r = await child.ended;
     // The reader of a data stream stopped first: no failure (PLAN 3.8).
-    if (stopped) return;
-    if (signal) throw new ShellError(`bashroom: killed by ${signal}`, { status: 128 + (constants.signals[signal] ?? 0), signal, ...where });
-    if (code !== 0) throw new ShellError(`bashroom: exit status ${code}`, { status: code, ...where });
+    if (stopped && !r.interrupted) return;
+    const failure = roomFailure(kind, r, where);
+    if (failure) throw failure;
   };
   if (bg) {
     const entry = { error: null };
@@ -1744,46 +1808,10 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, v
 // environment are those of ShlJS (of the stage, PLAN 5.21) at each call.
 // The standard input, output and error are those of ShlJS. The shell runs
 // one text at a time: a call waits for the one before. A status other than
-// 0 is a failure.
+// 0 is a failure. With |$ and <$ >$ 2>$, brushroomPipe and brushroomIO.
 const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS";
-// The calls of brushroom that run or wait to run: brush.NAME is an error
-// while there are any (PLAN 5.54, decision 1).
-let brushRuns = 0;
 export async function brushroom(file, line, text) {
-  const where = { command: ["brushroom", text], file, line };
-  const brush = loadBrush();
-  if (!brush) throw new ShellError(`brushroom: ${NO_BRUSH}`, { status: 127, ...where });
-  const dir = cwd();
-  // On Windows, process.env has Path, which brush does not see as PATH
-  // (S9's review of shima3/shljs#251).
-  const env = Object.entries(childEnv({}, cwdStore.getStore() ? dir : null)).map(([k, v]) => [windows && k.toUpperCase() === "PATH" ? "PATH" : k, v]);
-  // Ctrl-C goes to the commands that brush runs, which are in the process
-  // group of ShlJS, and the rest of the text is left (brush itself would go
-  // on to the next command). A second Ctrl-C ends ShlJS: brush cannot be
-  // stopped in a loop of its own built-ins (while :; do :; done).
-  let interrupts = 0;
-  const onInt = () => {
-    brush.interrupt();
-    if (++interrupts < 2) return;
-    process.stderr.write("shljs: brushroom: interrupted twice; ShlJS ends\n");
-    process.exit(130);
-  };
-  process.on("SIGINT", onInt);
-  brushRuns++;
-  let status;
-  try {
-    status = await brush.run(text, dir, env);
-  } catch (e) {
-    throw new ShellError(e.message, { status: 1, ...where });
-  } finally {
-    brushRuns--;
-    process.off("SIGINT", onInt);
-  }
-  if (status === 0) return;
-  // -1: the addon saw Ctrl-C (on Windows, ShlJS may not hear of it while
-  // brush waits for a child, S9 in shima3/shljs#253).
-  if (status === -1 || (status === 130 && interrupts > 0)) throw new ShellError("brushroom: interrupted", { status: 130, signal: "SIGINT", ...where });
-  throw new ShellError(`brushroom: exit status ${status}`, { status, ...where });
+  await brushroomIO(file, line, text, {});
 }
 
 // brush (PLAN 5.54, stage 2): the variables of the shell of brushroom, as

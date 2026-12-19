@@ -684,9 +684,32 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     `brushroom: interrupted` (status 130); the shell stays. In a loop of
     the built-ins of brush (`while :; do :; done`), which Ctrl-C cannot
     stop, a second Ctrl-C ends ShlJS with 130.
-  - `|$`, `<$`, `>$`, `2>$`, `NAME=value` before `brushroom`, a `&` at
-    the end, and `brushroom` alone are errors; they are not made yet.
-    brushroom is not in the browser runtime.
+  - `$ brushroom cmd ... |$ f`, `$ brushroom cmd ... <$ x >$ y 2>$ z
+    [&]` and `NAME=value` before `brushroom` are as those of `bashroom`
+    above: the same values, the same failures, and the line returns at
+    once with `&` (`$ wait` waits for it). The text runs in the same shell as
+    without them, and its variables stay; `NAME=value` is in the
+    environment of this text only.
+
+    ```js
+    let sorted = "";
+    $ Q=${q} brushroom grep -F -e "$Q" -- notes.txt | sort -u >$ sorted
+    $ brushroom for f in "${files[@]}"; do wc -l "$f"; done |$ (input) => {
+      for (const chunk of input) process.stdout.write(chunk);
+    }
+    ```
+
+    - When `f` stops reading before the end (or a `>$` Writable goes
+      away), the text is stopped, as by Ctrl-C, but with no failure. The
+      built-ins of brush are in ShlJS, and do not end by SIGPIPE: a loop
+      of them that writes (`while :; do echo y; done |$ f`) cannot be
+      stopped, as by Ctrl-C (above).
+    - While a text with `&` runs, `brush.NAME` is a `TypeError`, and a
+      later `brushroom` waits for it: `$ wait` first.
+    - These forms are not made on Windows yet (`brushroom: |$, <$, >$ and
+      2>$ are not made on this OS yet`, status 1); `NAME=value` alone is.
+  - `brushroom` alone is an error. brushroom is not in the browser
+    runtime.
   - The global name `brush` reads and writes the variables of the shell
     from JavaScript, between the runs of `brushroom`:
 
