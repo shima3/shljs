@@ -9,7 +9,7 @@ import { accessSync, closeSync, constants as fsConstants, createReadStream, crea
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { Socket } from "node:net";
+import { connect, Socket } from "node:net";
 import { Readable } from "node:stream";
 import { loadBrush } from "./brush.js";
 import { findHelper } from "./helper.js";
@@ -1644,8 +1644,18 @@ function brushChild(where, text, vars, io) {
   brushRuns++;
   let killed = false;
   // The ends of the pipes, which ShlJS closes (net.Socket of a file
-  // descriptor: a pipe, as the streams of a child).
-  const end = (fd) => (r.fds[fd] < 0 ? null : new Socket({ fd: r.fds[fd], readable: fd !== 0, writable: fd === 0 }));
+  // descriptor: a pipe, as the streams of a child). On Windows, named pipes
+  // that ShlJS connects to (S9, shima3/shljs#256): a connection is both
+  // ways, and the input of brush ends only when it is closed, so it is
+  // destroyed when its writing has finished.
+  const end = (fd) => {
+    if (r.names?.[fd]) {
+      const s = connect(r.names[fd]);
+      if (fd === 0) s.on("finish", () => s.destroy());
+      return s;
+    }
+    return r.fds[fd] < 0 ? null : new Socket({ fd: r.fds[fd], readable: fd !== 0, writable: fd === 0 });
+  };
   const ended = r.done.then(
     (status) => {
       // -1: stopped, by kill or cut, or by Ctrl-C, which the addon saw (on

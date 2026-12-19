@@ -2199,6 +2199,13 @@ console.log(brush.count);                  // "3"
   - アドオン：`start(text, cwd, env, extra, io)` を足した。`io` の fd ごとにパイプ（`std::io::pipe`）を作り、片方を brush の `ExecutionParameters::set_fd` に、もう片方のファイル記述子を ShlJS に返す。ShlJS はそれを `net.Socket({ fd })` にする（子のパイプと同じ扱い）。テキストが終わると brush の側を閉じるので、ShlJS は終わりを読める。`extra`（`NAME=value`）は、このテキストのあいだだけ export し、終わったら `env` に戻す。
   - 止め方：`start` が返す `BrushRun` の `stop()` で、そのテキストだけを止める（待っているものは、始めずに終わる）。`interrupt()`（Ctrl-C）は、走っているものを止める。`f` が throw したとき、`f` が読むのを途中でやめたとき、`>$` の Writable がなくなったときに `stop()` を呼ぶ。bash では子が SIGPIPE で終わるが、brush の組み込みは ShlJS の中にあり SIGPIPE で終わらないため。組み込みだけのループ（`while :; do echo y; done |$ f`）は、Ctrl-C と同じく止められない（REFERENCE.md 10 に書いた）。
   - Windows：パイプのファイル記述子を Node.js に渡す形は Unix だけで作った。Windows では、`|$`、`<$`、`>$`、`2>$` はエラー（`brushroom: |$, <$, >$ and 2>$ are not made on this OS yet`）。Windows の形（名前付きパイプなど）は S9 に頼む（S9 で起きて M1 で試せない問題は S9 が直す、2026-12-19 のユーザーの決めたこと）。`NAME=value` とつなぐものなしの形は Windows でも動く。
+  - Windows の形（2026-12-20、S9。ユーザーが、#256 のブランチから今始めることと、M4 がレビューすることを選んだ。shima3/shljs#256 の後の PR）：
+    1. ファイル記述子は Node.js に渡せない（Node.js の C ランタイムは別の表を持つ）。そこで、アドオンが名前付きパイプ（`\\.\pipe\shljs-brush-<pid>-<n>`、インスタンス一つ、`FILE_FLAG_FIRST_PIPE_INSTANCE`、リモートは断る）を作ってサーバー側を brush に渡し、`start` は `fds` の代わりに `names` で名前を返す。ShlJS は `net.connect(name)` でつなぐ。
+    2. brush は、テキストを走らせる前に、ShlJS がつなぐのを待つ（`ConnectNamedPipe`、シェルのスレッドで）。ShlJS は `start` が返るとすぐつなぐ。始める前に `stop()` されたテキストは待たない。
+    3. つないだものは両向きなので、brush の標準入力の側は、ShlJS が書き終えたとき（`finish`）に閉じる。閉じるまで brush は EOF を受けない。
+    4. ハンドルは継承できない形で作る。brush が外部コマンドに渡すときは、ファイルと同じく複製する。
+    5. ついでに、`start` で二つ目のパイプが作れなかったとき、一つ目の ShlJS の側のファイル記述子が閉じられずに残っていたのを直した（S9 のレビュー、#256）。
+    6. 確かめたこと（S9）：Windows で `test/brushroom.test.js` の段階 3 の二つが通る。手で、30 万バイトの `<$` と `>$`、組み込みのループの `>$`、`yes | head` の `|$` を途中でやめる形、cmd.exe の出力の `>$`、`>$` の付いた途中の Ctrl-C（3 回）。WSL（Linux）でもビルドし、12 のテストが全部通る。
   - テスト：変換（形とエラー）、`<$ >$ 2>$`（文字列、Buffer、Readable、データストリーム、`&` と `$ wait`、そのあいだの `brush.NAME` のエラー）、`NAME=value` がそのテキストだけであること、`|$`（読み書き、途中でやめた `yes`、`f` の throw）、失敗。Windows では入出力のテストを飛ばす。M1（macOS）で全部通った。Ctrl-C と `>$` は手で試した。
 
 ## 6. 決めていないこと

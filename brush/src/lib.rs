@@ -24,6 +24,8 @@ use napi_derive::napi;
 
 type Done = JsDeferred<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>;
 
+use pipes::Waiting;
+
 struct Job {
   text: String,
   cwd: String,
@@ -34,6 +36,9 @@ struct Job {
   // The ends of the pipes that the text gets as its standard input, output
   // and error (|$, <$, >$, 2>$); None for those of ShlJS.
   files: [Option<brush_core::openfiles::OpenFile>; 3],
+  // On Windows, the named pipes among files, which ShlJS connects to: the
+  // text waits for that before it runs.
+  connect: Vec<Waiting>,
   stop: Arc<Stop>,
   done: Done,
 }
@@ -127,7 +132,7 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Msg>> {
           while let Some(msg) = rx.recv().await {
             match msg {
               Msg::Run(job) => {
-                let r = run_job(&mut shell, &own, job.text, job.cwd, job.env, job.extra, job.files, job.stop).await;
+                let r = run_job(&mut shell, &own, job.text, job.cwd, job.env, job.extra, job.files, job.connect, job.stop).await;
                 match r {
                   Ok(status) => job.done.resolve(Box::new(move |_| Ok(status))),
                   Err(message) => job.done.reject(Error::from_reason(message)),
@@ -289,11 +294,17 @@ async fn run_job(
   env: Vec<(String, String)>,
   extra: Vec<(String, String)>,
   files: [Option<brush_core::openfiles::OpenFile>; 3],
+  connect: Vec<Waiting>,
   stop: Arc<Stop>,
 ) -> std::result::Result<i32, String> {
   // Stopped before it began (its BrushRun): the pipes are closed.
   if stop.stopped.load(Ordering::SeqCst) {
     return Ok(-1);
+  }
+  // The named pipes (Windows): ShlJS connects to them when start returns.
+  // files, which own them, live till the end of run_text.
+  for w in &connect {
+    pipes::wait(w)?;
   }
   let r = run_text(shell, own, &text, &cwd, &env, &extra, files, stop).await;
   // NAME=value before brushroom is for this text only.
@@ -565,54 +576,184 @@ fn new_stop() -> Arc<Stop> {
 #[napi]
 pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>) -> Result<Object<'a>> {
   let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
-  send(Job { text, cwd, env: pairs_of(env), extra: Vec::new(), files: [None, None, None], stop: new_stop(), done });
+  send(Job { text, cwd, env: pairs_of(env), extra: Vec::new(), files: [None, None, None], connect: Vec::new(), stop: new_stop(), done });
   Ok(promise)
 }
 
 /// As `run`, with extra (pairs, NAME=value before brushroom) in the
 /// environment of this text only, and pipes for the standard input, output
-/// and error whose io is true (PLAN 5.54 stage 3). Gives { done, fds, run }:
-/// done is the promise of the status (-1 when it was stopped), fds the file
+/// and error whose io is true (PLAN 5.54 stage 3). Gives
+/// { done, fds, names, run }: done is the promise of the status (-1 when it
+/// was stopped), and run the BrushRun. On Unix, fds are the file
 /// descriptors of the ends of the pipes that ShlJS has (the one it writes
-/// for 0, those it reads for 1 and 2; -1 where io is false), and run the
-/// BrushRun. The descriptors are ShlJS's to close.
+/// for 0, those it reads for 1 and 2; -1 where io is false), which are
+/// ShlJS's to close. On Windows, names are the names of named pipes, which
+/// ShlJS connects to ("" where io is false); fds are all -1.
 #[napi]
 pub fn start<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>, extra: Vec<Vec<String>>, io: Vec<bool>) -> Result<Object<'a>> {
   let mut files: [Option<brush_core::openfiles::OpenFile>; 3] = [None, None, None];
-  let mut fds = vec![-1i64; 3];
+  let mut ours: Vec<Option<pipes::Ours>> = vec![None, None, None];
+  let mut connect = Vec::new();
   for fd in 0..3 {
     if !io.get(fd).copied().unwrap_or(false) {
       continue;
     }
-    let (theirs, ours) = pipe_end(fd == 0)?;
+    // On an error, the pipes made before it are closed as files and ours
+    // are dropped.
+    let (theirs, end, waiting) = pipes::make(fd)?;
     files[fd] = Some(theirs);
-    fds[fd] = ours;
+    ours[fd] = Some(end);
+    connect.extend(waiting);
   }
+  let fds: Vec<i64> = ours.iter_mut().map(|o| o.take().map_or(-1, pipes::Ours::into_fd)).collect();
+  let names: Vec<String> = (0..3).map(|fd| connect.iter().find(|w| w.fd == fd).map_or_else(String::new, |w| w.name.clone())).collect();
   let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
   let stop = new_stop();
   let handle = BrushRun { stop: stop.clone() };
-  send(Job { text, cwd, env: pairs_of(env), extra: pairs_of(extra), files, stop, done });
+  send(Job { text, cwd, env: pairs_of(env), extra: pairs_of(extra), files, connect, stop, done });
   let mut obj = Object::new(env_js)?;
   obj.set_named_property("done", promise)?;
   obj.set_named_property("fds", fds)?;
+  obj.set_named_property("names", names)?;
   obj.set_named_property("run", handle)?;
   Ok(obj)
 }
 
-// A pipe: the end that brush gets (the read end for its standard input,
-// input true, else the write end), and the file descriptor of the other.
+// The pipes of |$, <$, >$ and 2>$ (PLAN 5.54 stage 3). make(fd) gives the
+// end that brush gets (the read end for its standard input, fd 0, else the
+// write end), the other end for ShlJS (Ours), and, on Windows, the named
+// pipe that the text waits on before it runs (Waiting).
 #[cfg(unix)]
-fn pipe_end(input: bool) -> Result<(brush_core::openfiles::OpenFile, i64)> {
-  use std::os::fd::IntoRawFd;
-  let (reader, writer) = std::io::pipe().map_err(|e| Error::from_reason(format!("brushroom: a pipe: {e}")))?;
-  Ok(if input {
-    (reader.into(), i64::from(writer.into_raw_fd()))
-  } else {
-    (writer.into(), i64::from(reader.into_raw_fd()))
-  })
+mod pipes {
+  use napi::{Error, Result};
+  use std::os::fd::{IntoRawFd, OwnedFd};
+
+  // Closed when dropped, till into_fd gives it to ShlJS.
+  pub struct Ours(OwnedFd);
+
+  impl Ours {
+    pub fn into_fd(self) -> i64 {
+      i64::from(self.0.into_raw_fd())
+    }
+  }
+
+  pub struct Waiting {
+    pub fd: usize,
+    pub name: String,
+  }
+
+  pub fn make(fd: usize) -> Result<(brush_core::openfiles::OpenFile, Ours, Option<Waiting>)> {
+    let (reader, writer) = std::io::pipe().map_err(|e| Error::from_reason(format!("brushroom: a pipe: {e}")))?;
+    Ok(if fd == 0 {
+      (reader.into(), Ours(writer.into()), None)
+    } else {
+      (writer.into(), Ours(reader.into()), None)
+    })
+  }
+
+  pub fn wait(_: &Waiting) -> std::result::Result<(), String> {
+    Ok(())
+  }
 }
 
-#[cfg(not(unix))]
-fn pipe_end(_input: bool) -> Result<(brush_core::openfiles::OpenFile, i64)> {
-  Err(Error::from_reason("brushroom: |$, <$, >$ and 2>$ are not made on this OS yet"))
+// On Windows, a file descriptor cannot go to Node.js, whose C runtime has
+// its own: the addon makes a named pipe of one instance (the server end,
+// which brush gets), and ShlJS connects to it by its name with net.connect
+// (S9, shima3/shljs#256). The handle is not inherited; brush duplicates it
+// for an external command, as it does a file.
+#[cfg(windows)]
+mod pipes {
+  use napi::{Error, Result};
+  use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+  use std::sync::atomic::{AtomicU64, Ordering};
+
+  type Handle = *mut std::ffi::c_void;
+
+  #[link(name = "kernel32")]
+  extern "system" {
+    fn CreateNamedPipeW(name: *const u16, open_mode: u32, pipe_mode: u32, max_instances: u32, out_size: u32, in_size: u32, timeout: u32, security: *mut std::ffi::c_void) -> Handle;
+    fn ConnectNamedPipe(pipe: Handle, overlapped: *mut std::ffi::c_void) -> i32;
+  }
+
+  const PIPE_ACCESS_INBOUND: u32 = 0x1;
+  const PIPE_ACCESS_OUTBOUND: u32 = 0x2;
+  const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+  const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x8;
+  const ERROR_PIPE_CONNECTED: i32 = 535;
+  // The client connected and has closed already (ShlJS gave no input).
+  const ERROR_NO_DATA: i32 = 232;
+
+  static COUNT: AtomicU64 = AtomicU64::new(0);
+
+  pub struct Ours;
+
+  impl Ours {
+    pub fn into_fd(self) -> i64 {
+      -1
+    }
+  }
+
+  // The handle is owned by the OpenFile in the files of the Job, which
+  // lives longer than the wait.
+  pub struct Waiting {
+    pub fd: usize,
+    pub name: String,
+    handle: usize,
+  }
+
+  pub fn make(fd: usize) -> Result<(brush_core::openfiles::OpenFile, Ours, Option<Waiting>)> {
+    let name = format!(r"\\.\pipe\shljs-brush-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst));
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let access = if fd == 0 { PIPE_ACCESS_INBOUND } else { PIPE_ACCESS_OUTBOUND };
+    // SAFETY: wide is a NUL-terminated string; with no security attributes,
+    // the handle is not inherited.
+    let h = unsafe { CreateNamedPipeW(wide.as_ptr(), access | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_REJECT_REMOTE_CLIENTS, 1, 65536, 65536, 0, std::ptr::null_mut()) };
+    if h as isize == -1 {
+      return Err(Error::from_reason(format!("brushroom: a named pipe: {}", std::io::Error::last_os_error())));
+    }
+    // SAFETY: h is a handle that CreateNamedPipeW has just given.
+    let owned = unsafe { OwnedHandle::from_raw_handle(h) };
+    let handle = owned.as_raw_handle() as usize;
+    let file: brush_core::openfiles::OpenFile = if fd == 0 { std::io::PipeReader::from(owned).into() } else { std::io::PipeWriter::from(owned).into() };
+    Ok((file, Ours, Some(Waiting { fd, name, handle })))
+  }
+
+  // Waits for ShlJS to connect.
+  pub fn wait(w: &Waiting) -> std::result::Result<(), String> {
+    // SAFETY: the handle is open (see Waiting).
+    if unsafe { ConnectNamedPipe(w.handle as Handle, std::ptr::null_mut()) } != 0 {
+      return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    match e.raw_os_error() {
+      Some(ERROR_PIPE_CONNECTED) | Some(ERROR_NO_DATA) => Ok(()),
+      _ => Err(format!("brushroom: {}: {e}", w.name)),
+    }
+  }
+}
+
+#[cfg(not(any(unix, windows)))]
+mod pipes {
+  use napi::{Error, Result};
+
+  pub struct Ours;
+
+  impl Ours {
+    pub fn into_fd(self) -> i64 {
+      -1
+    }
+  }
+
+  pub struct Waiting {
+    pub fd: usize,
+    pub name: String,
+  }
+
+  pub fn make(_: usize) -> Result<(brush_core::openfiles::OpenFile, Ours, Option<Waiting>)> {
+    Err(Error::from_reason("brushroom: |$, <$, >$ and 2>$ are not made on this OS"))
+  }
+
+  pub fn wait(_: &Waiting) -> std::result::Result<(), String> {
+    Ok(())
+  }
 }

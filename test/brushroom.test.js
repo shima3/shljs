@@ -223,9 +223,9 @@ test("brushroom: a second Ctrl-C ends ShlJS in a loop of built-ins (PLAN 5.54)",
   assert.match(r.err, /brushroom: interrupted twice; ShlJS ends/);
 });
 
-// Stage 3: |$, <$ >$ 2>$ and NAME=value, as those of bashroom. Not made on
-// Windows yet.
-const skipIO = skip || (windows ? "|$, <$, >$ and 2>$ of brushroom are not made on Windows yet" : false);
+// Stage 3: |$, <$ >$ 2>$ and NAME=value, as those of bashroom. On Windows,
+// by named pipes (S9, shima3/shljs#256).
+const skipIO = skip;
 
 test("brushroom: <$ >$ 2>$ and NAME=value (PLAN 5.54, stage 3)", { skip: skipIO }, () => {
   const r = run([
