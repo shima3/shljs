@@ -103,19 +103,75 @@ test("brushroom: a status other than 0 is a failure, and the shell goes on (PLAN
   assert.match(r.stderr, /unterminated/);
 });
 
-test("brushroom: two at a time run one after the other (PLAN 5.54)", { skip }, () => {
+// An async function called at once into a variable is not waited for
+// (PLAN 5.47), so that two run at a time.
+test("brushroom: two at a time run one after the other, and brush.NAME is an error meanwhile (PLAN 5.54)", { skip }, () => {
   const r = run([
-    "const a = async () => {",
-    "  $ brushroom sleep 0.3; echo first",
-    "};",
-    "const b = async () => {",
-    "  $ brushroom echo second",
-    "};",
-    "await Promise.all([a(), b()]);",
+    "const a = (async () => {",
+    "  $ brushroom sleep 0.3; X=1; echo first",
+    "})();",
+    "const b = (async () => {",
+    '  $ brushroom echo "second $X"',
+    "})();",
+    "for (const f of [() => brush.X, () => { brush.Y = 1; }, () => delete brush.Y]) {",
+    "  try { f(); } catch (e) { console.log(e.constructor.name, e.message); }",
+    "}",
+    "await a;",
+    "await b;",
+    "console.log(brush.X);",
     "",
   ].join("\n"));
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(lines(r), ["first", "second"]);
+  const busy = "TypeError brush: a brushroom is running; await it first";
+  assert.deepEqual(lines(r), [busy, busy, busy, "first", "second 1", "1"]);
+});
+
+test("brush.NAME reads and writes the variables of the shell (PLAN 5.54, stage 2)", { skip }, () => {
+  const r = run([
+    'brush.files = ["a.txt", "b c.txt"];',
+    'brush.sparse = Object.assign([], { 0: "x", 5: "y" });',
+    "brush.n = 42;",
+    'brush.m = { k: "v", "a b": "c" };',
+    '$ brushroom echo "${#files[@]} ${files[1]} ${!sparse[@]} $n ${m[a b]}"; declare -A out=([p]=q); arr=(1 2); s=str; unset n; declare -x EX=1',
+    "console.log(JSON.stringify([brush.files, brush.sparse, brush.out, Object.getPrototypeOf(brush.out), brush.arr, brush.s, brush.n, brush.nothing, 's' in brush, 'n' in brush]));",
+    "delete brush.s;",
+    'console.log(brush.s, brush.EX, typeof brush.PATH);',
+    '$ brushroom echo "s=${s-unset}"; readonly RO=1',
+    "const tries = [",
+    '  () => { brush.PATH = "x"; }, () => delete brush.HOME, () => { brush["a-b"] = 1; }, () => brush["1x"],',
+    "  () => { brush.f = () => 1; }, () => { brush.o = { a: { b: 1 } }; }, () => { brush.a = [null]; }, () => { brush.d = new Date(0); },",
+    "  () => { brush.RO = 2; },",
+    "];",
+    "for (const f of tries) {",
+    "  try { f(); console.log('no error'); } catch (e) { console.log(e.constructor.name, e.message); }",
+    "}",
+    "{ const brush = 1; console.log(brush); }",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  const take = (name, what) => `TypeError brush: ${name} takes a string, a number, or an array or a plain object of strings and numbers, not ${what}`;
+  assert.deepEqual(lines(r), [
+    "2 b c.txt 0 5 42 c",
+    JSON.stringify([["a.txt", "b c.txt"], ["x", null, null, null, null, "y"], { p: "q" }, null, ["1", "2"], "str", null, null, true, false]),
+    "undefined 1 string",
+    "s=unset",
+    "TypeError brush: PATH is an environment variable, which ShlJS sets at each brushroom: write env.PATH",
+    "TypeError brush: HOME is an environment variable, which ShlJS sets at each brushroom: write env.HOME",
+    "TypeError brush: a-b is not a name of a variable of bash",
+    "TypeError brush: 1x is not a name of a variable of bash",
+    take("f", "a function"),
+    "TypeError brush: o: an array or a plain object for brush takes strings and numbers, not an object",
+    "TypeError brush: a: an array or a plain object for brush takes strings and numbers, not null",
+    take("d", "an object"),
+    "TypeError brush: RO is readonly in the shell",
+    "1",
+  ]);
+});
+
+test("brush.NAME without the addon: status 127 (PLAN 5.54, stage 2)", () => {
+  const r = run("try { brush.X; } catch (e) { console.log(e.status, e.message); }\n", { SHLJS_BRUSH: join(base, "none.node") });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^127 brush: the addon of brush is not there/);
 });
 
 // Ctrl-C, as a terminal sends it: SIGINT to the process group.

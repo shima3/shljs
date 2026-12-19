@@ -1745,10 +1745,14 @@ export async function bashroomIO(file, line, text, io, fixed = {}, bg = false, v
 // The standard input, output and error are those of ShlJS. The shell runs
 // one text at a time: a call waits for the one before. A status other than
 // 0 is a failure.
+const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS";
+// The calls of brushroom that run or wait to run: brush.NAME is an error
+// while there are any (PLAN 5.54, decision 1).
+let brushRuns = 0;
 export async function brushroom(file, line, text) {
   const where = { command: ["brushroom", text], file, line };
   const brush = loadBrush();
-  if (!brush) throw new ShellError("brushroom: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS", { status: 127, ...where });
+  if (!brush) throw new ShellError(`brushroom: ${NO_BRUSH}`, { status: 127, ...where });
   const dir = cwd();
   // On Windows, process.env has Path, which brush does not see as PATH
   // (S9's review of shima3/shljs#251).
@@ -1765,18 +1769,98 @@ export async function brushroom(file, line, text) {
     process.exit(130);
   };
   process.on("SIGINT", onInt);
+  brushRuns++;
   let status;
   try {
     status = await brush.run(text, dir, env);
   } catch (e) {
     throw new ShellError(e.message, { status: 1, ...where });
   } finally {
+    brushRuns--;
     process.off("SIGINT", onInt);
   }
   if (status === 0) return;
   if (status === 130 && interrupts > 0) throw new ShellError("brushroom: interrupted", { status, signal: "SIGINT", ...where });
   throw new ShellError(`brushroom: exit status ${status}`, { status, ...where });
 }
+
+// brush (PLAN 5.54, stage 2): the variables of the shell of brushroom, as
+// brush.NAME, between its runs. See REFERENCE.md 10.
+const BASH_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function brushVars(name) {
+  if (!BASH_NAME.test(name)) throw new TypeError(`brush: ${name} is not a name of a variable of bash`);
+  if (brushRuns > 0) throw new TypeError("brush: a brushroom is running; await it first");
+  const addon = loadBrush();
+  if (!addon) throw new ShellError(`brush: ${NO_BRUSH}`, { status: 127, command: ["brush", name] });
+  return addon;
+}
+const brushCall = (f) => {
+  try {
+    return f();
+  } catch (e) {
+    throw new TypeError(`brush: ${e.message}`);
+  }
+};
+const fromBrush = (v) => {
+  if (v == null) return undefined;
+  if (v.kind === "string") return v.value;
+  if (v.kind === "indexed") {
+    const a = [];
+    v.keys.forEach((k, i) => { a[Number(k)] = v.values[i]; });
+    return a;
+  }
+  const o = Object.create(null);
+  v.keys.forEach((k, i) => { o[k] = v.values[i]; });
+  return o;
+};
+const toBrush = (name, x) => {
+  const bad = () => new TypeError(`brush: ${name} takes a string, a number, or an array or a plain object of strings and numbers, not ${describe(x)}`);
+  const item = (v) => {
+    if (typeof v === "string") return v;
+    if (typeof v === "number") return String(v);
+    throw new TypeError(`brush: ${name}: an array or a plain object for brush takes strings and numbers, not ${describe(v)}`);
+  };
+  if (typeof x === "string" || typeof x === "number") return { kind: "string", value: item(x) };
+  if (Array.isArray(x)) {
+    const keys = Object.keys(x).filter((k) => /^(0|[1-9]\d*)$/.test(k));
+    return { kind: "indexed", keys, values: keys.map((k) => item(x[k])) };
+  }
+  const proto = x !== null && typeof x === "object" ? Object.getPrototypeOf(x) : undefined;
+  if (proto === Object.prototype || proto === null) {
+    const keys = Object.keys(x);
+    return { kind: "assoc", keys, values: keys.map((k) => item(x[k])) };
+  }
+  throw bad();
+};
+export const brush = new Proxy(Object.create(null), {
+  get(_, name) {
+    if (typeof name === "symbol") return undefined;
+    const addon = brushVars(name);
+    return fromBrush(brushCall(() => addon.get(name)));
+  },
+  set(_, name, value) {
+    if (typeof name === "symbol") throw new TypeError("brush: a symbol is not a name of a variable of bash");
+    const addon = brushVars(name);
+    const v = toBrush(name, value);
+    brushCall(() => addon.set(name, v));
+    return true;
+  },
+  deleteProperty(_, name) {
+    if (typeof name === "symbol") return true;
+    const addon = brushVars(name);
+    brushCall(() => addon.unset(name));
+    return true;
+  },
+  has(_, name) {
+    if (typeof name === "symbol") return false;
+    const addon = brushVars(name);
+    return brushCall(() => addon.get(name)) != null;
+  },
+  defineProperty() {
+    throw new TypeError("brush: write brush.NAME = value");
+  },
+});
+if (!("brush" in globalThis)) globalThis.brush = brush;
 
 // The input of a child from a string, bytes, or the values of an iterable,
 // a line each; then ends it. Stops when the child stops reading.
