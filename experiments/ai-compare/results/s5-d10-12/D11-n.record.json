@@ -1,0 +1,19 @@
+{
+  "bug": "D11",
+  "kind": "review",
+  "server": "server-linux.md",
+  "way": "n",
+  "dir": "/home/shima/ai-compare-runs/s5-d10-12/review/D11-n",
+  "date": "2026-12-19T04:37:20Z",
+  "node": "v24.24.0",
+  "shljs": "none",
+  "shljs_from": "npm",
+  "zx": "none",
+  "os": "Linux 6.18.58.1-microsoft-standard-WSL2",
+  "model": "",
+  "reference_sections": "none",
+  "emit": "no",
+  "missing": "",
+  "grep_of_path": "grep (GNU grep) 3.12",
+  "grep_of_bash": ""
+}
