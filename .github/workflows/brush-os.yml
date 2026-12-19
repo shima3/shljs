@@ -42,7 +42,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: brush-reg-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
+            brush/target
+          key: brush-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
       - run: npm ci
       - run: npm run build-brush
       # In Git Bash on Windows: the tests use sort, tr, head and yes, which
