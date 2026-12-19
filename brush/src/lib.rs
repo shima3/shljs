@@ -5,9 +5,11 @@
 // a tokio runtime; `run` sends it the text of a command and gives a promise
 // of its status. Its variables and functions stay from one call to the
 // next; its working directory and environment are made those of ShlJS at
-// each call (5.54, decisions 3 and 4).
+// each call (5.54, decisions 3 and 4). `get`, `set` and `unset` read and
+// write its variables between the runs (brush.NAME, 5.54 stage 2): they
+// wait for the thread, which is idle then, as ShlJS sees to.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,18 +31,42 @@ struct Job {
   done: Done,
 }
 
+// A variable as JavaScript gets and gives it: kind is "string" (value),
+// "indexed" or "assoc" (keys and values, the indices as strings).
+#[napi(object)]
+pub struct BrushValue {
+  pub kind: String,
+  pub value: Option<String>,
+  pub keys: Option<Vec<String>>,
+  pub values: Option<Vec<String>>,
+}
+
+// What to do with a variable: read it, write it, or unset it.
+enum VarOp {
+  Get,
+  Set(BrushValue),
+  Unset,
+}
+
+type VarReply = std::sync::mpsc::Sender<std::result::Result<Option<BrushValue>, String>>;
+
+enum Msg {
+  Run(Job),
+  Var(String, VarOp, VarReply),
+}
+
 // Set by SIGINT (Ctrl-C) or `interrupt` while a text runs.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 // The Notify of the text that runs, which `interrupt` wakes.
 static RUNNING: Mutex<Option<Arc<tokio::sync::Notify>>> = Mutex::new(None);
 
-static JOBS: OnceLock<Mutex<tokio::sync::mpsc::UnboundedSender<Job>>> = OnceLock::new();
+static JOBS: OnceLock<Mutex<tokio::sync::mpsc::UnboundedSender<Msg>>> = OnceLock::new();
 
 // The thread of the shell, started by the first call.
-fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
+fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Msg>> {
   JOBS.get_or_init(|| {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Job>();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Msg>();
     std::thread::Builder::new()
       .name("shljs-brush".into())
       .spawn(move || {
@@ -58,8 +84,13 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
             Ok(s) => s,
             Err(e) => {
               let message = format!("brushroom: the shell could not start: {e}");
-              while let Some(job) = rx.recv().await {
-                job.done.reject(Error::from_reason(message.clone()));
+              while let Some(msg) = rx.recv().await {
+                match msg {
+                  Msg::Run(job) => job.done.reject(Error::from_reason(message.clone())),
+                  Msg::Var(_, _, reply) => {
+                    let _ = reply.send(Err(message.clone()));
+                  }
+                }
               }
               return;
             }
@@ -74,11 +105,18 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
             .map(|(k, _)| key(k))
             .filter(|k| !inherited.contains(k) && k != "PWD" && k != "OLDPWD")
             .collect();
-          while let Some(job) = rx.recv().await {
-            let r = run_job(&mut shell, &own, &job.text, &job.cwd, &job.env).await;
-            match r {
-              Ok(status) => job.done.resolve(Box::new(move |_| Ok(status))),
-              Err(message) => job.done.reject(Error::from_reason(message)),
+          while let Some(msg) = rx.recv().await {
+            match msg {
+              Msg::Run(job) => {
+                let r = run_job(&mut shell, &own, &job.text, &job.cwd, &job.env).await;
+                match r {
+                  Ok(status) => job.done.resolve(Box::new(move |_| Ok(status))),
+                  Err(message) => job.done.reject(Error::from_reason(message)),
+                }
+              }
+              Msg::Var(name, op, reply) => {
+                let _ = reply.send(var_op(&mut shell, &name, op));
+              }
             }
           }
         });
@@ -86,6 +124,101 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Job>> {
       .expect("shljs-brush: a thread");
     Mutex::new(tx)
   })
+}
+
+// A value of brush as JavaScript gets it; None for a variable that is
+// declared but not set.
+fn to_js(shell: &Shell, value: &ShellValue) -> Option<BrushValue> {
+  let pairs = |keys: Vec<String>, values: Vec<String>, kind: &str| BrushValue {
+    kind: kind.into(),
+    value: None,
+    keys: Some(keys),
+    values: Some(values),
+  };
+  match value {
+    ShellValue::Unset(_) => None,
+    ShellValue::String(s) => Some(BrushValue { kind: "string".into(), value: Some(s.clone()), keys: None, values: None }),
+    ShellValue::IndexedArray(m) => Some(pairs(m.keys().map(|k| k.to_string()).collect(), m.values().cloned().collect(), "indexed")),
+    ShellValue::AssociativeArray(m) => Some(pairs(m.keys().cloned().collect(), m.values().cloned().collect(), "assoc")),
+    ShellValue::Dynamic { getter, .. } => match getter(shell) {
+      ShellValue::Dynamic { .. } => None,
+      v => to_js(shell, &v),
+    },
+  }
+}
+
+// Reads, writes or unsets the global variable name (brush.NAME): an
+// exported variable (an environment variable: ShlJS sets them at each run,
+// but for brush's own, such as HOME on Windows) and a readonly one are not
+// written or unset.
+fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Option<BrushValue>, String> {
+  if let VarOp::Get = op {
+    return Ok(shell.env_var(name).and_then(|v| to_js(shell, v.value())));
+  }
+  if let Some(var) = shell.env_var(name) {
+    if var.is_readonly() {
+      return Err(format!("{name} is readonly in the shell"));
+    }
+    if var.is_exported() {
+      return Err(format!("{name} is an environment variable of the shell: write env.{name}"));
+    }
+  }
+  match op {
+    VarOp::Get => unreachable!(),
+    VarOp::Unset => {
+      shell.env_mut().unset(name).map_err(|e| e.to_string())?;
+    }
+    VarOp::Set(v) => {
+      let keys = v.keys.unwrap_or_default();
+      let values = v.values.unwrap_or_default();
+      let value = match v.kind.as_str() {
+        "string" => ShellValue::String(v.value.unwrap_or_default()),
+        "indexed" => {
+          let mut m = BTreeMap::new();
+          for (k, x) in keys.into_iter().zip(values) {
+            let i: u64 = k.parse().map_err(|_| format!("{k} is not an index"))?;
+            m.insert(i, x);
+          }
+          ShellValue::IndexedArray(m)
+        }
+        "assoc" => ShellValue::AssociativeArray(keys.into_iter().zip(values).collect()),
+        k => return Err(format!("{k} is not a kind of value")),
+      };
+      shell.set_env_global(name, ShellVariable::new(value)).map_err(|e| e.to_string())?;
+    }
+  }
+  Ok(None)
+}
+
+// Sends a VarOp to the thread of the shell and waits for its answer.
+fn var(name: String, op: VarOp) -> Result<Option<BrushValue>> {
+  let (reply, answer) = std::sync::mpsc::channel();
+  let tx = jobs().lock().map_err(|_| Error::from_reason("the shell is gone"))?;
+  tx.send(Msg::Var(name, op, reply)).map_err(|_| Error::from_reason("the shell is gone"))?;
+  drop(tx);
+  match answer.recv() {
+    Ok(Ok(v)) => Ok(v),
+    Ok(Err(message)) => Err(Error::from_reason(message)),
+    Err(_) => Err(Error::from_reason("the shell is gone")),
+  }
+}
+
+/// Reads the variable name of the shell: undefined when it is not set.
+#[napi]
+pub fn get(name: String) -> Result<Option<BrushValue>> {
+  var(name, VarOp::Get)
+}
+
+/// Writes the global variable name of the shell.
+#[napi]
+pub fn set(name: String, value: BrushValue) -> Result<()> {
+  var(name, VarOp::Set(value)).map(|_| ())
+}
+
+/// Unsets the variable name of the shell.
+#[napi]
+pub fn unset(name: String) -> Result<()> {
+  var(name, VarOp::Unset).map(|_| ())
 }
 
 // A name of an environment variable as it is compared: on Windows, the
@@ -282,8 +415,10 @@ pub fn run<'a>(env_js: &'a Env, text: String, cwd: String, env: Vec<Vec<String>>
     .collect();
   let (done, promise) = env_js.create_deferred::<i32, Box<dyn FnOnce(Env) -> Result<i32> + Send>>()?;
   let tx = jobs().lock().map_err(|_| Error::from_reason("brushroom: the shell is gone"))?;
-  if let Err(e) = tx.send(Job { text, cwd, env: pairs, done }) {
-    e.0.done.reject(Error::from_reason("brushroom: the shell is gone"));
+  if let Err(e) = tx.send(Msg::Run(Job { text, cwd, env: pairs, done })) {
+    if let Msg::Run(job) = e.0 {
+      job.done.reject(Error::from_reason("brushroom: the shell is gone"));
+    }
   }
   Ok(promise)
 }

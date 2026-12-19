@@ -687,6 +687,34 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   - `|$`, `<$`, `>$`, `2>$`, `NAME=value` before `brushroom`, a `&` at
     the end, and `brushroom` alone are errors; they are not made yet.
     brushroom is not in the browser runtime.
+  - The global name `brush` reads and writes the variables of the shell
+    from JavaScript, between the runs of `brushroom`:
+
+    ```js
+    brush.files = ["a.txt", "b c.txt"];        // an indexed array
+    $ brushroom n=${#files[@]}; declare -A m=([k]=v)
+    brush.n;                                   // "2"
+    brush.m;                                   // { k: "v" }
+    delete brush.n;                            // as unset n
+    ```
+
+    - Read: a string is a string, an indexed array an array (an index
+      not set is a hole), an associative array an object with no
+      prototype, and a variable not set `undefined`.
+    - Write (`brush.NAME = value`): a global variable of the shell, not
+      exported. A string or a number becomes a string; an array of strings
+      and numbers an indexed array (a hole is an index not set); a plain
+      object of strings and numbers an associative array. Other values
+      are a `TypeError`, and so is a name that is not one of bash
+      (`[A-Za-z_][A-Za-z0-9_]*`), a readonly variable, and an exported
+      variable (an environment variable, which ShlJS sets at each run,
+      but for brush's own, such as `HOME` on Windows: write `env.NAME`). Numbers come back as strings.
+    - `delete brush.NAME` unsets it (an exported or readonly one is a
+      `TypeError`).
+    - While a `brushroom` runs (or waits to run), reading or writing is a
+      `TypeError` (`brush: a brushroom is running; await it first`).
+    - Without the addon, it fails as `brushroom` does (status 127). A name
+      `brush` that the script declares hides it, as `env` (5).
   - The addon is the package `@shima3/shljs-brush` (not published yet). In
     the clone of ShlJS, `npm run build-brush` builds it with cargo (about
     10 MB); without it, `brushroom` fails with status 127. `SHLJS_BRUSH`
