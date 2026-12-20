@@ -40,7 +40,7 @@ export function cargoEnv(found) {
 
 // How to put cargo in PATH, for this OS.
 export const pathHint = process.platform === "win32"
-  ? "open a new terminal, or add %USERPROFILE%\\.cargo\\bin to PATH"
+  ? `open a new terminal, or add ${process.env.CARGO_HOME ? join(process.env.CARGO_HOME, "bin") : "%USERPROFILE%\\.cargo\\bin"} to PATH`
   : `run . "$HOME/.cargo/env", and add that line to the startup file of your shell (~/.bash_profile for bash, ~/.zshenv for zsh)`;
 
 const builds = {
