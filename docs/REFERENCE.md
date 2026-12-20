@@ -742,8 +742,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     Linux on x64 and arm64 (glibc 2.35 or later), and Windows on x64, in
     one package for each (`@shima3/shljs-brush-darwin-arm64`, and so on),
     of which npm installs the one for the machine. Elsewhere (macOS on x64,
-    Linux with musl, Windows on arm64), `npm run build-brush` in the clone
-    of ShlJS builds it with cargo (about 10 MB). Without it, `brushroom`
+    Linux with musl, Windows on arm64), and to try the latest `brush/`,
+    `npm run build-brush` in the clone of ShlJS builds it with Rust's
+    cargo (about 10 MB; see 15 for where cargo is looked for). Without it, `brushroom`
     fails with status 127. `SHLJS_BRUSH` names the file of the addon to
     load instead.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
@@ -973,6 +974,12 @@ build it later:
 ```sh
 npm run build-helper
 ```
+
+`npm run build-helper` and `npm run build-brush` (10) look for cargo in
+`PATH`, then in the folder where rustup puts it (`$CARGO_HOME/bin`, or
+`~/.cargo/bin`), which a shell whose startup file does not read
+`~/.cargo/env` leaves out of `PATH`; they say so, and how to add it. With
+no cargo, they say how to get it, instead of `cargo: command not found`.
 
 The package on npm (published by publish.yml) has the helper built
 for macOS (arm64, x64) and Linux (x64, arm64), and builds nothing. On
