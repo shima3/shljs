@@ -736,15 +736,16 @@ between an external command and a Node.js stream given to `<` or `>` (6).
       `TypeError` (`brush: a brushroom is running; await it first`).
     - Without the addon, it fails as `brushroom` does (status 127). A name
       `brush` that the script declares hides it, as `env` (5).
-  - The addon is the package `@shima3/shljs-brush` (not published yet),
-    which ShlJS does not install: install it where ShlJS is (in the same
-    project, or both with `-g`). It has the addon built for macOS on arm64,
-    Linux on x64 and arm64 (glibc 2.35 or later), and Windows on x64, in
-    one package for each (`@shima3/shljs-brush-darwin-arm64`, and so on),
-    of which npm installs the one for the machine. Elsewhere (macOS on x64,
-    Linux with musl, Windows on arm64), and to try the latest `brush/`,
-    `npm run build-brush` in the clone of ShlJS builds it with Rust's
-    cargo (about 10 MB). Without it, `brushroom`
+  - The addon is the package `@shima3/shljs-brush` (on npm since
+    2026-12-20), which ShlJS does not install: install it where ShlJS is
+    (in the same project, or both with `-g`). It has the addon built for
+    macOS on arm64, Linux on x64 and arm64 (glibc 2.35 or later), and
+    Windows on x64, in one package for each
+    (`@shima3/shljs-brush-darwin-arm64`, and so on), of which npm installs
+    the one for the machine. Elsewhere (macOS on x64, Linux with musl,
+    Windows on arm64), and to try the latest `brush/`, `npm run
+    build-brush` in the clone of ShlJS builds it with Rust's cargo (about
+    10 MB). Without it, `brushroom`
     fails with status 127. `SHLJS_BRUSH` names the file of the addon to
     load instead.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
