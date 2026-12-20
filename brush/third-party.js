@@ -47,16 +47,39 @@ const out = [
   ...crates.map((p) => `| ${p.name} | ${p.version} | ${p.license ?? "(none)"} |`),
   "",
 ];
-// The texts of the licenses that offer neither MIT nor the Unlicense, as the
-// crates have them (LICENSE*, COPYING*, NOTICE*).
-const others = crates.filter((p) => !/\b(MIT|Unlicense)\b/.test(p.license ?? ""));
-if (others.length) out.push("## The licenses that are not MIT", "");
-for (const p of others) {
+// The texts of the licenses, as the crates have them, for the notices that
+// they ask to keep in every copy (S9's review of #260):
+// - A crate that offers the Unlicense: none (it asks for no notice).
+// - One that offers MIT, with no AND: its MIT text (LICENSE-MIT, else
+//   LICENSE or COPYING).
+// - Any other (no MIT, or an AND such as unicode-ident's
+//   "(MIT OR Apache-2.0) AND Unicode-3.0"): all its files of licenses and
+//   notices.
+// Crates with the same text share it.
+const any = /^(LICEN[CS]E|COPYING|NOTICE)/i;
+const mitFile = /^LICEN[CS]E[-_.]?MIT/i;
+const plain = /^(LICEN[CS]E|COPYING)(\.(md|txt))?$/i;
+const texts = new Map(); // text -> [{ crate, file }]
+const missing = [];
+for (const p of crates) {
+  const license = p.license ?? "";
+  if (/\bUnlicense\b/.test(license)) continue;
   const dir = join(p.manifest_path, "..");
-  const files = readdirSync(dir).filter((f) => /^(LICEN[CS]E|COPYING|NOTICE)/i.test(f)).sort();
-  out.push(`### ${p.name} ${p.version} (${p.license})`, "");
-  if (!files.length) out.push("(The crate has no file of its license.)", "");
-  for (const f of files) out.push(`${f}:`, "", "```", readFileSync(join(dir, f), "utf8").trim(), "```", "");
+  const all = readdirSync(dir).filter((f) => any.test(f)).sort();
+  let files = all;
+  if (/\bMIT\b/.test(license) && !/\bAND\b/.test(license)) {
+    files = all.filter((f) => mitFile.test(f));
+    if (!files.length) files = all.filter((f) => plain.test(f));
+  }
+  if (!files.length) missing.push(`${p.name} ${p.version}`);
+  for (const f of files) {
+    const text = readFileSync(join(dir, f), "utf8").trim();
+    if (!texts.has(text)) texts.set(text, []);
+    texts.get(text).push(`${p.name} ${p.version} (${f})`);
+  }
 }
+out.push("## The texts of the licenses", "", "The crates that offer the Unlicense are left out: it asks for no notice.", "");
+if (missing.length) out.push(`These crates have no file of the license they offer: ${missing.join(", ")}.`, "");
+for (const [text, from] of texts) out.push(`### ${from.join(", ")}`, "", "```", text, "```", "");
 writeFileSync(join(__dirname, "THIRD-PARTY.md"), out.join("\n"));
 console.log(`brush/THIRD-PARTY.md: ${crates.length} crates`);

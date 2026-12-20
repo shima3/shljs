@@ -29,7 +29,8 @@ function dlopen(file) {
 const next = join(__dirname, "shljs-brush.node");
 const lib = { darwin: "libshljs_brush.dylib", win32: "shljs_brush.dll" }[process.platform] ?? "libshljs_brush.so";
 const built = join(__dirname, "target", "release", lib);
-const name = osPackage() && `@shima3/shljs-brush-${osPackage()}`;
+const os = osPackage();
+const name = os && `@shima3/shljs-brush-${os}`;
 
 if (existsSync(next)) {
   module.exports = dlopen(next);
