@@ -221,7 +221,22 @@ test("brushroom: Ctrl-C stops the text, the shell stays, and Ctrl-C when idle en
     "",
   ].join("\n"), 2);
   assert.equal(r.signal, "SIGINT", r.err);
-  assert.deepEqual(r.out.trim().split("\n"), ["READY", "130 SIGINT brushroom: interrupted", "L=outer"]);
+  assert.deepEqual(r.out.trim().split("\n"), ["READY", "130 SIGINT brushroom: interrupted", "L=outer"], "ERR<<" + r.err + ">>");
+});
+
+// The handler of SIGINT may run after brush has seen its child end: a child
+// that SIGINT ended counts as Ctrl-C (shima3/shljs#264). No terminal here:
+// the child gets its SIGINT from itself, and ShlJS gets none.
+test("brushroom: a command that SIGINT ends stops the text (PLAN 5.54, #264)", { skip: skip || (windows && "Unix only") }, () => {
+  const r = run([
+    "try {",
+    "  $ brushroom echo before; sh -c 'kill -INT $$'; echo not-here",
+    "} catch (e) { console.log(e.status, e.message); }",
+    "$ brushroom echo after",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(r), ["before", "130 brushroom: interrupted", "after"]);
 });
 
 test("brushroom: a second Ctrl-C ends ShlJS in a loop of built-ins (PLAN 5.54)", { skip: skip || (windows && "no SIGINT to a process group on Windows") }, async () => {
