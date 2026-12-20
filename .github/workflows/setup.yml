@@ -1,0 +1,67 @@
+# CI of setup.sh (docs/PLAN-ja.md 5.55), the one command after a clone: on
+# the three OSes as the runners are, and on Linux with no cargo (out of
+# PATH and of ~/.cargo/bin), where brushroom gets the addon from npm. So
+# that the steps a newcomer runs do not break unseen.
+name: setup
+
+on:
+  pull_request:
+    paths:
+      - "setup.sh"
+      - "package.json"
+      - "package-lock.json"
+      - "helper/**"
+      - "brush/**"
+      - "src/brush.js"
+      - "src/helper.js"
+      - ".github/workflows/setup.yml"
+  push:
+    branches: [main]
+    paths:
+      - "setup.sh"
+      - "package.json"
+      - "package-lock.json"
+      - "helper/**"
+      - "brush/**"
+      - "src/brush.js"
+      - "src/helper.js"
+      - ".github/workflows/setup.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  setup:
+    name: setup.sh, ${{ matrix.os }}${{ matrix.nocargo && ', no cargo' || '' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, want: "built" }
+          - { os: ubuntu-24.04, nocargo: true, want: "from npm" }
+          - { os: macos-latest, want: "built" }
+          - { os: windows-latest, want: "built" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - if: matrix.nocargo
+        run: |
+          echo "CARGO_HOME=/nonexistent" >> "$GITHUB_ENV"
+          echo "PATH=$(echo "$PATH" | tr ':' '\n' | grep -v cargo | paste -sd:)" >> "$GITHUB_ENV"
+      - name: sh setup.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          sh setup.sh | tee out.txt
+          grep -q "ShlJS        works" out.txt
+          grep -q "brushroom    works.*${{ matrix.want }}" out.txt
+      - if: failure()
+        shell: bash
+        run: tail -n 50 setup.log

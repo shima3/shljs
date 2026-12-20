@@ -2,3 +2,4 @@ node_modules/
 test/scripts/*.tmp
 examples/board/data/
 examples/board-node/data/
+setup.log

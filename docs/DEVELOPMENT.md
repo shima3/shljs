@@ -6,7 +6,22 @@ ShlJS, see the [README](../README.md). How the machines of the project work
 together (pull requests, the `wait-` labels, merging) is in
 [CLAUDE.md](../CLAUDE.md) and in docs/dev/CONTRIBUTING.md of shima3/conma.
 
-## Install from a clone
+## Start
+
+```sh
+git clone https://github.com/shima3/shljs.git
+cd shljs
+sh setup.sh
+```
+
+`setup.sh` needs Node.js 22.15 or later; when there is none, it says where
+to get it. It does the rest and says at the end what works (ShlJS,
+brushroom, job control) and what to do next. Rust's cargo is not needed,
+but with it `setup.sh` builds the helper of job control and the latest
+addon of brushroom. On Windows, run it in Git Bash. The rest of this file
+is for when something does not work, or to do the steps by hand.
+
+## Install from a clone by hand
 
 ShlJS needs Node.js 22.15 or later (`engines` in package.json); CI tests
 22.15, 24 and 26. Install Node.js with nvm or another version manager: it

@@ -2253,6 +2253,19 @@ console.log(brush.count);                  // "3"
   - 公開（2026-12-20、ユーザー）：main（645a1b7）で M1 が `brush-release` を走らせ、ユーザーがアーティファクトの五つを手で公開した（0.1.0）。この Mac の npm はログインしていなかったので、初めは `E404`（PUT）で失敗し、`npm login` の後に通った。公開のたびに 2FA の確認がある。npm は四つの OS のパッケージに `0.0.0-stage` というバージョンも付けた（M1 は作っていない。`latest` は 0.1.0）。
   - cargo の探し方（2026-12-20、M1）：bash では `~/.cargo/env` が読まれず、`npm run build-brush` が `cargo: command not found` になった（M1）。`helper/cargo.js` が、`PATH` になければ `~/.cargo/bin` で探し、どちらにもなければ入れ方を言う。`build-helper`、`build-brush`、`helper/postinstall.js` が使う。ドキュメントには書かない（ユーザー：書いたとおりにして失敗するとやる気をなくし、ドキュメントが長いと読む気をなくす）。
 
+### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
+
+- ねらい（ユーザー）：ShlJS の開発に加わるかをまだ決めていない人が、cargo や npm が要ることを知らずにドキュメントのとおりに入れ始め、途中のエラーでやめてしまうことを避ける。ドキュメントが長いと読まれない（ユーザー）。
+- 形：クローンの後は `sh setup.sh` だけ。スクリプトが環境を見て、できることをし、最後に何が使えるかを短く言う。
+  1. 要るもの：Node.js 22.15 以上と npm。なければ、何を入れるか（URL）を一つ言って終わる（状態 1）。ここだけが失敗になる。
+  2. `npm ci`。
+  3. あれば使うもの：cargo（`helper/cargo.js` と同じく、`PATH` か `~/.cargo/bin`）。あれば helper（macOS と Linux）と brushroom のアドオンをビルドする。なければ、またはビルドが失敗したら、brushroom は npm のアドオン（`npm install --no-save @shima3/shljs-brush`）にし、helper はなしで進む。失敗にはしない。cargo の出力は `setup.log` に入れ、失敗したときだけそれを言う。
+  4. 最後に、ShlJS、brushroom、ジョブ制御が使えるか（どこから来たか、ないときは何をすれば使えるか）と、次にすること（`node bin/shljs.js`、`npm test`）を短く言う。`node bin/shljs.js` で `$ echo` と `$ brushroom echo` を走らせて確かめる。
+- `npm install -g .` はしない（npm のグローバルのフォルダが root のものだと `sudo` が要る。DEVELOPMENT.md の Linux）。使いたい人には、最後にそう言う。
+- sh で書く（macOS の bash 3.2 の sh、Ubuntu の dash、Windows の Git Bash）。Windows は Git Bash で `sh setup.sh`（Git を入れると Git Bash も入る）。
+- CI：`setup.sh` を三つの OS で走らせる。Linux では cargo を `PATH` からも `~/.cargo/bin` からも隠した形でも走らせ、npm のアドオンになることを見る。手順が知らないうちに古くなり、初めての人の手元で壊れるのを防ぐため。
+- DEVELOPMENT.md：初めに `git clone` と `sh setup.sh` だけを書き、今の説明（Node.js の入れ方、helper、OS ごとの注意）は、その後の困ったときに読むところにする。README の開発の行も同じ。
+
 ## 6. 決めていないこと
 
 
