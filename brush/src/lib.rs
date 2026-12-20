@@ -390,11 +390,17 @@ async fn run_text(
   // Ctrl-C drops the run, as bash leaves the rest of a script after a
   // command that SIGINT ended; brush leaves the functions and scopes it
   // entered when its future is dropped. brush itself would go on to the
-  // next command at once, when the child ends: the flag, which the handler
-  // of SIGINT sets before that, is looked at first whenever the run wakes.
+  // next command at once, when the child ends; this is looked at first
+  // whenever the run wakes. The flag may not be set yet then: the handler of
+  // SIGINT runs on any thread of the process, which may run later than this
+  // one (shima3/shljs#264). So, as bash does, a child that SIGINT ended
+  // counts as Ctrl-C too: it is looked at before brush reaps it.
   let mut notified = Box::pin(stop.notify.notified());
   let interrupted = std::future::poll_fn(|cx| {
     if INTERRUPTED.load(Ordering::SeqCst) || stop.stopped.load(Ordering::SeqCst) || notified.as_mut().poll(cx).is_ready() {
+      Poll::Ready(())
+    } else if sigint::child_ended_by_it() {
+      INTERRUPTED.store(true, Ordering::SeqCst);
       Poll::Ready(())
     } else {
       Poll::Pending
@@ -443,6 +449,17 @@ mod sigint {
       if f == libc::SIG_DFL || f == libc::SIG_IGN {
         return;
       }
+      // A handler that is to run once (SA_RESETHAND, as the one with which
+      // Node.js ends on SIGINT when nothing listens to it): the default
+      // action comes back first, as the system would do, so that its raise
+      // ends the process instead of coming back here (shima3/shljs#264).
+      if prev.sa_flags & libc::SA_RESETHAND != 0 {
+        unsafe {
+          let mut dfl: libc::sigaction = std::mem::zeroed();
+          dfl.sa_sigaction = libc::SIG_DFL;
+          libc::sigaction(libc::SIGINT, &dfl, std::ptr::null_mut());
+        }
+      }
       unsafe {
         if prev.sa_flags & libc::SA_SIGINFO != 0 {
           let f: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) = std::mem::transmute(f);
@@ -476,6 +493,19 @@ mod sigint {
       unsafe {
         libc::sigaction(libc::SIGINT, &old, std::ptr::null_mut());
       }
+    }
+  }
+
+  // Whether a child of the process has ended by SIGINT and is not reaped
+  // yet: it is looked at without reaping it (WNOWAIT), so brush still gets
+  // its status.
+  pub fn child_ended_by_it() -> bool {
+    unsafe {
+      let mut info: libc::siginfo_t = std::mem::zeroed();
+      if libc::waitid(libc::P_ALL, 0, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) != 0 {
+        return false;
+      }
+      info.si_pid() != 0 && (info.si_code == libc::CLD_KILLED || info.si_code == libc::CLD_DUMPED) && info.si_status() == libc::SIGINT
     }
   }
 }
@@ -529,6 +559,11 @@ mod sigint {
       }
     }
   }
+
+  // The handler runs before the child ends (above).
+  pub fn child_ended_by_it() -> bool {
+    false
+  }
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -538,6 +573,9 @@ mod sigint {
     None
   }
   pub fn restore(_: Option<Saved>) {}
+  pub fn child_ended_by_it() -> bool {
+    false
+  }
 }
 
 /// Stops the text that runs (on Ctrl-C): its call gives -1.

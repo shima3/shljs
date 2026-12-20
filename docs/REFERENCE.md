@@ -681,7 +681,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     another runs waits for it.
   - Ctrl-C stops the text: the command that runs gets SIGINT, as from a
     terminal, the rest of the text is left, and the line throws
-    `brushroom: interrupted` (status 130); the shell stays. In a loop of
+    `brushroom: interrupted` (status 130); the shell stays. On macOS and
+    Linux, a command that SIGINT ends stops the text so too, also when
+    the SIGINT came from elsewhere (`kill -INT`). In a loop of
     the built-ins of brush (`while :; do :; done`), which Ctrl-C cannot
     stop, a second Ctrl-C ends ShlJS with 130.
   - `$ brushroom cmd ... |$ f`, `$ brushroom cmd ... <$ x >$ y 2>$ z

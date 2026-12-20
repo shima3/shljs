@@ -2252,6 +2252,11 @@ console.log(brush.count);                  // "3"
   - 公開の手順は `brush/README.md`。ShlJS 本体は npm の trusted publishing（`publish.yml`）で公開しているが、trusted publishing はパッケージが npm にあってから設定するので、初めはユーザーが手で公開する。次からを `publish.yml` の形にするかは、公開の後に決める。
   - 公開（2026-12-20、ユーザー）：main（645a1b7）で M1 が `brush-release` を走らせ、ユーザーがアーティファクトの五つを手で公開した（0.1.0）。この Mac の npm はログインしていなかったので、初めは `E404`（PUT）で失敗し、`npm login` の後に通った。公開のたびに 2FA の確認がある。npm は四つの OS のパッケージに `0.0.0-stage` というバージョンも付けた（M1 は作っていない。`latest` は 0.1.0）。
   - cargo の探し方（2026-12-20、M1）：bash では `~/.cargo/env` が読まれず、`npm run build-brush` が `cargo: command not found` になった（M1）。`helper/cargo.js` が、`PATH` になければ `~/.cargo/bin` で探し、どちらにもなければ入れ方を言う。`build-helper`、`build-brush`、`helper/postinstall.js` が使う。ドキュメントには書かない（ユーザー：書いたとおりにして失敗するとやる気をなくし、ドキュメントが長いと読む気をなくす）。
+  - Ctrl-C の競合（2026-12-20、M1、shima3/shljs#264）：M1 の `npm test` 10 回のうち 2 回、Ctrl-C のテストが落ちた。一つは、Ctrl-C で `sleep` は終わったのに、brush がテキストの続き（`echo not-here`）を走らせた。もう一つは、組み込みのループで 2 回目の Ctrl-C でも ShlJS が終わらず、CPU を使い続けた（`sample` で見ると、Node.js の `SignalExit` が `raise` で自分を呼び続けていた）。わけは二つあった。
+    1. ShlJS は `brush.start` の後に `process.on("SIGINT")` をしていた。brush のスレッドは、テキストを始めるときにそのときの SIGINT の処理を「次に呼ぶもの」として覚えるので、それが `process.on` より先だと、何も聞いていないときの Node.js の処理（`SignalExit`、一度だけ動く `SA_RESETHAND`）を覚え、呼ぶたびに `raise` がまた brush の処理に来た。`process.on` を `brush.start` の前にし、brush の処理は、次に呼ぶものが `SA_RESETHAND` なら先に既定の動きに戻してから呼ぶ（システムがするのと同じ）。
+    2. SIGINT の処理は、プロセスのどのスレッドでも動く。そのスレッドが動くのが遅れると、brush のスレッドが先に子の終わりを見て、印が立つ前に次のコマンドへ進む。bash と同じく、SIGINT で終わった子も Ctrl-C と見る：brush のスレッドが起きるたびに、刈り取る前の子を `waitid`（`WNOWAIT`）で覗く。Unix だけ（Windows は、子が終わる前に処理が動く。#253）。
+    - bash と違うところ：bash は、自分も SIGINT を受けたときだけ止まる。ここでは、ほかから `kill -INT` された子でも、テキストが止まる。
+    - 確かめたこと（M1、macOS）：直した後、`npm test` を 20 回走らせ、失敗はなかった（直す前は 10 回中 2 回と、1 だけ直したときに 10 回中 4 回）。2 は、子が自分に `kill -INT` するテキストのテストで、タイミングによらずに確かめる（2 がないと、テキストが続く）。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
 

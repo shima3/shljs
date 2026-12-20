@@ -1634,13 +1634,21 @@ function brushChild(where, text, vars, io) {
     process.stderr.write("shljs: brushroom: interrupted twice; ShlJS ends\n");
     process.exit(130);
   };
+  // Listened to before the text starts: the shell thread of brush, when it
+  // begins the text, takes the handler of SIGINT that is there as the one to
+  // go on to, and that must be the one of Node.js that calls onInt. Listened
+  // to after start, the handler of Node.js might be put after brush's, which
+  // then no longer hears Ctrl-C (and brush goes on with the text), or brush
+  // might go on to the handler that ends Node.js (once), over and over
+  // (shima3/shljs#264).
+  process.on("SIGINT", onInt);
   let r;
   try {
     r = brush.start(text, dir, brushEnv(dir), Object.entries(roomVars(vars)), [0, 1, 2].map((fd) => io.includes(fd)));
   } catch (e) {
+    process.off("SIGINT", onInt);
     throw new ShellError(e.message, { status: 1, ...where });
   }
-  process.on("SIGINT", onInt);
   brushRuns++;
   let killed = false;
   // An error in connecting to a named pipe (Windows): the text is stopped,
