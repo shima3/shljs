@@ -115,7 +115,7 @@ Job control (Ctrl-Z, `jobs`, `fg`, `bg`) on macOS and Linux needs the helper. If
 - the browser runtime and its server (17);
 - the editors and the benchmarks (18, 19).
 
-The plan, the design and the reasons are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese). How to work on ShlJS from a clone (install, the helper, the tests) is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+The plan, the design and the reasons are in [docs/PLAN-ja.md](docs/PLAN-ja.md) (Japanese). To work on ShlJS, clone it and run `sh setup.sh`; more in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## License
 
