@@ -33,8 +33,8 @@
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"bin/**\" --test-coverage-include=\"src/**\" --test-coverage-include=\"lib/**\" --enable-source-maps \"test/*.test.js\"",
-    "build-helper": "cargo build --release --manifest-path helper/Cargo.toml",
-    "build-brush": "cd brush && cargo build --release",
+    "build-helper": "node helper/cargo.js helper",
+    "build-brush": "node helper/cargo.js brush",
     "postinstall": "node helper/postinstall.js"
   },
   "license": "MIT",

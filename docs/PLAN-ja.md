@@ -2251,6 +2251,7 @@ console.log(brush.count);                  // "3"
     - OS のパッケージは公開されるまで npm にないので、入れるときは `--omit=optional` にし、その OS のものをファイルで入れる。
   - 公開の手順は `brush/README.md`。ShlJS 本体は npm の trusted publishing（`publish.yml`）で公開しているが、trusted publishing はパッケージが npm にあってから設定するので、初めはユーザーが手で公開する。次からを `publish.yml` の形にするかは、公開の後に決める。
   - 公開（2026-12-20、ユーザー）：main（645a1b7）で M1 が `brush-release` を走らせ、ユーザーがアーティファクトの五つを手で公開した（0.1.0）。この Mac の npm はログインしていなかったので、初めは `E404`（PUT）で失敗し、`npm login` の後に通った。公開のたびに 2FA の確認がある。npm は四つの OS のパッケージに `0.0.0-stage` というバージョンも付けた（M1 は作っていない。`latest` は 0.1.0）。
+  - cargo の探し方（2026-12-20、M1）：bash では `~/.cargo/env` が読まれず、`npm run build-brush` が `cargo: command not found` になった（M1）。`helper/cargo.js` が、`PATH` になければ `~/.cargo/bin` で探し、どちらにもなければ入れ方を言う。`build-helper`、`build-brush`、`helper/postinstall.js` が使う。ドキュメントには書かない（ユーザー：書いたとおりにして失敗するとやる気をなくし、ドキュメントが長いと読む気をなくす）。
 
 ## 6. 決めていないこと
 
