@@ -8,6 +8,19 @@
     "directory": "brush"
   },
   "main": "index.cjs",
-  "license": "MIT",
-  "private": true
+  "files": [
+    "index.cjs",
+    "THIRD-PARTY.md",
+    "README.md"
+  ],
+  "optionalDependencies": {
+    "@shima3/shljs-brush-darwin-arm64": "0.1.0",
+    "@shima3/shljs-brush-linux-x64-gnu": "0.1.0",
+    "@shima3/shljs-brush-linux-arm64-gnu": "0.1.0",
+    "@shima3/shljs-brush-win32-x64-msvc": "0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT"
 }

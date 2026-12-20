@@ -1,0 +1,129 @@
+# The npm packages of brushroom (docs/PLAN-ja.md 5.54, stage 4): builds the
+# addon for the four OSes, makes @shima3/shljs-brush and its four packages
+# of the OSes with brush/pack.js and npm pack, installs each with ShlJS on
+# its OS and runs a brushroom there. The artifact brush-packages has the
+# five .tgz files, which the user publishes by hand (brush/README.md). It
+# publishes nothing and has no token.
+#
+# Run it by hand (Run workflow) to make the packages; it also runs on pull
+# requests that change how they are made. The actions are pinned by commit
+# hashes, as in publish.yml and helpers.yml: they build what is published.
+name: brush-release
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "brush/pack.js"
+      - "brush/package.json"
+      - "brush/index.cjs"
+      - "brush/.cargo/**"
+      - ".github/workflows/brush-release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: darwin-arm64, os: macos-latest, lib: libshljs_brush.dylib }
+          # The oldest Ubuntu of GitHub: the addon needs the glibc it is
+          # built with, or a later one (S9's review of #258).
+          - { name: linux-x64-gnu, os: ubuntu-22.04, lib: libshljs_brush.so }
+          - { name: linux-arm64-gnu, os: ubuntu-22.04-arm, lib: libshljs_brush.so }
+          - { name: win32-x64-msvc, os: windows-latest, lib: shljs_brush.dll }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+      - run: npm run build-brush
+      - name: the glibc that it needs (Linux), no VCRUNTIME140.dll (Windows)
+        run: |
+          lib=brush/target/release/${{ matrix.lib }}
+          ls -l "$lib"
+          if [ "$RUNNER_OS" = Linux ]; then
+            need=$(objdump -T "$lib" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "needs $need"
+            test "$(printf '%s\n' "$need" GLIBC_2.35 | sort -V | tail -1)" = GLIBC_2.35
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            ! grep -qa VCRUNTIME140 "$lib"
+          fi
+      # $T: RUNNER_TEMP, as Git Bash writes it on Windows (no backslashes,
+      # for the globs).
+      - name: the packages
+        run: |
+          T=$(cd "$RUNNER_TEMP" && pwd)
+          mkdir -p "$T/out" "$T/tgz"
+          node brush/pack.js main "$T/out"
+          node brush/pack.js ${{ matrix.name }} brush/target/release/${{ matrix.lib }} "$T/out"
+          for d in "$T"/out/*; do (cd "$d" && npm pack --pack-destination ../../tgz); done
+          npm pack --pack-destination "$T/tgz"
+          ls -l "$T/tgz"
+      # The four packages of the OSes are not on npm until they are
+      # published: --omit=optional, and the one of this OS by its file.
+      - name: install them with ShlJS, and run a brushroom
+        run: |
+          T=$(cd "$RUNNER_TEMP" && pwd)
+          mkdir "$T/app"
+          cd "$T/app"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --omit=optional ../tgz/*.tgz
+          ls node_modules/@shima3
+          test ! -e node_modules/@shima3/shljs/brush
+          printf '%s\n' '$ brushroom x=1; echo "brush $((x + 1))"' 'brush.y = "z"' 'console.log(brush.y)' > t.shljs
+          out=$(node node_modules/@shima3/shljs/bin/shljs.js t.shljs)
+          echo "$out"
+          test "$out" = "$(printf 'brush 2\nz')"
+      # The tests import src/ of the checkout, which needs its dependencies;
+      # the helper of job control is not needed (--ignore-scripts).
+      - name: the tests of brushroom with the packaged addon
+        run: |
+          npm ci --ignore-scripts
+          node --test test/brushroom.test.js
+        env:
+          SHLJS_BRUSH: ${{ runner.temp }}/out/shljs-brush-${{ matrix.name }}/shljs-brush.node
+          SHLJS_BRUSH_REQUIRED: "1"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: brush-${{ matrix.name }}
+          path: ${{ runner.temp }}/tgz/shima3-shljs-brush-${{ matrix.name }}-*.tgz
+          if-no-files-found: error
+
+  packages:
+    name: the five packages
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: brush-*
+          path: tgz
+          merge-multiple: true
+      - run: |
+          node brush/pack.js main out
+          (cd out/shljs-brush && npm pack --pack-destination ../../tgz)
+          ls -l tgz
+          test $(ls tgz/*.tgz | wc -l) -eq 5
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: brush-packages
+          path: tgz/*.tgz
+          if-no-files-found: error
