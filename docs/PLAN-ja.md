@@ -2250,11 +2250,7 @@ console.log(brush.count);                  // "3"
     - アクションは、`publish.yml` と同じくコミットのハッシュで固定した（公開するものを作るため）。
     - OS のパッケージは公開されるまで npm にないので、入れるときは `--omit=optional` にし、その OS のものをファイルで入れる。
   - 公開の手順は `brush/README.md`。ShlJS 本体は npm の trusted publishing（`publish.yml`）で公開しているが、trusted publishing はパッケージが npm にあってから設定するので、初めはユーザーが手で公開する。次からを `publish.yml` の形にするかは、公開の後に決める。
-  - cargo の探し方（2026-12-20、M1。ユーザーが、開発者が書いてあるとおりにして失敗するとやる気をなくす、と言った）：ユーザーが M1 のターミナル（bash）で `npm run build-brush` を打つと、`cargo: command not found` になった。rustup は cargo を `~/.cargo/bin` に入れ、`~/.cargo/env` を `~/.profile` と `~/.zshenv` に書くが、bash は `~/.bash_profile` があると `~/.profile` を読まない。そこで、`npm run build-helper` と `npm run build-brush` を `node helper/cargo.js helper|brush` にした。
-    - cargo を `PATH`、なければ `$CARGO_HOME/bin`（既定は `~/.cargo/bin`）で探す。`PATH` の外で見つけたときは、そう言い、`PATH` に入れる方法（bash と zsh の起動ファイル、Windows は新しいターミナル）を言ってからビルドする。そのフォルダを `PATH` に足して cargo を走らせる（cargo が rustc を探すため）。
-    - 見つからないときは、rustup の URL、`PATH` に入れる方法、brushroom では npm のアドオン（`npm install --no-save @shima3/shljs-brush`、クローンの `brush/` より古いことがある）を言って、状態 1 で終わる。
-    - cargo はそのフォルダ（`helper/`、`brush/`）で走らせる（`brush/.cargo/config.toml` を読むため。`cd` を使わないので、npm がスクリプトを走らせるシェルによらない）。
-    - インストールのスクリプト（`helper/postinstall.js`）も同じ探し方にした。
+  - cargo の探し方（2026-12-20、M1）：bash では `~/.cargo/env` が読まれず、`npm run build-brush` が `cargo: command not found` になった（M1）。`helper/cargo.js` が、`PATH` になければ `~/.cargo/bin` で探し、どちらにもなければ入れ方を言う。`build-helper`、`build-brush`、`helper/postinstall.js` が使う。ドキュメントには書かない（ユーザー：書いたとおりにして失敗するとやる気をなくし、ドキュメントが長いと読む気をなくす）。
 
 ## 6. 決めていないこと
 
