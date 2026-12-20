@@ -107,6 +107,10 @@ else
   say "  job control  none: install cargo (https://rustup.rs), then run sh setup.sh again"
 fi
 say ""
-say "Next: npm test runs the tests. To have the command shljs, npm install -g . (it may need sudo)."
+if [ -n "$windows" ]; then
+  say "Next: npm test runs the tests. To have the command shljs, npm install -g ."
+else
+  say "Next: npm test runs the tests. To have the command shljs, npm install -g . (it may need sudo)."
+fi
 say "More in docs/DEVELOPMENT.md."
 [ "$shljs_ok" = ok ]
