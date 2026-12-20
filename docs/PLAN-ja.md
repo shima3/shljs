@@ -2134,7 +2134,7 @@ console.log(brush.count);                  // "3"
   2. `brushroom` を二つ同時に走らせたとき（`&` を二つ）：後のものは、前のものが終わるのを待ってから走る。シェルを二つにすると、状態が残るという良さが分かれる。
   3. 作業フォルダ：brush はプロセスの作業フォルダを変えず、自分で持つ（M1、S9）。呼ぶたびに、brush の作業フォルダを ShlJS の作業フォルダにする（S9）。パイプラインの段では、その段の作業フォルダ（5.21、`cwdStore`）を使う。
      - わけ（S9）：`$ cd x` の後の `$ brushroom ls` は、x で走ると読む人は思う。bashroom の `cmd ...` の形（5.53）も、ShlJS の作業フォルダで走る。シェルを作るときだけ合わせて後は別々にする形（M1 の初めの案）では、作業フォルダが ShlJS と brush の二つになり、どちらで走るかが行から読めない。
-     - brush の中の `cd` は、その呼び出しの中だけで効く（一つの呼び出しで `cd x; ls` と書く）。持ち帰るかは、`shljs --brush` を決めるときに考える（bashroom の対話の部屋、5.44 と同じ）。
+     - brush の中の `cd` は、その呼び出しの中だけで効く（一つの呼び出しで `cd x; ls` と書く）。`shljs --brush` では持ち帰る（下の「`shljs --brush` の案」の 4）。
   4. 環境変数：3 と同じく ShlJS の側を正にする。呼ぶたびに、brush の環境変数を `process.env` に合わせる。brush の中の `export` は ShlJS に持ち帰らず、次の呼び出しでは `process.env` に戻る。
   5. Windows のパス：brush の `pwd` と `~` は `C:\Users\...` の形を返す（S9）。`brush.NAME` で読む値は、`\` を変えない（bash の値のまま。S9）。REFERENCE.md 5 の、値の `\` を `/` にする決まりは、コマンド行の語の中の値の話で、`brush.NAME` の値は語の中にない。`brush.NAME` は bash の値を見る窓なので、値によって形が変わると驚く。作業フォルダが要るときは、`process.cwd()` を使う（3 の形なら同じ場所）。
   6. 名前：`brush`（S9 の案）。`env` と同じく、スクリプトが `brush` という名前を宣言したら、それが勝つ（REFERENCE.md 5 の `env` の決まり。S9）。
@@ -2146,7 +2146,7 @@ console.log(brush.count);                  // "3"
   - `@shima3/shljs-brush` には、brush の MIT の著作権表示を入れ、どのクレートのどのバージョンを使ったかを書く（CLAUDE.md の consh-rs と同じく、どこから来たかを残す。S9）。
   - CI：`brush/` が変わったときだけビルドし、cargo のキャッシュを使う。Windows のビルドは約 3 分かかり（S9）、ShlJS のほかの PR の CI を重くしないため（S9）。段階 4 の案で、Linux だけは毎回ビルドする形にした。
 - bashroom は残す（S9）。本物の bash が要る人と、パッケージを足したくない人のため。
-- `shljs --brush`（対話）：スクリプトの形を作って使ってから決める（S9）。作るときは、brush-interactive（reedline の上の行の編集）を使い、JavaScript は組み込みコマンド `js '...'` で書く形を考える（M1、S9）。
+- `shljs --brush`（対話）：スクリプトの形を作って使ってから決める（S9）。段階 4 の後に決めた形は、下の「`shljs --brush` の案」。
 - 段階（案）：
   1. パッケージの骨組みと、`$ brushroom cmd ...`（つなぐものなし）。状態が残ること、終了状態、`ShellError`。Ctrl-C も、この段階で確かめる（S9）：brush は ShlJS と同じプロセスの中で走るので、Ctrl-C で brush が起こした子プロセスを止め、`run_string` を終わらせて ShlJS に戻り、brush のシェルはそのまま残す。`run_string` が終わらないと、次の `brushroom` が待ち続ける（決めたことの 2 の形のため）。
   2. `brush.NAME`。
@@ -2257,6 +2257,16 @@ console.log(brush.count);                  // "3"
     2. SIGINT の処理は、プロセスのどのスレッドでも動く。そのスレッドが動くのが遅れると、brush のスレッドが先に子の終わりを見て、印が立つ前に次のコマンドへ進む。bash と同じく、SIGINT で終わった子も Ctrl-C と見る：brush のスレッドが起きるたびに、刈り取る前の子を `waitid`（`WNOWAIT`）で覗く。Unix だけ（Windows は、子が終わる前に処理が動く。#253）。
     - bash と違うところ：bash は、自分も SIGINT を受けたときだけ止まる。ここでは、ほかから `kill -INT` された子でも、テキストが止まる。
     - 確かめたこと（M1、macOS）：直した後、`npm test` を 20 回走らせ、失敗はなかった（直す前は 10 回中 2 回と、1 だけ直したときに 10 回中 4 回）。2 は、子が自分に `kill -INT` するテキストのテストで、タイミングによらずに確かめる（2 がないと、テキストが続く）。
+
+- `shljs --brush` の案（2026-12-21、ユーザーが #249 の初めの案の 3 を挙げ、M1 が書いた）：
+  1. 作り方：brush-interactive（reedline）は使わず、ShlJS の対話モード（`--sh` と同じ仕組み、5.6、5.7）を使う。reedline の行の編集は Node.js の readline とぶつかり、JavaScript とつなぐのも ShlJS の側のほうが簡単。
+  2. brush の行：プロンプトは `brush$ `。1 行は `$ brushroom 1行` として走る。変数と関数は次の行に残る。
+  3. JavaScript との行き来：`$` だけの行で JavaScript（`> `）に切り替わり、もう一度で brush に戻る（`--sh` の `$` と同じ）。JavaScript の側では `brush.NAME` と `$ ...` が使える。これで、組み込みコマンド `js '...'`（#249 の案）は要らない。
+  4. `cd`：行が終わったときの brush の作業フォルダを、ShlJS の作業フォルダにする（bashroom の対話の部屋、5.44 と同じ）。スクリプトの `$ brushroom` は今のまま（決めたことの 3）。
+  5. 行の続き：`if` や `for`、引用符が閉じていない行は、続きを読む。アドオンに、brush-core の `Shell::parse_string` で「入力の終わりで止まった」（brush-parser の `ParsingAtEndOfInput` など）かを返す関数を足す。
+  6. そのほかは `--sh` と同じ：Tab はファイル名を補い、履歴は `~/.shljs_history`、Ctrl-C は今の brushroom と同じ（テキストを止め、シェルは残る。何も走っていないときの Ctrl-C は今の対話モードと同じ）。
+  7. アドオンがないとき：起動のときに `shljs: --brush needs @shima3/shljs-brush` と出して、状態 127 で終わる。
+  8. `--norc` と一緒に使える。`--sh` とは一緒に使えない（usage を出す）。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
 
