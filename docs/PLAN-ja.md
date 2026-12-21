@@ -2270,7 +2270,7 @@ console.log(brush.count);                  // "3"
      - 組み込みのループ（`while :; do :; done`）は、今と同じく 2 回目の Ctrl-C で ShlJS ごと終わる（130）。対話モードでは、`brush.NAME` の値や JavaScript の宣言も消える。brush の中のループを外から止める手が brush-core 0.6.0 にないので、ほかに手がない（S9）。
   7. アドオンがないとき：起動のときに、今の `brushroom` と同じく入れ方まで書いたメッセージ（`shljs: --brush: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS`）を出して、状態 127 で終わる（S9）。
   8. `--norc` と一緒に使える。`--sh` とは一緒に使えない（usage を出す）。
-  9. `exit`：`brush$ ` の `exit [N]` は、bash の対話と同じく ShlJS を終わらせる（状態 N、N がなければ直前の状態）。アドオンは、brush-core の `ExecutionResult::is_exit()` で、`exit` とただの 0 以外の状態を分けて返す。スクリプトの `$ brushroom ... exit 3` は今のまま（`brushroom: exit status 3`、シェルは残る）。`brush$ ` で `exit` を打つ人は抜けるつもりなので（S9）。
+  9. `exit`：`brush$ ` の `exit [N]` は、bash の対話と同じく ShlJS を終わらせる（状態 N、N がなければ直前の状態）。アドオンは、brush-core の `ExecutionResult::is_exit()` で、`exit` とただの 0 以外の状態を分けて返す。スクリプトの `$ brushroom ... exit 3` は今のまま（`brushroom: exit status 3`、シェルは残る）。`brush$ ` で `exit` を打つ人は抜けるつもりなので（S9）。作るときのテストに、bash と同じになるかを見る `( exit 3 )`（抜けない）と `f() { exit 3; }; f`（抜ける）を入れる（S9）。
   10. `&` とジョブ：brush の中の `&`、`jobs`、`wait` は使える（M1 が macOS で確かめた：`sleep 0.1 &` の後の `jobs` は `[1]+ Running`、`wait` は待つ）。brush-core 0.6.0 では `$!` が空になる（S9、M1）。brush は対話でないシェルとして走るので、`fg`、`bg`、Ctrl-Z は効かない。ジョブ制御が要るときは、JavaScript の側の ShlJS のジョブ制御（REFERENCE.md 15）を使う。Windows には、もともとジョブ制御がない。REFERENCE.md にそう書く（S9）。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
