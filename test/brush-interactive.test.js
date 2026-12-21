@@ -49,7 +49,9 @@ test("--brush: lines go to brush, and what they set stays (PLAN 5.54)", { skip }
 });
 
 test("--brush: $ switches to JavaScript, which sees brush.NAME, and cd stays (PLAN 5.54)", { skip }, () => {
-  const r = shljs(["cd sub", "Y=two", "$", "process.cwd()", "brush.Y", 'brush.Z = ["p", "q"]', "$", 'echo "${Z[1]}"; pwd', ""].join("\n"));
+  // A PWD in the environment, as Git Bash gives one: cd stays all the same
+  // (S9's review of shima3/shljs#268).
+  const r = shljs(["cd sub", "Y=two", "$", "process.cwd()", "brush.Y", 'brush.Z = ["p", "q"]', "$", 'echo "${Z[1]}"; pwd', ""].join("\n"), undefined, { PWD: base });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(out(r), [`'${join(base, "sub").replace(/\\/g, "\\\\")}'`, "'two'", "[ 'p', 'q' ]", "q", join(base, "sub")]);
 });

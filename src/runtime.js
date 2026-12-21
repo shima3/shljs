@@ -1848,7 +1848,9 @@ async function roomIO(kind, file, line, text, io, fixed, bg, vars) {
 const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS";
 // A line of shljs --brush (PLAN 5.54): the text goes to brush as it is,
 // with the input and the outputs of ShlJS. Then the working directory of
-// ShlJS becomes that of brush (cd stays, as in the room of bashroom, 5.44).
+// ShlJS becomes that of brush (cd stays, as in the room of bashroom, 5.44):
+// the working directory of its shell, not PWD, which may be that of Git
+// Bash on Windows (S9's review of shima3/shljs#268).
 // The status, or with exit, { exit: status }; a failure is a ShellError, as
 // of brushroom.
 const physical = (dir) => {
@@ -1862,7 +1864,7 @@ export async function brushLine(text) {
   const where = { command: ["brushroom", text], file: "repl", line: 1 };
   const r = await brushChild(where, text, null, []).ended;
   if (!r.error && !r.interrupted) {
-    const pwd = brush.PWD;
+    const pwd = loadBrush().cwd();
     if (typeof pwd === "string" && pwd !== "" && physical(pwd) !== process.cwd()) {
       const before = process.cwd();
       try {

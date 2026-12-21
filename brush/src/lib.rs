@@ -75,9 +75,11 @@ pub struct BrushValue {
   pub values: Option<Vec<String>>,
 }
 
-// What to do with a variable: read it, write it, or unset it.
+// What to do with a variable: read it, write it, or unset it; or read the
+// working directory of the shell (Cwd, with no name).
 enum VarOp {
   Get,
+  Cwd,
   Set(BrushValue),
   Unset,
 }
@@ -194,6 +196,10 @@ fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Optio
   if let VarOp::Get = op {
     return Ok(shell.env_var(name).and_then(|v| to_js(shell, v.value())));
   }
+  if let VarOp::Cwd = op {
+    let dir = shell.working_dir().to_string_lossy().into_owned();
+    return Ok(Some(BrushValue { kind: "string".into(), value: Some(dir), keys: None, values: None }));
+  }
   if let Some(var) = shell.env_var(name) {
     if var.is_readonly() {
       return Err(format!("{name} is readonly in the shell"));
@@ -203,7 +209,7 @@ fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Optio
     }
   }
   match op {
-    VarOp::Get => unreachable!(),
+    VarOp::Get | VarOp::Cwd => unreachable!(),
     VarOp::Unset => {
       shell.env_mut().unset(name).map_err(|e| e.to_string())?;
     }
@@ -252,6 +258,14 @@ pub fn get(name: String) -> Result<Option<BrushValue>> {
 #[napi]
 pub fn set(name: String, value: BrushValue) -> Result<()> {
   var(name, VarOp::Set(value)).map(|_| ())
+}
+
+/// The working directory of the shell, which cd in a text changes: not PWD,
+/// which ShlJS sets from its environment at each run (on Windows, Git Bash
+/// gives one of its own, S9's review of shima3/shljs#268).
+#[napi]
+pub fn cwd() -> Result<String> {
+  Ok(var(String::new(), VarOp::Cwd)?.and_then(|v| v.value).unwrap_or_default())
 }
 
 /// Unsets the variable name of the shell.

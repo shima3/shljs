@@ -48,7 +48,7 @@ jobs:
       - run: npm run build-brush
       # In Git Bash on Windows: the tests use sort, tr, head and yes, which
       # are in its usr/bin (S9's review of #258).
-      - run: node --test test/brushroom.test.js
+      - run: node --test test/brushroom.test.js test/brush-interactive.test.js
         shell: bash
         env:
           SHLJS_BRUSH_REQUIRED: "1"
