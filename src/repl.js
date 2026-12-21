@@ -6,7 +6,7 @@
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -27,6 +27,29 @@ export const DEFAULT_RC = fileURLToPath(new URL("../lib/rc.shljs", import.meta.u
 export function rcPath() {
   const xdg = process.env.XDG_CONFIG_HOME;
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".config"), "shljs", "rc.shljs");
+}
+
+// The history (PLAN 5.56): $XDG_STATE_HOME/shljs/history if XDG_STATE_HOME
+// is an absolute path, else ~/.local/state/shljs/history.
+export function historyPath() {
+  const xdg = process.env.XDG_STATE_HOME;
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".local", "state"), "shljs", "history");
+}
+
+// Makes the folder of the history, and moves ~/.shljs_history of an older
+// ShlJS there when there is no history there yet (PLAN 5.56).
+function prepareHistory(path) {
+  mkdirSync(dirname(path), { recursive: true });
+  const old = join(homedir(), ".shljs_history");
+  if (existsSync(path) || !existsSync(old)) return;
+  try {
+    renameSync(old, path);
+  } catch (error) {
+    if (error.code !== "EXDEV") throw error;
+    copyFileSync(old, path);
+    unlinkSync(old);
+  }
+  process.stderr.write(`shljs: moved the history ${old} to ${path}\n`);
 }
 
 // The text of the rc file, or null when there is none (or with a message
@@ -106,6 +129,15 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // No preview: in the shell mode it showed completed file names before Tab
   // (shima3/shljs#6), and the repl sets it once, for both modes.
   // The first prompt waits for the rc file.
+  // Before the first prompt, so that the line of the move comes before it.
+  const history = historyPath();
+  if (process.stdin.isTTY) {
+    try {
+      prepareHistory(history);
+    } catch (error) {
+      process.stderr.write(`shljs: history: ${error.message}\n`);
+    }
+  }
   const server = repl.start({ prompt: rcText === null ? PROMPTS[mode] : "", ignoreUndefined: true, input, output: process.stdout, terminal, preview: false });
   // In the shell mode, Tab completes file names, not JavaScript (which made
   // `cat` into `catch`, shima3/shljs#6).
@@ -247,7 +279,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
   };
 
   if (process.stdin.isTTY) {
-    server.setupHistory(join(homedir(), ".shljs_history"), (error) => {
+    server.setupHistory(history, (error) => {
       if (error) process.stderr.write(`shljs: history: ${error.message}\n`);
     });
   }

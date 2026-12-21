@@ -820,7 +820,10 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   `shljs: message`, and the next input is read. Another exception is shown
   as `Uncaught ...`.
 - In the shell mode, Tab completes file names; in JavaScript, JavaScript.
-  The history is kept in `~/.shljs_history` when the input is a terminal.
+  The history is kept in `~/.local/state/shljs/history`
+  (`$XDG_STATE_HOME/shljs/history` when `XDG_STATE_HOME` is an absolute
+  path) when the input is a terminal. A `~/.shljs_history` of an older
+  ShlJS is moved there the first time, when there is no history there yet.
 - When the input is not a terminal, the lines are given one at a time,
   each after the input before it ended; commands cannot read that input.
 - The rc file and the settings: 14. Job control: 15.
@@ -832,7 +835,7 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   JavaScript without the source map. The inputs of the interactive mode
   and the rc file have none.
 
-**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34.
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34, 5.56.
 
 ## 13. The names of commands, and aliases
 
