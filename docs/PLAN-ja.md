@@ -2264,7 +2264,7 @@ console.log(brush.count);                  // "3"
   3. JavaScript との行き来：`$` だけの行で JavaScript（`> `）に切り替わり、もう一度で brush に戻る（`--sh` の `$` と同じ）。JavaScript の側では `brush.NAME` と `$ ...` が使える。これで、組み込みコマンド `js '...'`（#249 の案）は要らない。
   4. `cd`：行が終わったときの brush の作業フォルダを、ShlJS の作業フォルダにする（bashroom の対話の部屋、5.44 と同じ）。スクリプトの `$ brushroom` は今のまま（決めたことの 3）。
   5. 行の続き：`if` や `for`、引用符が閉じていない行は、続きを読む。アドオンに、brush-core の `Shell::parse_string` で「入力の終わりで止まった」（brush-parser の `ParsingAtEndOfInput` など）かを返す関数を足す。
-  6. そのほかは `--sh` と同じ：Tab はファイル名を補い、履歴は `~/.shljs_history`、Ctrl-C は今の brushroom と同じ（テキストを止め、シェルは残る。何も走っていないときの Ctrl-C は今の対話モードと同じ）。
+  6. そのほかは `--sh` と同じ：Tab はファイル名を補い、履歴は `--sh` と同じファイル、Ctrl-C は今の brushroom と同じ（テキストを止め、シェルは残る。何も走っていないときの Ctrl-C は今の対話モードと同じ）。
   7. アドオンがないとき：起動のときに `shljs: --brush needs @shima3/shljs-brush` と出して、状態 127 で終わる。
   8. `--norc` と一緒に使える。`--sh` とは一緒に使えない（usage を出す）。
 
