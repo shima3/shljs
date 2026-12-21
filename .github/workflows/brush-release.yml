@@ -93,7 +93,7 @@ jobs:
       - name: the tests of brushroom with the packaged addon
         run: |
           npm ci --ignore-scripts
-          node --test test/brushroom.test.js
+          node --test test/brushroom.test.js test/brush-interactive.test.js
         env:
           SHLJS_BRUSH: ${{ runner.temp }}/out/shljs-brush-${{ matrix.name }}/shljs-brush.node
           SHLJS_BRUSH_REQUIRED: "1"

@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 brush-builtins = "=0.3.0"
 brush-core = "=0.6.0"
+brush-parser = "=0.5.0"
 napi = { version = "3", default-features = false, features = ["napi4"] }
 napi-derive = "3"
 tokio = { version = "1.54.2", features = ["rt", "macros", "sync"] }

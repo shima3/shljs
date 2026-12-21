@@ -5,7 +5,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, existsSync, mkdtempSync, open, openSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { accessSync, closeSync, constants as fsConstants, createReadStream, createWriteStream, existsSync, mkdtempSync, open, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -25,10 +25,11 @@ export function greet(mode) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return;
   const lines = [
     `Welcome to ShlJS ${version}.`,
-    "A line of $ alone switches between JavaScript and shell modes.",
+    `A line of $ alone switches between JavaScript and ${mode === "brush" ? "brush" : "shell"} modes.`,
   ];
   if (mode === "js") lines.push("It is in JavaScript mode now.");
   else if (mode === "sh") lines.push("It is in shell mode now.");
+  else if (mode === "brush") lines.push("It is in brush mode now.");
   lines.push(`Documentation: https://github.com/shima3/shljs/blob/v${version}/docs/REFERENCE.md`);
   process.stdout.write(lines.join("\n") + "\n");
 }
@@ -1619,7 +1620,7 @@ const brushEnv = (dir) => Object.entries(childEnv({}, cwdStore.getStore() ? dir 
 // The calls of brushroom that run or wait to run: brush.NAME is an error
 // while there are any (PLAN 5.54, decision 1).
 let brushRuns = 0;
-function brushChild(where, text, vars, io) {
+function brushChild(where, text, vars, io, over = null) {
   const brush = loadBrush();
   if (!brush) throw new ShellError(`brushroom: ${NO_BRUSH}`, { status: 127, ...where });
   const dir = cwd();
@@ -1644,7 +1645,7 @@ function brushChild(where, text, vars, io) {
   process.on("SIGINT", onInt);
   let r;
   try {
-    r = brush.start(text, dir, brushEnv(dir), Object.entries(roomVars(vars)), [0, 1, 2].map((fd) => io.includes(fd)));
+    r = brush.start(text, dir, over ? over(brushEnv(dir)) : brushEnv(dir), Object.entries(roomVars(vars)), [0, 1, 2].map((fd) => io.includes(fd)));
   } catch (e) {
     process.off("SIGINT", onInt);
     throw new ShellError(e.message, { status: 1, ...where });
@@ -1681,7 +1682,9 @@ function brushChild(where, text, vars, io) {
       // in shima3/shljs#253).
       if (status === -1 && killed) return { code: null, signal: "SIGTERM" };
       if (status === -1 || (status === 130 && interrupts > 0)) return { interrupted: true };
-      return { code: status, signal: null };
+      // 256 and more: exit ended the shell of brush (not in a subshell),
+      // which ends shljs --brush (PLAN 5.54). A script goes on.
+      return { code: status & 255, signal: null, exit: status >= 256 };
     },
     (e) => ({ error: e.message }),
   ).finally(() => {
@@ -1843,6 +1846,58 @@ async function roomIO(kind, file, line, text, io, fixed, bg, vars) {
 // one text at a time: a call waits for the one before. A status other than
 // 0 is a failure. With |$ and <$ >$ 2>$, brushroomPipe and brushroomIO.
 const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS";
+// A line of shljs --brush (PLAN 5.54): the text goes to brush as it is,
+// with the input and the outputs of ShlJS. Then the working directory of
+// ShlJS becomes that of brush (cd stays, as in the room of bashroom, 5.44):
+// the working directory of its shell, not PWD, which may be that of Git
+// Bash on Windows (S9's review of shima3/shljs#268). PWD and OLDPWD of brush
+// go to the next line, so that cd - and $PWD work as in bash; the addon
+// sets them from the environment at each run, which on Windows cd does not
+// change (5.21), and they go only while ShlJS stays where brush left it
+// (S9's review of #268).
+// The status, or with exit, { exit: status }; a failure is a ShellError, as
+// of brushroom.
+const physical = (dir) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return resolve(dir);
+  }
+};
+let brushPwd = null;
+const brushOver = (env) => {
+  if (!brushPwd || brushPwd.cwd !== process.cwd()) return env;
+  const k = (n) => (windows ? n.toUpperCase() : n);
+  const out = env.filter(([n]) => !Object.hasOwn(brushPwd.vars, k(n)));
+  return out.concat(Object.entries(brushPwd.vars).filter(([, v]) => v !== undefined));
+};
+export async function brushLine(text) {
+  const where = { command: ["brushroom", text], file: "repl", line: 1 };
+  const r = await brushChild(where, text, null, [], brushOver).ended;
+  if (!r.error && !r.interrupted) {
+    const brush = loadBrush();
+    const vars = {};
+    for (const n of ["PWD", "OLDPWD"]) vars[n] = brush.get(n)?.value ?? undefined;
+    const pwd = brush.cwd();
+    if (typeof pwd === "string" && pwd !== "" && physical(pwd) !== process.cwd()) {
+      const before = process.cwd();
+      try {
+        process.chdir(pwd);
+        if (!windows) {
+          process.env.OLDPWD = before;
+          process.env.PWD = process.cwd();
+        }
+      } catch (e) {
+        process.stderr.write(`shljs: brushroom: cd ${pwd}: ${e.message}\n`);
+      }
+    }
+    brushPwd = { cwd: process.cwd(), vars };
+  }
+  if (r.exit) return { exit: r.code };
+  const failure = roomFailure("brushroom", r, where);
+  if (failure) throw failure;
+  return undefined;
+}
 export async function brushroom(file, line, text) {
   await brushroomIO(file, line, text, {});
 }

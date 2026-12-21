@@ -1548,6 +1548,7 @@ version = "0.1.0"
 dependencies = [
  "brush-builtins",
  "brush-core",
+ "brush-parser",
  "libc",
  "napi",
  "napi-build",

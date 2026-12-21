@@ -75,9 +75,11 @@ pub struct BrushValue {
   pub values: Option<Vec<String>>,
 }
 
-// What to do with a variable: read it, write it, or unset it.
+// What to do with a variable: read it, write it, or unset it; or read the
+// working directory of the shell (Cwd, with no name).
 enum VarOp {
   Get,
+  Cwd,
   Set(BrushValue),
   Unset,
 }
@@ -194,6 +196,10 @@ fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Optio
   if let VarOp::Get = op {
     return Ok(shell.env_var(name).and_then(|v| to_js(shell, v.value())));
   }
+  if let VarOp::Cwd = op {
+    let dir = shell.working_dir().to_string_lossy().into_owned();
+    return Ok(Some(BrushValue { kind: "string".into(), value: Some(dir), keys: None, values: None }));
+  }
   if let Some(var) = shell.env_var(name) {
     if var.is_readonly() {
       return Err(format!("{name} is readonly in the shell"));
@@ -203,7 +209,7 @@ fn var_op(shell: &mut Shell, name: &str, op: VarOp) -> std::result::Result<Optio
     }
   }
   match op {
-    VarOp::Get => unreachable!(),
+    VarOp::Get | VarOp::Cwd => unreachable!(),
     VarOp::Unset => {
       shell.env_mut().unset(name).map_err(|e| e.to_string())?;
     }
@@ -252,6 +258,14 @@ pub fn get(name: String) -> Result<Option<BrushValue>> {
 #[napi]
 pub fn set(name: String, value: BrushValue) -> Result<()> {
   var(name, VarOp::Set(value)).map(|_| ())
+}
+
+/// The working directory of the shell, which cd in a text changes: not PWD,
+/// which ShlJS sets from its environment at each run (on Windows, Git Bash
+/// gives one of its own, S9's review of shima3/shljs#268).
+#[napi]
+pub fn cwd() -> Result<String> {
+  Ok(var(String::new(), VarOp::Cwd)?.and_then(|v| v.value).unwrap_or_default())
 }
 
 /// Unsets the variable name of the shell.
@@ -423,7 +437,9 @@ async fn run_text(
   let result = if INTERRUPTED.load(Ordering::SeqCst) || stop.stopped.load(Ordering::SeqCst) { None } else { result };
   match result {
     None => Ok(-1),
-    Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code))),
+    // exit (not in a subshell) ends the shell: 256 is added, for the
+    // interactive mode of brush (shljs --brush, PLAN 5.54), which ends then.
+    Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code)) + if r.is_exit() { 256 } else { 0 }),
     Some(Err(e)) => Err(format!("brushroom: {e}")),
   }
 }
@@ -579,6 +595,26 @@ mod sigint {
 }
 
 /// Stops the text that runs (on Ctrl-C): its call gives -1.
+/// Whether the bash text stops at the end of the input, as a line of
+/// `if` without `fi`, an open quote, or a here-document without its end:
+/// the interactive mode of brush (shljs --brush, PLAN 5.54) reads on.
+#[napi]
+pub fn incomplete(text: String) -> bool {
+  // A line that ends with a \ goes on, as in bash (brush takes the \ and
+  // the newline away, and the text before is whole).
+  let line = text.strip_suffix('\n').unwrap_or(&text);
+  if line.chars().rev().take_while(|&c| c == '\\').count() % 2 == 1 {
+    return true;
+  }
+  let options = brush_parser::ParserOptions::default();
+  let mut parser = brush_parser::Parser::new(std::io::BufReader::new(text.as_bytes()), &options);
+  match parser.parse_program() {
+    Err(brush_parser::ParseError::ParsingAtEndOfInput) => true,
+    Err(brush_parser::ParseError::Tokenizing { inner, .. }) => inner.is_incomplete(),
+    _ => false,
+  }
+}
+
 #[napi]
 pub fn interrupt() {
   if let Some(stop) = RUNNING.lock().unwrap().as_ref() {

@@ -228,7 +228,7 @@ It is not a global name, as `env` is (5).
 
 `"shljs"` also exports `greet(mode)`, which the standard rc file (14)
 calls to greet the user of the interactive mode: the version, how to switch
-the modes, the mode `mode` (`"js"` or `"sh"`; the line is left out
+the modes, the mode `mode` (`"js"`, `"sh"` or `"brush"`; the line is left out
 without it) and where this document is, for that version. It prints
 nothing unless both the standard input and the standard output are
 terminals.
@@ -708,8 +708,8 @@ between an external command and a Node.js stream given to `<` or `>` (6).
       stopped, as by Ctrl-C (above).
     - While a text with `&` runs, `brush.NAME` is a `TypeError`, and a
       later `brushroom` waits for it: `$ wait` first.
-  - `brushroom` alone is an error. brushroom is not in the browser
-    runtime.
+  - `brushroom` alone is an error; `shljs --brush` (12) is the
+    interactive mode of brush. brushroom is not in the browser runtime.
   - The global name `brush` reads and writes the variables of the shell
     from JavaScript, between the runs of `brushroom`:
 
@@ -800,6 +800,7 @@ shljs script.shljs [ARG ...]   # run a script
 shljs --emit script.shljs      # print the JavaScript it becomes
 shljs                          # the interactive mode, in JavaScript
 shljs --sh                     # the interactive mode, in the shell
+shljs --brush                  # the interactive mode, in brush (10)
 shljs --norc                   # the interactive mode, without the rc file
 shljs --version                # print "shljs 0.3.2", the version of package.json
 ```
@@ -827,6 +828,28 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
 - When the input is not a terminal, the lines are given one at a time,
   each after the input before it ended; commands cannot read that input.
 - The rc file and the settings: 14. Job control: 15.
+- `shljs --brush` (not with `--sh`) is the interactive mode with brush
+  (10) in place of the shell mode: prompt `brush$ `, and `$` alone
+  switches between it and JavaScript.
+  - A line goes to brush as it is, as `$ brushroom LINE` would, but none
+    of the forms of ShlJS (`|$`, `<$`, `>$`, `${...}`) is read in it.
+    Variables and functions stay for the next lines; in JavaScript, they
+    are `brush.NAME`. `$ ls` in JavaScript is a command of ShlJS, not of
+    brush.
+  - A text that stops at its end (`if` without `fi`, an open quote, a
+    here-document, a line that ends with `|`, `&&` or `\`) is read on.
+  - A `cd` in brush stays: the working directory of ShlJS becomes that of
+    brush after each line, and `PWD` and `OLDPWD` of brush stay to the next
+    line (`cd -` works), on Windows too, while ShlJS stays there.
+  - `exit [N]` (not in a subshell `( ... )`) ends ShlJS with the status N.
+    Another status that is not 0 is shown as `brushroom: exit status N`.
+  - Ctrl-C is as for `brushroom` (10). In a loop of the built-ins of
+    brush, the second Ctrl-C ends ShlJS, and what the inputs declared is
+    lost.
+  - `&`, `jobs` and `wait` work in brush, but `$!` is empty (brush 0.6.0),
+    and `fg`, `bg` and Ctrl-Z do not: brush is not a shell with job
+    control. In JavaScript, the job control of ShlJS (15) is there.
+  - Without the addon, it fails at the start, with status 127.
 - A script, and a `.shljs` file that it imports, is transpiled with a
   source map in it, and the script mode turns source maps on: the line and
   the column of an exception, and the line shown under it, are those of
@@ -835,7 +858,8 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   JavaScript without the source map. The inputs of the interactive mode
   and the rc file have none.
 
-**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34, 5.56.
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34, 5.54, 5.56;
+shima3/shljs#266.
 
 ## 13. The names of commands, and aliases
 
@@ -947,7 +971,7 @@ The global name `shljs` of the interactive mode holds its settings:
 
 - `shljs.prompt`: the prompt, for both modes: a string, or a function
   called for each prompt (unset: `> ` and `$ `).
-- `shljs.mode`: the mode, `"js"` or `"sh"`, to read only.
+- `shljs.mode`: the mode, `"js"`, `"sh"` or `"brush"` (12), to read only.
 - `shljs.preexec`: what is shown before an input runs: a string, or a
   function given the input.
 - `shljs.postexec`: what is shown after an input ran, before the prompt: a

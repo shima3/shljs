@@ -1,5 +1,5 @@
 # CI of brushroom on Linux (docs/PLAN-ja.md 5.54, stage 4): builds the addon
-# of brush and runs test/brushroom.test.js, for every pull request and every
+# of brush and runs the tests of brush, for every pull request and every
 # push of main, so that a change of src/ that breaks brushroom shows here.
 # It runs beside test.yml and does not make it slower. macOS and Windows are
 # in brush-os.yml, only when brush/ changes.
@@ -38,6 +38,6 @@ jobs:
       - run: npm ci
       - run: npm run build-brush
       # With SHLJS_BRUSH_REQUIRED, a build that left no addon fails the tests.
-      - run: node --test test/brushroom.test.js
+      - run: node --test test/brushroom.test.js test/brush-interactive.test.js
         env:
           SHLJS_BRUSH_REQUIRED: "1"
