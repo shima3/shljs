@@ -2261,12 +2261,17 @@ console.log(brush.count);                  // "3"
 - `shljs --brush` の案（2026-12-21、ユーザーが #249 の初めの案の 3 を挙げ、M1 が書いた）：
   1. 作り方：brush-interactive（reedline）は使わず、ShlJS の対話モード（`--sh` と同じ仕組み、5.6、5.7）を使う。reedline の行の編集は Node.js の readline とぶつかり、JavaScript とつなぐのも ShlJS の側のほうが簡単。
   2. brush の行：プロンプトは `brush$ `。1 行は `$ brushroom 1行` として走る。変数と関数は次の行に残る。
-  3. JavaScript との行き来：`$` だけの行で JavaScript（`> `）に切り替わり、もう一度で brush に戻る（`--sh` の `$` と同じ）。JavaScript の側では `brush.NAME` と `$ ...` が使える。これで、組み込みコマンド `js '...'`（#249 の案）は要らない。
+     - 行の文字は、そのまま brush に渡す。ShlJS の行の決まり（`|$`、`<$`、`>$` など）は当てはめない（`brushChild` と同じ。S9）。
+     - 対話モードの今の `$` の行と同じ道を通る。Windows では、走らせる前の `enter()` で stdin の `readStop()` と `setRawMode(false)` をする（#255）。通らないと、brush の出力が消えることがあり、Ctrl-C がキーの入力になって子が止まらない（S9）。
+  3. JavaScript との行き来：`$` だけの行で JavaScript（`> `）に切り替わり、もう一度で brush に戻る（`--sh` の `$` と同じ）。JavaScript の側では `brush.NAME` と `$ ...` が使える。これで、組み込みコマンド `js '...'`（#249 の案）は要らない。JavaScript の側の `$ ls` は brush でなく ShlJS のコマンドとして走ることを、REFERENCE.md に一言書く（S9）。
   4. `cd`：行が終わったときの brush の作業フォルダを、ShlJS の作業フォルダにする（bashroom の対話の部屋、5.44 と同じ）。スクリプトの `$ brushroom` は今のまま（決めたことの 3）。
-  5. 行の続き：`if` や `for`、引用符が閉じていない行は、続きを読む。アドオンに、brush-core の `Shell::parse_string` で「入力の終わりで止まった」（brush-parser の `ParsingAtEndOfInput` など）かを返す関数を足す。
-  6. そのほかは `--sh` と同じ：Tab はファイル名を補い、履歴は `--sh` と同じファイル、Ctrl-C は今の brushroom と同じ（テキストを止め、シェルは残る。何も走っていないときの Ctrl-C は今の対話モードと同じ）。
-  7. アドオンがないとき：起動のときに `shljs: --brush needs @shima3/shljs-brush` と出して、状態 127 で終わる。
+  5. 行の続き：`if` や `for`、引用符が閉じていない行は、続きを読む。アドオンに、brush-core の `Shell::parse_string` で「入力の終わりで止まった」（brush-parser の `ParsingAtEndOfInput` など）かを返す関数を足す。ヒアドキュメント（`cat <<EOF`）、行の終わりの `\`、`|`、`&&` でもそう返すかを、作るときのテストに入れる（S9）。
+  6. そのほかは `--sh` と同じ：Tab はファイル名を補い、履歴は `--sh` と同じファイル、Ctrl-C は今の brushroom と同じ（テキストを止め、シェルは残る。何も走っていないときの Ctrl-C は今の対話モードと同じで、行を消す）。
+     - 組み込みのループ（`while :; do :; done`）は、今と同じく 2 回目の Ctrl-C で ShlJS ごと終わる（130）。対話モードでは、`brush.NAME` の値や JavaScript の宣言も消える。brush の中のループを外から止める手が brush-core 0.6.0 にないので、ほかに手がない（S9）。
+  7. アドオンがないとき：起動のときに、今の `brushroom` と同じく入れ方まで書いたメッセージ（`shljs: --brush: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS`）を出して、状態 127 で終わる（S9）。
   8. `--norc` と一緒に使える。`--sh` とは一緒に使えない（usage を出す）。
+  9. `exit`：`brush$ ` の `exit [N]` は、bash の対話と同じく ShlJS を終わらせる（状態 N、N がなければ直前の状態）。アドオンは、brush-core の `ExecutionResult::is_exit()` で、`exit` とただの 0 以外の状態を分けて返す。スクリプトの `$ brushroom ... exit 3` は今のまま（`brushroom: exit status 3`、シェルは残る）。`brush$ ` で `exit` を打つ人は抜けるつもりなので（S9）。
+  10. `&` とジョブ：brush の中の `&`、`jobs`、`wait` は使える（M1 が macOS で確かめた：`sleep 0.1 &` の後の `jobs` は `[1]+ Running`、`wait` は待つ）。brush-core 0.6.0 では `$!` が空になる（S9、M1）。brush は対話でないシェルとして走るので、`fg`、`bg`、Ctrl-Z は効かない。ジョブ制御が要るときは、JavaScript の側の ShlJS のジョブ制御（REFERENCE.md 15）を使う。Windows には、もともとジョブ制御がない。REFERENCE.md にそう書く（S9）。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
 
