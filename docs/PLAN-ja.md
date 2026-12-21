@@ -2258,7 +2258,7 @@ console.log(brush.count);                  // "3"
     - bash と違うところ：bash は、自分も SIGINT を受けたときだけ止まる。ここでは、ほかから `kill -INT` された子でも、テキストが止まる。
     - 確かめたこと（M1、macOS）：直した後、`npm test` を 20 回走らせ、失敗はなかった（直す前は 10 回中 2 回と、1 だけ直したときに 10 回中 4 回）。2 は、子が自分に `kill -INT` するテキストのテストで、タイミングによらずに確かめる（2 がないと、テキストが続く）。
 
-- `shljs --brush` の案（2026-12-21、ユーザーが #249 の初めの案の 3 を挙げ、M1 が書いた）：
+- `shljs --brush` の案（2026-12-21、ユーザーが #249 の初めの案の 3 を挙げ、M1 が書いた。shima3/shljs#266。同じ日にユーザーが作るように言い、M1 が作った）：
   1. 作り方：brush-interactive（reedline）は使わず、ShlJS の対話モード（`--sh` と同じ仕組み、5.6、5.7）を使う。reedline の行の編集は Node.js の readline とぶつかり、JavaScript とつなぐのも ShlJS の側のほうが簡単。
   2. brush の行：プロンプトは `brush$ `。1 行は `$ brushroom 1行` として走る。変数と関数は次の行に残る。
      - 行の文字は、そのまま brush に渡す。ShlJS の行の決まり（`|$`、`<$`、`>$` など）は当てはめない（`brushChild` と同じ。S9）。
@@ -2272,6 +2272,10 @@ console.log(brush.count);                  // "3"
   8. `--norc` と一緒に使える。`--sh` とは一緒に使えない（usage を出す）。
   9. `exit`：`brush$ ` の `exit [N]` は、bash の対話と同じく ShlJS を終わらせる（状態 N、N がなければ直前の状態）。アドオンは、brush-core の `ExecutionResult::is_exit()` で、`exit` とただの 0 以外の状態を分けて返す。スクリプトの `$ brushroom ... exit 3` は今のまま（`brushroom: exit status 3`、シェルは残る）。`brush$ ` で `exit` を打つ人は抜けるつもりなので（S9）。作るときのテストに、bash と同じになるかを見る `( exit 3 )`（抜けない）と `f() { exit 3; }; f`（抜ける）を入れる（S9）。
   10. `&` とジョブ：brush の中の `&`、`jobs`、`wait` は使える（M1 が macOS で確かめた：`sleep 0.1 &` の後の `jobs` は `[1]+ Running`、`wait` は待つ）。brush-core 0.6.0 では `$!` が空になる（S9、M1）。brush は対話でないシェルとして走るので、`fg`、`bg`、Ctrl-Z は効かない。ジョブ制御が要るときは、JavaScript の側の ShlJS のジョブ制御（REFERENCE.md 15）を使う。Windows には、もともとジョブ制御がない。REFERENCE.md にそう書く（S9）。
+  - 作って分かったこと（M1）：
+    - 端末の repl は、続きの行を `\r` でつないで渡す（Node.js 26）。brush に渡す前に `\n` にする。
+    - 行の終わりの `\` は、brush の構文解析では続きにならない（`\` と改行を取り去り、前が一つの文になる）。アドオンの `incomplete` が、奇数個の `\` で終わる行を続きとする。
+    - `exit` は、アドオンの状態に 256 を足して知らせる。スクリプトの `brushroom` は、256 を引いた状態だけを見る。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
 

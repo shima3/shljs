@@ -16,7 +16,7 @@ import { installHooks, shown as shownFile } from "./hooks.js";
 import * as runtime from "./runtime.js";
 import { transpile, TranspileError } from "./transpile.js";
 
-const PROMPTS = { js: "> ", sh: "$ " };
+const PROMPTS = { js: "> ", sh: "$ ", brush: "brush$ " };
 
 // The rc file (PLAN 5.20): $XDG_CONFIG_HOME/shljs/rc.shljs if
 // XDG_CONFIG_HOME is an absolute path, else ~/.config/shljs/rc.shljs, where
@@ -63,8 +63,15 @@ function readRc(path) {
   }
 }
 
-export function startRepl({ shell = false, rc = true } = {}) {
-  let mode = shell ? "sh" : "js";
+export function startRepl({ shell = false, rc = true, brush = null } = {}) {
+  // With shljs --brush, the addon of brush (PLAN 5.54): the lines of the
+  // mode "brush" go to brush, and `$` switches between it and JavaScript.
+  const other = brush ? "brush" : "sh";
+  let mode = brush ? "brush" : shell ? "sh" : "js";
+  // The status with which ShlJS ends: that of exit in brush.
+  let exitStatus = 0;
+  // After exit in brush, no more lines run (from a pipe, they may come).
+  let exiting = false;
   // The async functions that earlier inputs declared at the top level: their
   // calls in later inputs get await.
   const known = new Set();
@@ -143,12 +150,19 @@ export function startRepl({ shell = false, rc = true } = {}) {
   // `cat` into `catch`, shima3/shljs#6).
   const completeJs = server.completer;
   server.completer = (line, callback) => {
-    if (mode === "sh" || /^\s*\$\s/.test(line)) callback(null, completeFile(line));
+    if (mode !== "js" || /^\s*\$\s/.test(line)) callback(null, completeFile(line));
     else completeJs.call(server, line, callback);
   };
   server.context.__shljs = runtime;
   server.context.__shljs_file = "repl";
   server.context.env = process.env;
+  // After a line of brush: exit there ends ShlJS, with its status.
+  server.context.__shljs_brush_exit = (r) => {
+    if (r === undefined) return;
+    exitStatus = r.exit;
+    exiting = true;
+    server.close();
+  };
   const evaluate = server.eval;
   const warn = (message) => process.stderr.write(`shljs: warning: ${message}\n`);
 
@@ -241,6 +255,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
   };
 
   server.eval = (text, context, file, answer) => {
+    if (exiting) return;
     const done = (...args) => {
       settle(args[0]);
       leave();
@@ -250,10 +265,25 @@ export function startRepl({ shell = false, rc = true } = {}) {
       ready();
     };
     if (text.trim() === "$") {
-      mode = mode === "js" ? "sh" : "js";
+      mode = mode === "js" ? other : "js";
       return done(null);
     }
     if (text.trim() === "") return done(null);
+    // A line of brush goes to brush as it is (PLAN 5.54), by the same path
+    // as a command line (enter, for Ctrl-C and the terminal); a text that
+    // stops at its end (`if` without `fi`, an open quote) is read on.
+    if (mode === "brush") {
+      // The repl of a terminal joins the lines of an input with \r.
+      text = text.replace(/\r/g, "\n");
+      if (brush.incomplete(text)) return done(new repl.Recoverable(new Error("brush: the text goes on")));
+      const typed = text.replace(/\n$/, "");
+      const before = textOf("preexec", typed);
+      if (before !== null) process.stdout.write(before);
+      running = { input: typed, start: performance.now() };
+      failed = false;
+      enter();
+      return evaluate.call(server, `__shljs_brush_exit(await __shljs.brushLine(${JSON.stringify(typed)}));`, context, file, (...args) => (exiting ? leave() : done(...args)));
+    }
     let src = text;
     // In the shell mode, the first line is a command line (later lines are
     // its continuation after a `\`).
@@ -319,7 +349,7 @@ export function startRepl({ shell = false, rc = true } = {}) {
       ready();
     });
   }
-  server.on("exit", () => process.exit(0));
+  server.on("exit", () => process.exit(exitStatus));
 
   // Runs the rc file (PLAN 5.20) as one input, always as a .shljs file (also
   // with --sh), in the context of the inputs, so that what it declares is

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // shljs [--emit] FILE [ARG ...]
-// shljs [--sh] [--norc]
+// shljs [--sh | --brush] [--norc]
 // shljs --version
 // Runs a ShlJS script, or with --emit prints the JavaScript it becomes.
 // A .shljs file that the script imports is transpiled too. Without a file,
-// it starts the interactive mode, in the shell mode with --sh, after the rc
-// file (PLAN 5.20) unless --norc.
+// it starts the interactive mode, in the shell mode with --sh, or in brush
+// with --brush (PLAN 5.54), after the rc file (PLAN 5.20) unless --norc.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -15,20 +15,29 @@ import { ShellError } from "../src/runtime.js";
 import { installHooks, transpileFile } from "../src/hooks.js";
 
 function usage() {
-  process.stderr.write("usage: shljs [--emit] FILE [ARG ...]\n       shljs [--sh] [--norc]\n       shljs --version\n");
+  process.stderr.write("usage: shljs [--emit] FILE [ARG ...]\n       shljs [--sh | --brush] [--norc]\n       shljs --version\n");
   process.exit(2);
 }
 
 const argv = process.argv.slice(2);
 // The options of the interactive mode, each at most once, in any order.
-const replOptions = argv.every((a, k) => (a === "--sh" || a === "--norc") && argv.indexOf(a) === k);
+const replOptions = argv.every((a, k) => (a === "--sh" || a === "--brush" || a === "--norc") && argv.indexOf(a) === k) && !(argv.includes("--sh") && argv.includes("--brush"));
 if (argv.length === 1 && argv[0] === "--version") {
   // The version is in package.json alone (PLAN 5.17).
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   process.stdout.write(`shljs ${version}\n`);
 } else if (replOptions) {
+  let brush = null;
+  if (argv.includes("--brush")) {
+    const { loadBrush } = await import("../src/brush.js");
+    brush = loadBrush();
+    if (!brush) {
+      process.stderr.write("shljs: --brush: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS\n");
+      process.exit(127);
+    }
+  }
   const { startRepl } = await import("../src/repl.js");
-  startRepl({ shell: argv.includes("--sh"), rc: !argv.includes("--norc") });
+  startRepl({ shell: argv.includes("--sh"), rc: !argv.includes("--norc"), brush });
 } else {
   await runScript(argv);
 }

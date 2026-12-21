@@ -423,7 +423,9 @@ async fn run_text(
   let result = if INTERRUPTED.load(Ordering::SeqCst) || stop.stopped.load(Ordering::SeqCst) { None } else { result };
   match result {
     None => Ok(-1),
-    Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code))),
+    // exit (not in a subshell) ends the shell: 256 is added, for the
+    // interactive mode of brush (shljs --brush, PLAN 5.54), which ends then.
+    Some(Ok(r)) => Ok(i32::from(u8::from(r.exit_code)) + if r.is_exit() { 256 } else { 0 }),
     Some(Err(e)) => Err(format!("brushroom: {e}")),
   }
 }
@@ -579,6 +581,26 @@ mod sigint {
 }
 
 /// Stops the text that runs (on Ctrl-C): its call gives -1.
+/// Whether the bash text stops at the end of the input, as a line of
+/// `if` without `fi`, an open quote, or a here-document without its end:
+/// the interactive mode of brush (shljs --brush, PLAN 5.54) reads on.
+#[napi]
+pub fn incomplete(text: String) -> bool {
+  // A line that ends with a \ goes on, as in bash (brush takes the \ and
+  // the newline away, and the text before is whole).
+  let line = text.strip_suffix('\n').unwrap_or(&text);
+  if line.chars().rev().take_while(|&c| c == '\\').count() % 2 == 1 {
+    return true;
+  }
+  let options = brush_parser::ParserOptions::default();
+  let mut parser = brush_parser::Parser::new(std::io::BufReader::new(text.as_bytes()), &options);
+  match parser.parse_program() {
+    Err(brush_parser::ParseError::ParsingAtEndOfInput) => true,
+    Err(brush_parser::ParseError::Tokenizing { inner, .. }) => inner.is_incomplete(),
+    _ => false,
+  }
+}
+
 #[napi]
 pub fn interrupt() {
   if let Some(stop) = RUNNING.lock().unwrap().as_ref() {
