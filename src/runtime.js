@@ -1620,7 +1620,7 @@ const brushEnv = (dir) => Object.entries(childEnv({}, cwdStore.getStore() ? dir 
 // The calls of brushroom that run or wait to run: brush.NAME is an error
 // while there are any (PLAN 5.54, decision 1).
 let brushRuns = 0;
-function brushChild(where, text, vars, io) {
+function brushChild(where, text, vars, io, over = null) {
   const brush = loadBrush();
   if (!brush) throw new ShellError(`brushroom: ${NO_BRUSH}`, { status: 127, ...where });
   const dir = cwd();
@@ -1645,7 +1645,7 @@ function brushChild(where, text, vars, io) {
   process.on("SIGINT", onInt);
   let r;
   try {
-    r = brush.start(text, dir, brushEnv(dir), Object.entries(roomVars(vars)), [0, 1, 2].map((fd) => io.includes(fd)));
+    r = brush.start(text, dir, over ? over(brushEnv(dir)) : brushEnv(dir), Object.entries(roomVars(vars)), [0, 1, 2].map((fd) => io.includes(fd)));
   } catch (e) {
     process.off("SIGINT", onInt);
     throw new ShellError(e.message, { status: 1, ...where });
@@ -1850,7 +1850,11 @@ const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush, 
 // with the input and the outputs of ShlJS. Then the working directory of
 // ShlJS becomes that of brush (cd stays, as in the room of bashroom, 5.44):
 // the working directory of its shell, not PWD, which may be that of Git
-// Bash on Windows (S9's review of shima3/shljs#268).
+// Bash on Windows (S9's review of shima3/shljs#268). PWD and OLDPWD of brush
+// go to the next line, so that cd - and $PWD work as in bash; the addon
+// sets them from the environment at each run, which on Windows cd does not
+// change (5.21), and they go only while ShlJS stays where brush left it
+// (S9's review of #268).
 // The status, or with exit, { exit: status }; a failure is a ShellError, as
 // of brushroom.
 const physical = (dir) => {
@@ -1860,11 +1864,21 @@ const physical = (dir) => {
     return resolve(dir);
   }
 };
+let brushPwd = null;
+const brushOver = (env) => {
+  if (!brushPwd || brushPwd.cwd !== process.cwd()) return env;
+  const k = (n) => (windows ? n.toUpperCase() : n);
+  const out = env.filter(([n]) => !Object.hasOwn(brushPwd.vars, k(n)));
+  return out.concat(Object.entries(brushPwd.vars).filter(([, v]) => v !== undefined));
+};
 export async function brushLine(text) {
   const where = { command: ["brushroom", text], file: "repl", line: 1 };
-  const r = await brushChild(where, text, null, []).ended;
+  const r = await brushChild(where, text, null, [], brushOver).ended;
   if (!r.error && !r.interrupted) {
-    const pwd = loadBrush().cwd();
+    const brush = loadBrush();
+    const vars = {};
+    for (const n of ["PWD", "OLDPWD"]) vars[n] = brush.get(n)?.value ?? undefined;
+    const pwd = brush.cwd();
     if (typeof pwd === "string" && pwd !== "" && physical(pwd) !== process.cwd()) {
       const before = process.cwd();
       try {
@@ -1877,6 +1891,7 @@ export async function brushLine(text) {
         process.stderr.write(`shljs: brushroom: cd ${pwd}: ${e.message}\n`);
       }
     }
+    brushPwd = { cwd: process.cwd(), vars };
   }
   if (r.exit) return { exit: r.code };
   const failure = roomFailure("brushroom", r, where);

@@ -839,7 +839,8 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   - A text that stops at its end (`if` without `fi`, an open quote, a
     here-document, a line that ends with `|`, `&&` or `\`) is read on.
   - A `cd` in brush stays: the working directory of ShlJS becomes that of
-    brush after each line.
+    brush after each line, and `PWD` and `OLDPWD` of brush stay to the next
+    line (`cd -` works), on Windows too, while ShlJS stays there.
   - `exit [N]` (not in a subshell `( ... )`) ends ShlJS with the status N.
     Another status that is not 0 is shown as `brushroom: exit status N`.
   - Ctrl-C is as for `brushroom` (10). In a loop of the built-ins of

@@ -56,6 +56,16 @@ test("--brush: $ switches to JavaScript, which sees brush.NAME, and cd stays (PL
   assert.deepEqual(out(r), [`'${join(base, "sub").replace(/\\/g, "\\\\")}'`, "'two'", "[ 'p', 'q' ]", "q", join(base, "sub")]);
 });
 
+test("--brush: PWD and OLDPWD stay to the next line, and cd - works (PLAN 5.54)", { skip }, () => {
+  // On Windows, cd does not set them in the environment of ShlJS (5.21), and
+  // a PWD there, as Git Bash gives one, was what the next line saw (S9's
+  // review of shima3/shljs#268).
+  const r = shljs(["cd sub", 'echo "P=$PWD"', "cd ..", "cd -", 'echo "O=$OLDPWD"', ""].join("\n"), undefined, { PWD: base });
+  assert.equal(r.status, 0, r.stderr);
+  const sub = join(base, "sub");
+  assert.deepEqual(out(r), [`P=${sub}`, sub, `O=${base}`]);
+});
+
 test("--brush: exit ends ShlJS, but not in a subshell (PLAN 5.54)", { skip }, () => {
   let r = shljs("( exit 3 )\necho still\nf() { exit 4; }; f\necho never\n");
   assert.equal(r.status, 4, r.stderr);
