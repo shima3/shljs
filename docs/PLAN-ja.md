@@ -2271,6 +2271,13 @@ console.log(brush.count);                  // "3"
 - CI：`setup.sh` を三つの OS で走らせる。Linux では cargo を `PATH` からも `~/.cargo/bin` からも隠した形でも走らせ、npm のアドオンになることを見る。手順が知らないうちに古くなり、初めての人の手元で壊れるのを防ぐため。
 - DEVELOPMENT.md：初めに `git clone` と `sh setup.sh` だけを書き、今の説明（Node.js の入れ方、helper、OS ごとの注意）は、その後の困ったときに読むところにする。README の開発の行も同じ。
 
+### 5.56 履歴の場所：`~/.local/state/shljs/history`（2026-12-21、ユーザーの考えから M1 が場所を二つ出し、ユーザーが XDG の state を選んだ）
+
+- 対話モードの履歴を、`~/.shljs_history` から `~/.local/state/shljs/history` に移す。`XDG_STATE_HOME` が絶対パスなら `$XDG_STATE_HOME/shljs/history`（rc ファイルの `XDG_CONFIG_HOME`、5.20 と同じ決まり。Windows も同じ）。フォルダがなければ作る。
+- わけ：ホームの直下にファイルを増やさず、ShlJS のものをまとめる（ユーザー）。XDG の決まりでは、履歴のように使ううちに溜まるものは state に置く。`~/.config/shljs`（rc ファイルの場所）に置くと、設定を Git で管理する人の手元に、毎回変わるファイルが混ざる（M1）。
+- 前の `~/.shljs_history`：新しい場所に履歴がなければ、初めて対話モードを開いたときに移し、そう 1 行言う。両方あれば、新しい場所だけを使い、前のものには触れない。
+- 選ばなかった形：`~/.config/shljs/history`（見つけやすいが、上のわけ）。
+
 ## 6. 決めていないこと
 
 
