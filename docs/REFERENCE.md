@@ -832,7 +832,9 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   (10) in place of the shell mode: prompt `brush$ `, and `$` alone
   switches between it and JavaScript.
   - A line goes to brush as it is, as `$ brushroom LINE` would, but none
-    of the forms of ShlJS (`|$`, `<$`, `>$`, `${...}`) is read in it.
+    of the forms of ShlJS (`|$`, `<$`, `>$`, `${...}`) is read in it: for
+    now, `ls >$ x` writes to a file named `$`. (Planned, PLAN 5.54:
+    `<$ x`, `>$ x` and `2>$ x` at the end of a line, as in 10.)
     Variables and functions stay for the next lines; in JavaScript, they
     are `brush.NAME`. `$ ls` in JavaScript is a command of ShlJS, not of
     brush.
