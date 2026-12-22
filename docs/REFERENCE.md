@@ -834,10 +834,23 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
 - `shljs --brush` (not with `--sh`) is the interactive mode with brush
   (10) in place of the shell mode: prompt `brush$ `, and `$` alone
   switches between it and JavaScript.
-  - A line goes to brush as it is, as `$ brushroom LINE` would, but none
-    of the forms of ShlJS (`|$`, `<$`, `>$`, `${...}`) is read in it: for
-    now, `ls >$ x` writes to a file named `$`. (Planned, PLAN 5.54:
-    `<$ x`, `>$ x` and `2>$ x` at the end of a line, as in 10.)
+  - A line goes to brush as it is, as `$ brushroom LINE` would, without
+    the forms of ShlJS (`|$`, `${...}`), but for `<$ x`, `>$ x`, `2>$ x`
+    and a `&` after them at the end of the last command, which are as of
+    `$ brushroom` (10): `x` is a variable of JavaScript. A here-document
+    may follow (`cat <<EOF >$ x`). Elsewhere (`a >$ x | b`) they are an
+    error, and nothing runs; `> '$'` writes to a file named `$`.
+
+    ```
+    brush$ $
+    > let x = ""
+    > $
+    brush$ ls | sort >$ x
+    ```
+
+    Without the `let`, `x` gets a `Readable`. When the status is not 0,
+    `x` is not set: for a `grep` that may find nothing, write
+    `{ grep pat file || true; } >$ x`.
     Variables and functions stay for the next lines; in JavaScript, they
     are `brush.NAME`. `$ ls` in JavaScript is a command of ShlJS, not of
     brush.
@@ -866,7 +879,7 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   and the rc file have none.
 
 **Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34, 5.54, 5.56;
-shima3/shljs#266.
+shima3/shljs#266, shima3/shljs#269.
 
 ## 13. The names of commands, and aliases
 

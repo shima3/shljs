@@ -63,6 +63,9 @@ function readRc(path) {
   }
 }
 
+// The place of the text in the line that a line of brush with >$ x becomes.
+const BRUSH_TEXT = "__shljs_brush_text";
+
 export function startRepl({ shell = false, rc = true, brush = null } = {}) {
   // With shljs --brush, the addon of brush (PLAN 5.54): the lines of the
   // mode "brush" go to brush, and `$` switches between it and JavaScript.
@@ -269,7 +272,8 @@ export function startRepl({ shell = false, rc = true, brush = null } = {}) {
       return done(null);
     }
     if (text.trim() === "") return done(null);
-    // A line of brush goes to brush as it is (PLAN 5.54), by the same path
+    // A line of brush goes to brush as it is, but for <$ x, >$ x and 2>$ x
+    // at its end (PLAN 5.54), by the same path
     // as a command line (enter, for Ctrl-C and the terminal); a text that
     // stops at its end (`if` without `fi`, an open quote) is read on.
     if (mode === "brush") {
@@ -277,12 +281,32 @@ export function startRepl({ shell = false, rc = true, brush = null } = {}) {
       text = text.replace(/\r/g, "\n");
       if (brush.incomplete(text)) return done(new repl.Recoverable(new Error("brush: the text goes on")));
       const typed = text.replace(/\n$/, "");
+      const { text: cmd, forms, wrong } = brush.splitForms(typed);
+      if (wrong) {
+        process.stderr.write("shljs: brush: <$, >$ and 2>$ can be written only at the end of the last command, each with a NAME: cmd ... <$ x >$ y 2>$ z [&] (a file named $ is '$')\n");
+        return done(null);
+      }
+      let code = `__shljs_brush_exit(await __shljs.brushLine(${JSON.stringify(typed)}));`;
+      if (forms !== "") {
+        // The names are declared and assigned as by $ brushroom in a script:
+        // the transpiler makes that line, with BRUSH_TEXT for the text.
+        try {
+          const result = transpile(`$ brushroom ${BRUSH_TEXT}${forms}`, { file: "repl", repl: true, known, knownCommands, declared, warn });
+          const call = `__shljs.brushroomIO(__shljs_file, 1, "${BRUSH_TEXT}"`;
+          code = `${result.code.replace(call, () => `__shljs.brushLineIO(${JSON.stringify(cmd)}`)}\n__shljs_brush_exit(__shljs.brushExit());`;
+          pending = result;
+        } catch (e) {
+          if (!(e instanceof TranspileError)) return done(e);
+          process.stderr.write(`shljs: ${e.message}\n`);
+          return done(null);
+        }
+      }
       const before = textOf("preexec", typed);
       if (before !== null) process.stdout.write(before);
       running = { input: typed, start: performance.now() };
       failed = false;
       enter();
-      return evaluate.call(server, `__shljs_brush_exit(await __shljs.brushLine(${JSON.stringify(typed)}));`, context, file, (...args) => (exiting ? leave() : done(...args)));
+      return evaluate.call(server, code, context, file, (...args) => (exiting ? leave() : done(...args)));
     }
     let src = text;
     // In the shell mode, the first line is a command line (later lines are

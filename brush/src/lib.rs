@@ -599,7 +599,110 @@ mod sigint {
   }
 }
 
-/// Stops the text that runs (on Ctrl-C): its call gives -1.
+/// A text of shljs --brush without its forms `<$ x`, `>$ x` and `2>$ x`.
+#[napi(object)]
+pub struct BrushForms {
+  /// The bash text, without the forms.
+  pub text: String,
+  /// The forms, and a `&` after them, as one writes them after
+  /// `$ brushroom cmd` in a script; empty when there are none.
+  pub forms: String,
+  /// Whether a form stands where none can: then nothing is to run.
+  pub wrong: bool,
+}
+
+/// Takes the forms `<$ x`, `>$ x` and `2>$ x` off the end of the last
+/// command of a text of shljs --brush (PLAN 5.54, 11). The tokenizer of brush
+/// passes over quotes, comments, `$(...)` and the bodies of here-documents
+/// (S9 in shima3/shljs#269).
+#[napi]
+pub fn split_forms(text: String) -> BrushForms {
+  use brush_parser::Token;
+  let none = |text| BrushForms { text, forms: String::new(), wrong: false };
+  // What brush cannot read, brush tells.
+  let Ok(tokens) = brush_parser::tokenize_str(&text) else {
+    return none(text);
+  };
+  let span = |t: &Token| (t.location().start.byte_offset, t.location().end.byte_offset);
+  let is_op = |t: &Token, s: &str| matches!(t, Token::Operator(o, _) if o == s);
+  // After `<<` come its word, the body and the word that ends it, in this
+  // order, though the body stands after the line: the body and the end are
+  // no part of the line.
+  let mut line: Vec<&Token> = Vec::new();
+  let mut i = 0;
+  while i < tokens.len() {
+    line.push(&tokens[i]);
+    if is_op(&tokens[i], "<<") || is_op(&tokens[i], "<<-") {
+      line.extend(tokens.get(i + 1));
+      i += 3;
+    }
+    i += 1;
+  }
+  let mut forms = String::new();
+  let mut cut: Option<(usize, usize)> = None;
+  let mut wrong = false;
+  let mut bg = false;
+  let mut i = 0;
+  while i < line.len() {
+    let t = line[i];
+    // The 2 of `2>$ x` is a word of its own, right before the `>`.
+    let number = match (t, line.get(i + 1)) {
+      (Token::Word(w, _), Some(next)) if w.bytes().all(|b| b.is_ascii_digit()) && span(t).1 == span(next).0 => Some(w.as_str()),
+      _ => None,
+    };
+    let at = if number.is_some() { i + 1 } else { i };
+    let op = line[at];
+    let dollar = line.get(at + 1).filter(|d| matches!(d, Token::Word(w, _) if w == "$") && span(op).1 == span(d).0);
+    if (is_op(op, "<") || is_op(op, ">")) && dollar.is_some() {
+      let name = match line.get(at + 2) {
+        Some(Token::Word(w, _)) if is_name(w) => w,
+        _ => {
+          wrong = true;
+          break;
+        }
+      };
+      let sign = match (number, op.to_str()) {
+        (None, o) => o.to_string(),
+        (Some("2"), ">") => "2>".to_string(),
+        _ => {
+          wrong = true;
+          break;
+        }
+      };
+      // Nothing before it: there is no command. After a `&`: too late.
+      if i == 0 || bg {
+        wrong = true;
+        break;
+      }
+      forms.push_str(&format!(" {sign}$ {name}"));
+      cut = Some((cut.map_or(span(t).0, |c| c.0), span(line[at + 2]).1));
+      i = at + 3;
+      continue;
+    }
+    if let Some(c) = cut {
+      if is_op(t, "&") && !bg {
+        bg = true;
+        forms.push_str(" &");
+        cut = Some((c.0, span(t).1));
+      } else if !is_op(t, "\n") {
+        wrong = true;
+        break;
+      }
+    }
+    i += 1;
+  }
+  match cut {
+    Some((from, to)) if !wrong => BrushForms { text: format!("{}{}", &text[..from], &text[to..]), forms, wrong },
+    _ => BrushForms { text, forms: String::new(), wrong },
+  }
+}
+
+// A name of JavaScript, as the transpiler takes one after `>$` of brushroom.
+fn is_name(w: &str) -> bool {
+  let mut c = w.chars();
+  c.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$') && c.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+}
+
 /// Whether the bash text stops at the end of the input, as a line of
 /// `if` without `fi`, an open quote, or a here-document without its end:
 /// the interactive mode of brush (shljs --brush, PLAN 5.54) reads on.
@@ -620,6 +723,7 @@ pub fn incomplete(text: String) -> bool {
   }
 }
 
+/// Stops the text that runs (on Ctrl-C): its call gives -1.
 #[napi]
 pub fn interrupt() {
   if let Some(stop) = RUNNING.lock().unwrap().as_ref() {
