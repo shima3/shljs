@@ -1760,7 +1760,9 @@ async function roomPipe(kind, file, line, text, vars, fn) {
 // which are not assigned.
 export const bashroomIO = (file, line, text, io, fixed = {}, bg = false, vars = null) => roomIO("bashroom", file, line, text, io, fixed, bg, vars);
 export const brushroomIO = (file, line, text, io, fixed = {}, bg = false, vars = null) => roomIO("brushroom", file, line, text, io, fixed, bg, vars);
-async function roomIO(kind, file, line, text, io, fixed, bg, vars) {
+// after: for a line of shljs --brush (brushLineIO), called when the text has
+// ended without &; it returns true when the text ended by exit.
+async function roomIO(kind, file, line, text, io, fixed, bg, vars, after = null) {
   const where = { command: [kind, text], file, line };
   const bad = (message) => new TypeError(`${file}:${line}: ${kind}: ${message}`);
   const sign = { 0: "<$", 1: ">$", 2: "2>$" };
@@ -1791,7 +1793,7 @@ async function roomIO(kind, file, line, text, io, fixed, bg, vars) {
     if (io[fd] === undefined) throw bad(`${name} is a constant, and undefined; ${sign[fd]} puts a stream in it: declare it with let`);
     if (fd !== "0" && !(io[fd] instanceof DataStream || writableOnly(io[fd]))) throw bad(`${name} is a constant; ${sign[fd]} replaces a string, a Buffer or a Readable: declare it with let, or put a data stream or a Writable in it`);
   }
-  const child = await startRoom(kind, where, text, vars, fds);
+  const child = await (after ? brushChild(where, text, vars, fds, brushOver) : startRoom(kind, where, text, vars, fds));
   // Writing to a command that has ended fails (EPIPE): no failure.
   child.stdin?.on("error", () => {});
   const result = {};
@@ -1824,6 +1826,7 @@ async function roomIO(kind, file, line, text, io, fixed, bg, vars) {
   const finish = async () => {
     await Promise.all(tasks);
     const r = await child.ended;
+    if (after && !bg && after(r)) return;
     // The reader of a data stream stopped first: no failure (PLAN 3.8).
     if (stopped && !r.interrupted) return;
     const failure = roomFailure(kind, r, where);
@@ -1871,9 +1874,7 @@ const brushOver = (env) => {
   const out = env.filter(([n]) => !Object.hasOwn(brushPwd.vars, k(n)));
   return out.concat(Object.entries(brushPwd.vars).filter(([, v]) => v !== undefined));
 };
-export async function brushLine(text) {
-  const where = { command: ["brushroom", text], file: "repl", line: 1 };
-  const r = await brushChild(where, text, null, [], brushOver).ended;
+const brushCarry = (r) => {
   if (!r.error && !r.interrupted) {
     const brush = loadBrush();
     const vars = {};
@@ -1893,11 +1894,30 @@ export async function brushLine(text) {
     }
     brushPwd = { cwd: process.cwd(), vars };
   }
+};
+export async function brushLine(text) {
+  const where = { command: ["brushroom", text], file: "repl", line: 1 };
+  const r = await brushChild(where, text, null, [], brushOver).ended;
+  brushCarry(r);
   if (r.exit) return { exit: r.code };
   const failure = roomFailure("brushroom", r, where);
   if (failure) throw failure;
   return undefined;
 }
+// A line with <$ x, >$ x or 2>$ x at its end (PLAN 5.54, 11): text is what is
+// before them, and the rest is as of brushroomIO. With a & the working
+// directory does not stay, as the line returns before the text ends.
+// brushExit tells the exit of the text that ran, as brushLine returns it.
+let brushExited;
+export async function brushLineIO(text, io, fixed = {}, bg = false) {
+  brushExited = undefined;
+  return roomIO("brushroom", "repl", 1, text, io, fixed, bg, null, (r) => {
+    brushCarry(r);
+    if (r.exit) brushExited = { exit: r.code };
+    return r.exit;
+  });
+}
+export const brushExit = () => brushExited;
 export async function brushroom(file, line, text) {
   await brushroomIO(file, line, text, {});
 }

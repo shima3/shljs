@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +64,46 @@ test("--brush: PWD and OLDPWD stay to the next line, and cd - works (PLAN 5.54)"
   assert.equal(r.status, 0, r.stderr);
   const sub = join(base, "sub");
   assert.deepEqual(out(r), [`P=${sub}`, sub, `O=${base}`]);
+});
+
+test("--brush: <$ x, >$ x and 2>$ x at the end of a line, as of $ brushroom (PLAN 5.54, 11)", { skip }, () => {
+  const js = (e) => ["$", `console.log(JSON.stringify(${e}))`, "$"];
+  const r = shljs([
+    "$", 'let a = "", b = "", e = "", h = "", i = "q\\np\\n"', "$",
+    "V=1; echo one >$ a", ...js("a"),
+    "{ echo out; echo err >&2; } 2>$ e >$ a # >$ c", ...js("[a, e, brush.V]"),
+    "sort <$ i | tr p P", // in the middle: an error
+    "sort <$ i >$ b", ...js("b"),
+    "if true; then", "  echo in-if", "fi >$ b", ...js("b"),
+    "cat <<EOF >$ h", "body >$ y 日本", "EOF", ...js("h"),
+    // Not declared: a Readable, of the whole output; a later line sees it.
+    "echo new >$ n", "$", "for await (const c of n) console.log(String(c))", "$",
+    "echo s >$ s &", "$", "for await (const c of s) console.log(String(c))", "$",
+    "cd sub >$ a", "pwd",
+    "",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(out(r).filter((l) => l !== ""), [
+    '"one\\n"', '["out\\n","err\\n","1"]', '"p\\nq\\n"', '"in-if\\n"', '"body >$ y 日本\\n"', "new", "s", join(base, "sub"),
+  ]);
+  assert.match(r.stderr, /^shljs: brush: <\$, >\$ and 2>\$ can be written only at the end/m);
+});
+
+test("--brush: >$ x elsewhere is an error, which runs nothing, or text (PLAN 5.54, 11)", { skip }, () => {
+  const r = shljs(["echo a >$ x | cat", "echo b >$ x; echo c", "echo d >$", "echo e 3>$ x", "echo f >$ x y", "echo '>$ x' $(echo '>$ y') # >$ z", "echo g > '$'; cat '$'; rm '$'", ""].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(out(r), [">$ x >$ y", "g"]);
+  assert.equal(r.stderr.match(/^shljs: brush: <\$, >\$ and 2>\$ can be written only/gm)?.length, 5, r.stderr);
+  assert.ok(!existsSync(join(base, "$")));
+});
+
+test("--brush: a failure and exit on a line with >$ x (PLAN 5.54, 11)", { skip }, () => {
+  const r = shljs(["$", 'let x = "";  const k = "";', "$", "echo a >$ k", "false >$ x", "echo still", "exit 3 >$ x", "echo never", ""].join("\n"));
+  assert.equal(r.status, 3, r.stderr);
+  // The TypeError is shown with its stack, as in JavaScript.
+  assert.match(r.stdout, /k is a constant; >\$ replaces a string/);
+  assert.equal(out(r).at(-1), "still");
+  assert.match(r.stderr, /^shljs: brushroom: exit status 1$/m);
 });
 
 test("--brush: exit ends ShlJS, but not in a subshell (PLAN 5.54)", { skip }, () => {
