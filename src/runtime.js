@@ -1764,7 +1764,9 @@ export const brushroomIO = (file, line, text, io, fixed = {}, bg = false, vars =
 // ended without &; it returns true when the text ended by exit.
 async function roomIO(kind, file, line, text, io, fixed, bg, vars, after = null) {
   const where = { command: [kind, text], file, line };
-  const bad = (message) => new TypeError(`${file}:${line}: ${kind}: ${message}`);
+  // On a line of shljs --brush, one line without a stack, as its other
+  // failures (S9's review of shima3/shljs#272).
+  const bad = (message) => (after ? new ShellError(`${kind}: ${message}`, { status: 1, ...where }) : new TypeError(`${file}:${line}: ${kind}: ${message}`));
   const sign = { 0: "<$", 1: ">$", 2: "2>$" };
   const fds = Object.keys(io).map(Number);
   const bytes = (x) => x instanceof Uint8Array;

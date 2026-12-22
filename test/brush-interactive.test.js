@@ -98,11 +98,13 @@ test("--brush: >$ x elsewhere is an error, which runs nothing, or text (PLAN 5.5
 });
 
 test("--brush: a failure and exit on a line with >$ x (PLAN 5.54, 11)", { skip }, () => {
-  const r = shljs(["$", 'let x = "";  const k = "";', "$", "echo a >$ k", "false >$ x", "echo still", "exit 3 >$ x", "echo never", ""].join("\n"));
+  const r = shljs(["$", 'let x = "";  const k = "";', "$", "echo a >$ k", "echo a >$ x &", "false >$ x", "echo still", "exit 3 >$ x", "echo never", ""].join("\n"));
   assert.equal(r.status, 3, r.stderr);
-  // The TypeError is shown with its stack, as in JavaScript.
-  assert.match(r.stdout, /k is a constant; >\$ replaces a string/);
-  assert.equal(out(r).at(-1), "still");
+  assert.deepEqual(out(r), ["still"]);
+  // One line each, without a stack.
+  assert.match(r.stderr, /^shljs: brushroom: k is a constant; >\$ replaces a string/m);
+  assert.match(r.stderr, /^shljs: brushroom: >\$ with a string or a Buffer cannot be on a line with &/m);
+  assert.doesNotMatch(r.stderr, /^ +at /m);
   assert.match(r.stderr, /^shljs: brushroom: exit status 1$/m);
 });
 

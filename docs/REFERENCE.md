@@ -845,8 +845,9 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
     brush$ ls | sort >$ x
     ```
 
-    Without the `let`, `x` gets a `Readable`, and when the status is not
-    0, `x` is not set.
+    Without the `let`, `x` gets a `Readable`. When the status is not 0,
+    `x` is not set: for a `grep` that may find nothing, write
+    `{ grep pat file || true; } >$ x`.
     Variables and functions stay for the next lines; in JavaScript, they
     are `brush.NAME`. `$ ls` in JavaScript is a command of ShlJS, not of
     brush.
