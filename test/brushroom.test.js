@@ -281,6 +281,26 @@ test("brushroom: <$ >$ 2>$ and NAME=value (PLAN 5.54, stage 3)", { skip: skipIO 
   ]);
 });
 
+test("brushroom: exec with a redirection lasts to the end of the text only (PLAN 5.54, #270)", { skip: skipIO }, () => {
+  // Before, the shell kept the pipe of >$ after exec, and the line did not
+  // end: the time limit is for that.
+  const src = [
+    'let a = "", b = "", c = "", d = "";',
+    "$ brushroom exec; echo one >$ a",
+    "$ brushroom exec 3>f3.txt; echo two; echo three >&3 >$ b",
+    "$ brushroom exec 3>f3b.txt; echo four >&2 2>$ c",
+    "$ brushroom exec >out.txt; echo five",
+    "$ brushroom echo six",
+    "$ brushroom exec 3>&1; echo seven |$ async (input) => { for await (const x of input) d += x; }",
+    "console.log(JSON.stringify([a, b, c, d]));",
+    "$ brushroom while read -r l; do echo \"f:$l\"; done < f3.txt; while read -r l; do echo \"o:$l\"; done < out.txt",
+    "",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [bin, script(src)], { cwd: base, encoding: "utf8", timeout: 20000 });
+  assert.equal(r.status, 0, r.stderr || String(r.error));
+  assert.deepEqual(lines(r), ["six", '["one\\n","two\\n","four\\n","seven\\n"]', "f:three", "o:five"]);
+});
+
 test("brushroom: |$ f, and f that stops reading or throws (PLAN 5.54, stage 3)", { skip: skipIO }, () => {
   const r = run([
     "$ brushroom sort -u | head -n 2 |$ (input, output) => {",
