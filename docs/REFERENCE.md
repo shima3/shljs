@@ -672,6 +672,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   - The working directory and the environment variables are those of
     ShlJS at each call (of the stage in a pipeline, as above): a `cd` or
     an `export` in the text lasts to its end only.
+  - So does a redirection by `exec` (`exec 3>f`, `exec >f`). On Windows,
+    the external commands after `exec 3>f` in the text fail (status 126),
+    as brush gives a command no file but 0, 1 and 2 there.
   - The whole line, to its end, is bash, as in `$ bashroom cmd ...`; the
     standard input, output and error are those of ShlJS, and the line
     waits. A status other than 0 is a failure
@@ -856,6 +859,8 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   - A `cd` in brush stays: the working directory of ShlJS becomes that of
     brush after each line, and `PWD` and `OLDPWD` of brush stay to the next
     line (`cd -` works), on Windows too, while ShlJS stays there.
+  - A redirection by `exec` (`exec 3>f`, `exec >f`) does not stay to the
+    next line, unlike in bash (10).
   - `exit [N]` (not in a subshell `( ... )`) ends ShlJS with the status N.
     Another status that is not 0 is shown as `brushroom: exit status N`.
   - Ctrl-C is as for `brushroom` (10). In a loop of the built-ins of

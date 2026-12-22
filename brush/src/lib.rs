@@ -393,6 +393,10 @@ async fn run_text(
     }
   }
   INTERRUPTED.store(false, Ordering::SeqCst);
+  // exec without a command leaves all the files of the text in the shell,
+  // also the pipes of >$ and 2>$, whose readers would then see no end: the
+  // files of the shell are put back after the text (shima3/shljs#270).
+  let kept = shell.open_files().clone();
   let saved = sigint::catch();
   let mut params = shell.default_exec_params();
   for (fd, file) in files.into_iter().enumerate() {
@@ -434,6 +438,7 @@ async fn run_text(
   // The pipes of the text are closed here (params), before its status is
   // given.
   drop(params);
+  *shell.open_files_mut() = kept;
   let result = if INTERRUPTED.load(Ordering::SeqCst) || stop.stopped.load(Ordering::SeqCst) { None } else { result };
   match result {
     None => Ok(-1),
