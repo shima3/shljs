@@ -672,6 +672,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
   - The working directory and the environment variables are those of
     ShlJS at each call (of the stage in a pipeline, as above): a `cd` or
     an `export` in the text lasts to its end only.
+  - So does a redirection by `exec` (`exec 3>f`, `exec >f`). On Windows,
+    the external commands after `exec 3>f` in the text fail (status 126),
+    as brush gives a command no file but 0, 1 and 2 there.
   - The whole line, to its end, is bash, as in `$ bashroom cmd ...`; the
     standard input, output and error are those of ShlJS, and the line
     waits. A status other than 0 is a failure
