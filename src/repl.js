@@ -6,9 +6,9 @@
 
 import repl from "node:repl";
 import { createInterface } from "node:readline";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from "node:fs";
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findHelper, packageDir } from "./helper.js";
@@ -150,10 +150,11 @@ export function startRepl({ shell = false, rc = true, brush = null } = {}) {
   }
   const server = repl.start({ prompt: rcText === null ? PROMPTS[mode] : "", ignoreUndefined: true, input, output: process.stdout, terminal, preview: false });
   // In the shell mode, Tab completes file names, not JavaScript (which made
-  // `cat` into `catch`, shima3/shljs#6).
+  // `cat` into `catch`, shima3/shljs#6). In brush, names of commands too.
   const completeJs = server.completer;
   server.completer = (line, callback) => {
-    if (mode !== "js" || /^\s*\$\s/.test(line)) callback(null, completeFile(line));
+    if (mode === "brush") callback(null, completeBrush(brush, line));
+    else if (mode !== "js" || /^\s*\$\s/.test(line)) callback(null, completeFile(line));
     else completeJs.call(server, line, callback);
   };
   server.context.__shljs = runtime;
@@ -428,6 +429,49 @@ async function feed(input, buffering, setReady) {
     });
   }
   input.end();
+}
+
+// The names that complete the last word of a line of brush, as completeFile
+// (PLAN 5.54, 12): of commands where one is written, else of files. An addon
+// built before they were there has no commandWord and names.
+export function completeBrush(brush, line) {
+  // The repl of a terminal joins the lines of an input with \r.
+  const word = brush.commandWord?.(line.replace(/\r/g, "\n"));
+  if (word) {
+    const own = runtime.brushBusy() ? [] : brush.names();
+    const names = new Set([...own.filter((n) => n.startsWith(word)), ...pathCommands(word)]);
+    if (names.size > 0) return [[...names].sort(), word];
+  }
+  return completeFile(line);
+}
+
+// The commands in PATH whose names start with start. On Windows, those with
+// an extension of PATHEXT, and .exe is left out, as one types them.
+function pathCommands(start) {
+  const windows = process.platform === "win32";
+  const same = (s) => (windows ? s.toLowerCase() : s);
+  const exts = windows ? (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").toLowerCase().split(";") : null;
+  const found = [];
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    let names;
+    try {
+      names = readdirSync(dir || ".");
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!same(name).startsWith(same(start))) continue;
+      if (exts && !exts.some((e) => e && same(name).endsWith(e))) continue;
+      try {
+        const path = join(dir || ".", name);
+        accessSync(path, constants.X_OK);
+        if (statSync(path).isFile()) found.push(windows ? name.replace(/\.exe$/i, "") : name);
+      } catch {
+        // Not one that runs.
+      }
+    }
+  }
+  return found;
 }
 
 // The file names that complete the last word of line: [names, word].
