@@ -750,7 +750,9 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     the one for the machine. Elsewhere (macOS on x64, Linux with musl,
     Windows on arm64), and to try the latest `brush/`,
     `npm run build-brush` in the clone of ShlJS builds it with Rust's
-    cargo (about 10 MB). Without it, `brushroom` fails with status 127.
+    cargo (about 10 MB); in the clone, the one built there comes before
+    the package. Without it, `brushroom` fails with status 127, and with
+    one too old for `shljs --brush`, only `shljs --brush` does.
     `SHLJS_BRUSH` names the file of the addon to load instead.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.

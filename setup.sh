@@ -83,6 +83,16 @@ printf '%s\n' '$ echo ok' > "$tmp/a.shljs"
 printf '%s\n' '$ brushroom echo ok' > "$tmp/b.shljs"
 shljs_ok=$(node bin/shljs.js "$tmp/a.shljs" 2> /dev/null)
 brush_ok=$(node bin/shljs.js "$tmp/b.shljs" 2> /dev/null)
+# The addon that ShlJS loads: "built" or "npm", and " old" when it is too old
+# for shljs --brush.
+addon=$(node -e '
+  process.report.excludeNetwork = true;
+  import("./src/brush.js").then(({ brushIsOld, loadBrush }) => {
+    const brush = loadBrush();
+    if (!brush) return;
+    const built = process.report.getReport().sharedObjects.some((f) => /[\\/]target[\\/]release[\\/](lib)?shljs_brush\./.test(f));
+    console.log((built ? "built" : "npm") + (brushIsOld(brush) ? " old" : ""));
+  })' 2> /dev/null)
 job_ok=$(node -e 'import("./src/helper.js").then((m) => console.log(m.findHelper() ? "yes" : ""))' 2> /dev/null)
 rm -rf "$tmp"
 
@@ -92,12 +102,24 @@ if [ "$shljs_ok" = ok ]; then
 else
   say "  ShlJS        does not work: node bin/shljs.js failed; see $log, and ask in an issue"
 fi
-if [ "$brush_ok" = ok ] && [ "$brush" = built ]; then
-  say "  brushroom    works (the addon built from brush/)"
-elif [ "$brush_ok" = ok ]; then
-  say "  brushroom    works (the addon from npm; install cargo, https://rustup.rs, to build the latest)"
+if [ -n "$cargo_dir" ]; then
+  latest="see $log for why the build failed"
 else
+  latest="to build the latest, install cargo (https://rustup.rs), then run sh setup.sh again"
+fi
+case $addon in
+  built*) from="the addon built from brush/" ;;
+  *) from="the addon from npm" ;;
+esac
+if [ "$brush_ok" != ok ]; then
   say "  brushroom    does not work (see $log)"
+elif [ "$addon" = built ]; then
+  say "  brushroom    works ($from)"
+else
+  say "  brushroom    works ($from; $latest)"
+  case $addon in
+    *old) say "               but shljs --brush does not: this addon is too old for it" ;;
+  esac
 fi
 if [ -n "$windows" ]; then
   say "  job control  none on Windows"

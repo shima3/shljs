@@ -4,15 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadBrush } from "../src/brush.js";
+import { brushIsOld, loadBrush } from "../src/brush.js";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const brush = loadBrush();
-const skip = brush ? false : "the addon of brush is not built (npm run build-brush)";
+const skip = brush && !brushIsOld(brush) ? false : "the addon of brush is not built, or too old (npm run build-brush)";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "shljs-brush-i-")));
 mkdirSync(join(base, "sub"));
@@ -133,4 +133,36 @@ test("--brush: not with --sh, and an error without the addon (PLAN 5.54)", () =>
   r = shljs("", ["--brush"], { SHLJS_BRUSH: join(base, "none.node") });
   assert.equal(r.status, 127);
   assert.match(r.stderr, /^shljs: --brush: the addon of brush is not there: install @shima3\/shljs-brush/);
+});
+
+// A clone in base with addons in JavaScript in place of the native ones:
+// only which one is loaded is tested, so it needs no addon.
+test("the addon of the clone comes before the package, and --brush says when it is old (PLAN 5.54)", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const clone = join(base, "clone");
+  for (const f of ["package.json", "bin", "src", "lib", "node_modules/acorn"]) cpSync(join(root, f), join(clone, f), { recursive: true });
+  const addon = (dir, file, code) => {
+    mkdirSync(join(clone, dir), { recursive: true });
+    writeFileSync(join(clone, dir, file), code);
+  };
+  const env = { ...process.env };
+  delete env.SHLJS_BRUSH;
+  const node = (...args) => spawnSync(process.execPath, args, { cwd: clone, input: "", encoding: "utf8", env });
+  const loaded = () => node("--input-type=module", "-e", 'import { loadBrush } from "./src/brush.js"; console.log(loadBrush()?.from ?? "none");');
+  assert.equal(loaded().stdout.trim(), "none");
+  addon("node_modules/@shima3/shljs-brush", "index.js", 'exports.from = "npm"; exports.start = () => {};');
+  assert.equal(loaded().stdout.trim(), "npm");
+  const r = node("bin/shljs.js", "--brush", "--norc");
+  assert.equal(r.status, 127);
+  assert.match(r.stderr, /^shljs: --brush: the addon of brush is too old: run npm run build-brush .*\n$/);
+  addon("brush", "index.cjs", 'exports.from = "clone";');
+  assert.equal(loaded().stdout.trim(), "clone");
+
+  // brush/index.cjs: what cargo built comes before the package of the OS.
+  // The file is not a library, so that loading it is an error of dlopen.
+  cpSync(join(root, "brush/index.cjs"), join(clone, "brush/index.cjs"));
+  assert.equal(loaded().stdout.trim(), "npm");
+  const lib = { darwin: "libshljs_brush.dylib", win32: "shljs_brush.dll" }[process.platform] ?? "libshljs_brush.so";
+  addon("brush/target/release", lib, "not a library");
+  assert.match(loaded().stderr, /ERR_DLOPEN_FAILED/);
 });
