@@ -2158,7 +2158,7 @@ console.log(brush.count);                  // "3"
 - 言えないこと（前もって）：brush は bash と完全には同じでない（README によると `select`、`wait -n`、`disown`、一部の trap がまだない。#230）。Git Bash の `usr/bin` のコマンドと対話は、M1 も S9 もまだ試していない（S9）。Ctrl-C は段階 1 で確かめる。
 - 段階 1 で作ったもの（2026-12-19、M1）：
   - `brush/`：napi-rs（napi 3.17、napi-derive 3.8）で brush-core 0.6.0 と brush-builtins 0.3.0 を包んだアドオン（`@shima3/shljs-brush`、まだ `private`）。brush のシェルは、tokio の current_thread のランタイムを持つ専用のスレッドに一つだけ置き、`run(text, cwd, env)` が文字列を送って、状態の Promise を返す。スレッドが文字列を一つずつ受け取るので、決めたことの 2（後のものは待つ）はこれで成り立つ。`kill_external_commands_on_drop` を付けた（組み込む側向けの設定）。
-  - `src/brush.js`：アドオンを読む順は、`SHLJS_BRUSH`（ファイル）、`@shima3/shljs-brush`、クローンの `brush/index.cjs`（`shljs-brush.node` か、cargo が作った `target/release` のライブラリ）。どれもなければ、`brushroom` は状態 127。`npm run build-brush` で作る。
+  - `src/brush.js`：アドオンを読む順は、`SHLJS_BRUSH`（ファイル）、`@shima3/shljs-brush`、クローンの `brush/index.cjs`（`shljs-brush.node` か、cargo が作った `target/release` のライブラリ）。どれもなければ、`brushroom` は状態 127。`npm run build-brush` で作る。（2026-12-23 に、クローンのものをパッケージより先にした。下の「古いアドオン」。）
   - 変換：`$ brushroom cmd ...` は 5.53 と同じ読み方で、`void await __shljs.brushroom(file, line, "cmd ...");` になる。段階 3 の形（`|$`、`<$`、`>$`、`2>$`、前の `NAME=value`）と、`brushroom` だけの行、パイプラインの中は、変換のエラーにした。
   - 作業フォルダと環境変数：呼ぶたびに、`cwd()`（段の作業フォルダ）と、外部コマンドと同じ環境（`childEnv`）を渡す。アドオンは、渡されたものにない export された変数を unset し、変わったものを export して入れ、作業フォルダが違えば `set_working_dir` で変え、`PWD` と `OLDPWD` を ShlJS のものにする。
     - S9 のレビュー（#251、Windows）で直したこと：
@@ -2232,7 +2232,7 @@ console.log(brush.count);                  // "3"
      - Windows は CRT を静的にリンクする（`+crt-static`）。そのままでは `VCRUNTIME140.dll` を読み込み、VC++ の再頒布パッケージのない Windows では読み込めないことがある。Node.js の node.exe は CRT を静的にリンクしており、napi-rs も勧めている。`brush/.cargo/config.toml` の `[target.x86_64-pc-windows-msvc]` に書き、クローンでの `npm run build-brush` も同じにする（S9 が試した：2 分 56 秒、9.2 MB、`VCRUNTIME140.dll` の import がなくなり、テストが通る。#258）。これは CI の PR で入れる。
        - cargo は `.cargo/config.toml` を、`--manifest-path` のフォルダでなく、走らせたフォルダから探す。そこで `npm run build-brush` を `cd brush && cargo build --release` にした（CI の PR、M1）。
      - 作らないもの：macOS の x86_64（brush はビルドの確かめだけ。GitHub の Intel の macOS の runner も減っている）、Linux の musl、Windows の arm64。要る人は、ShlJS のクローンで `npm run build-brush` を使う。
-     - `brush/index.cjs` が探す順：となりの `shljs-brush.node`、OS のパッケージ（`require`）、`brush/target/release` のもの。
+     - `brush/index.cjs` が探す順：となりの `shljs-brush.node`、OS のパッケージ（`require`）、`brush/target/release` のもの（2026-12-23 に、後の二つを逆にした。下の「古いアドオン」）。
      - `@napi-rs/cli` は使わず、パッケージを組み立てる小さなスクリプト（`brush/pack.js`）を書く。ビルドは今と同じ cargo で、入れるものを増やさない。
   3. 公開：手で起動するワークフロー（`brush-release.yml`、`workflow_dispatch`）が、四つの OS でリリースビルドし、OS ごとのパッケージのフォルダをアーティファクトにする。ユーザーがそれをダウンロードし、四つの OS のパッケージ、`@shima3/shljs-brush` の順に `npm publish` する（公開はユーザーがする。CLAUDE.md の決まり）。npm のトークンは GitHub に置かない。
      - 五つのパッケージのバージョンは同じにする。`brush/pack.js` が、そろっていないと止まる。
@@ -2270,6 +2270,7 @@ console.log(brush.count);                  // "3"
   6. そのほかは `--sh` と同じ：Tab はファイル名を補い、履歴は `--sh` と同じファイル、Ctrl-C は今の brushroom と同じ（テキストを止め、シェルは残る。何も走っていないときの Ctrl-C は今の対話モードと同じで、行を消す）。
      - 組み込みのループ（`while :; do :; done`）は、今と同じく 2 回目の Ctrl-C で ShlJS ごと終わる（130）。対話モードでは、`brush.NAME` の値や JavaScript の宣言も消える。brush の中のループを外から止める手が brush-core 0.6.0 にないので、ほかに手がない（S9）。
   7. アドオンがないとき：起動のときに、今の `brushroom` と同じく入れ方まで書いたメッセージ（`shljs: --brush: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS`）を出して、状態 127 で終わる（S9）。
+     - 古いアドオン（2026-12-23）：npm の 0.1.0 には `--brush` が使う関数（`incomplete`、`splitForms`）がなく、一行目を打つと `TypeError` で落ちた。クローンで `npm run build-brush` をしても、`node_modules` のパッケージが先に使われるので直らなかった（ユーザーのクローンで見つかった）。そこで、アドオンを読む順を、`SHLJS_BRUSH`、クローンの `brush/`（となりの `shljs-brush.node`、`target/release`、OS のパッケージ）、`@shima3/shljs-brush` にする。npm から入れた ShlJS には `brush/` がないので、何も変わらない。関数が足りないアドオンでは、`--brush` は起動のときに一行で言い、状態 127 で終わる。`$ brushroom` は、古いアドオンでも今までどおり使える。
   8. `--norc` と一緒に使える。`--sh` とは一緒に使えない（usage を出す）。
   9. `exit`：`brush$ ` の `exit [N]` は、bash の対話と同じく ShlJS を終わらせる（状態 N、N がなければ直前の状態）。アドオンは、brush-core の `ExecutionResult::is_exit()` で、`exit` とただの 0 以外の状態を分けて返す。スクリプトの `$ brushroom ... exit 3` は今のまま（`brushroom: exit status 3`、シェルは残る）。`brush$ ` で `exit` を打つ人は抜けるつもりなので（S9）。作るときのテストに、bash と同じになるかを見る `( exit 3 )`（抜けない）と `f() { exit 3; }; f`（抜ける）を入れる（S9）。
   10. `&` とジョブ：brush の中の `&`、`jobs`、`wait` は使える（M1 が macOS で確かめた：`sleep 0.1 &` の後の `jobs` は `[1]+ Running`、`wait` は待つ）。brush-core 0.6.0 では `$!` が空になる（S9、M1）。brush は対話でないシェルとして走るので、`fg`、`bg`、Ctrl-Z は効かない。ジョブ制御が要るときは、JavaScript の側の ShlJS のジョブ制御（REFERENCE.md 15）を使う。Windows には、もともとジョブ制御がない。REFERENCE.md にそう書く（S9）。
@@ -2297,7 +2298,7 @@ console.log(brush.count);                  // "3"
   1. 要るもの：Node.js 22.15 以上と npm。なければ、何を入れるか（URL）を一つ言って終わる（状態 1）。ここだけが失敗になる。
   2. `npm ci`。
   3. あれば使うもの：cargo（`helper/cargo.js` と同じく、`PATH` か `~/.cargo/bin`）。あれば helper（macOS と Linux）と brushroom のアドオンをビルドする。なければ、またはビルドが失敗したら、brushroom は npm のアドオン（`npm install --no-save @shima3/shljs-brush`）にし、helper はなしで進む。失敗にはしない。cargo の出力は `setup.log` に入れ、失敗したときだけそれを言う。
-  4. 最後に、ShlJS、brushroom、ジョブ制御が使えるか（どこから来たか、ないときは何をすれば使えるか）と、次にすること（`node bin/shljs.js`、`npm test`）を短く言う。`node bin/shljs.js` で `$ echo` と `$ brushroom echo` を走らせて確かめる。
+  4. 最後に、ShlJS、brushroom、ジョブ制御が使えるか（どこから来たか、ないときは何をすれば使えるか）と、次にすること（`node bin/shljs.js`、`npm test`）を短く言う。`node bin/shljs.js` で `$ echo` と `$ brushroom echo` を走らせて確かめる。brushroom のアドオンは、作れたかどうかではなく、ShlJS が実際に読むものを言い、`--brush` には古いときはそれも言う（2026-12-23）。`setup.sh` には実行権限を付け、`./setup.sh` でも走る（ユーザー、2026-12-23）。
 - `npm install -g .` はしない（npm のグローバルのフォルダが root のものだと `sudo` が要る。DEVELOPMENT.md の Linux）。使いたい人には、最後にそう言う。
 - sh で書く（macOS の bash 3.2 の sh、Ubuntu の dash、Windows の Git Bash）。Windows は Git Bash で `sh setup.sh`（Git を入れると Git Bash も入る）。
 - CI：`setup.sh` を三つの OS で走らせる。Linux では cargo を `PATH` からも `~/.cargo/bin` からも隠した形でも走らせ、npm のアドオンになることを見る。手順が知らないうちに古くなり、初めての人の手元で壊れるのを防ぐため。
