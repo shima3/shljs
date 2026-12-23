@@ -9,12 +9,14 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadBrush } from "../src/brush.js";
+import { brushIsOld, loadBrush } from "../src/brush.js";
 import { transpile } from "../src/transpile.js";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const windows = process.platform === "win32";
 const skip = loadBrush() ? false : "the addon of brush is not built (npm run build-brush)";
+// For what was fixed after 0.1.0, the addon that npm gives without cargo.
+const skipOld = skip || (brushIsOld(loadBrush()) ? "the addon of brush is too old (npm run build-brush)" : false);
 
 // The workflows of brush (.github/workflows/brush*.yml, PLAN 5.54 stage 4)
 // set SHLJS_BRUSH_REQUIRED=1: there a build that left no addon fails,
@@ -227,7 +229,7 @@ test("brushroom: Ctrl-C stops the text, the shell stays, and Ctrl-C when idle en
 // The handler of SIGINT may run after brush has seen its child end: a child
 // that SIGINT ended counts as Ctrl-C (shima3/shljs#264). No terminal here:
 // the child gets its SIGINT from itself, and ShlJS gets none.
-test("brushroom: a command that SIGINT ends stops the text (PLAN 5.54, #264)", { skip: skip || (windows && "Unix only") }, () => {
+test("brushroom: a command that SIGINT ends stops the text (PLAN 5.54, #264)", { skip: skipOld || (windows && "Unix only") }, () => {
   const r = run([
     "try {",
     "  $ brushroom echo before; sh -c 'kill -INT $$'; echo not-here",
@@ -281,7 +283,7 @@ test("brushroom: <$ >$ 2>$ and NAME=value (PLAN 5.54, stage 3)", { skip: skipIO 
   ]);
 });
 
-test("brushroom: exec with a redirection lasts to the end of the text only (PLAN 5.54, #270)", { skip: skipIO }, () => {
+test("brushroom: exec with a redirection lasts to the end of the text only (PLAN 5.54, #270)", { skip: skipOld }, () => {
   // Before, the shell kept the pipe of >$ after exec, and the line did not
   // end: the time limit is for that.
   const src = [
