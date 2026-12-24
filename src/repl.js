@@ -446,7 +446,9 @@ export function completeBrush(brush, line) {
 }
 
 // The commands in PATH whose names start with start. On Windows, those with
-// an extension of PATHEXT, and .exe is left out, as one types them.
+// an extension of PATHEXT, in lower case and without .exe, as one types them
+// (HOSTNAME.EXE of System32 and hostname.exe of Git are one name; S9's review
+// of shima3/shljs#275).
 function pathCommands(start) {
   const windows = process.platform === "win32";
   const same = (s) => (windows ? s.toLowerCase() : s);
@@ -465,7 +467,7 @@ function pathCommands(start) {
       try {
         const path = join(dir || ".", name);
         accessSync(path, constants.X_OK);
-        if (statSync(path).isFile()) found.push(windows ? name.replace(/\.exe$/i, "") : name);
+        if (statSync(path).isFile()) found.push(windows ? same(name).replace(/\.exe$/, "") : name);
       } catch {
         // Not one that runs.
       }

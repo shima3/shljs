@@ -182,7 +182,7 @@ test("--brush: Tab completes names of commands, else of files (PLAN 5.54, 12)", 
   const dir = join(base, "tab");
   mkdirSync(join(dir, "tabq-dir"), { recursive: true });
   writeFileSync(join(dir, "tabq-text"), "", { mode: 0o644 });
-  writeFileSync(join(dir, win ? "tabq-run.exe" : "tabq-run"), "", { mode: 0o755 });
+  writeFileSync(join(dir, win ? "TABQ-Run.EXE" : "tabq-run"), "", { mode: 0o755 });
   const { PATH } = process.env;
   const cwd = process.cwd();
   try {
@@ -197,7 +197,7 @@ test("--brush: Tab completes names of commands, else of files (PLAN 5.54, 12)", 
     process.env.PATH = join(base, "none");
     assert.deepEqual(completeBrush(brush, "tabq"), [["tabq_a", "tabq_f"], "tabq"]);
     process.chdir(dir);
-    assert.deepEqual(completeBrush(brush, "tabq-"), [["tabq-dir/", win ? "tabq-run.exe" : "tabq-run", "tabq-text"], "tabq-"]);
+    assert.deepEqual(completeBrush(brush, "tabq-"), [["tabq-dir/", ...(win ? [] : ["tabq-run"]), "tabq-text"], "tabq-"]);
     assert.deepEqual(completeBrush({}, "tabq-d"), [["tabq-dir/"], "tabq-d"]);
     // While a text runs, the shell cannot answer, and Tab does not wait.
     process.env.PATH = `${dir}${delimiter}${PATH}`;
