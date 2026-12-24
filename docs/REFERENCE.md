@@ -825,7 +825,8 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
 - In the interactive mode, an uncaught `ShellError` is written as
   `shljs: message`, and the next input is read. Another exception is shown
   as `Uncaught ...`.
-- In the shell mode, Tab completes file names; in JavaScript, JavaScript.
+- In the shell mode, Tab completes file names; in JavaScript, JavaScript;
+  in brush (below), names of commands too.
   The history is kept in `~/.local/state/shljs/history`
   (`$XDG_STATE_HOME/shljs/history` when `XDG_STATE_HOME` is an absolute
   path) when the input is a terminal. A `~/.shljs_history` of an older
@@ -858,6 +859,12 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
     brush.
   - A text that stops at its end (`if` without `fi`, an open quote, a
     here-document, a line that ends with `|`, `&&` or `\`) is read on.
+  - Tab completes the name of a command where one is written (at the start
+    of a line, after `|`, `&&`, `;`, `then`, `NAME=value` and so on): the
+    commands in `PATH`, and the aliases, functions, built-ins and reserved
+    words of brush. For other words, and when no command matches, it
+    completes file names. While a `brushroom` runs (a line with `&`), only
+    the commands in `PATH` are there.
   - A `cd` in brush stays: the working directory of ShlJS becomes that of
     brush after each line, and `PWD` and `OLDPWD` of brush stay to the next
     line (`cd -` works), on Windows too, while ShlJS stays there.

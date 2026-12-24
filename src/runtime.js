@@ -1620,6 +1620,8 @@ const brushEnv = (dir) => Object.entries(childEnv({}, cwdStore.getStore() ? dir 
 // The calls of brushroom that run or wait to run: brush.NAME is an error
 // while there are any (PLAN 5.54, decision 1).
 let brushRuns = 0;
+// Whether a brushroom runs: then the addon answers only after it.
+export const brushBusy = () => brushRuns > 0;
 function brushChild(where, text, vars, io, over = null) {
   const brush = loadBrush();
   if (!brush) throw new ShellError(`brushroom: ${NO_BRUSH}`, { status: 127, ...where });

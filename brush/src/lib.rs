@@ -89,6 +89,7 @@ type VarReply = std::sync::mpsc::Sender<std::result::Result<Option<BrushValue>, 
 enum Msg {
   Run(Job),
   Var(String, VarOp, VarReply),
+  Names(std::sync::mpsc::Sender<Vec<String>>),
 }
 
 // Set by SIGINT (Ctrl-C) or `interrupt` while a text runs.
@@ -131,6 +132,9 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Msg>> {
                   Msg::Var(_, _, reply) => {
                     let _ = reply.send(Err(message.clone()));
                   }
+                  Msg::Names(reply) => {
+                    let _ = reply.send(Vec::new());
+                  }
                 }
               }
               return;
@@ -157,6 +161,9 @@ fn jobs() -> &'static Mutex<tokio::sync::mpsc::UnboundedSender<Msg>> {
               }
               Msg::Var(name, op, reply) => {
                 let _ = reply.send(var_op(&mut shell, &name, op));
+              }
+              Msg::Names(reply) => {
+                let _ = reply.send(shell_names(&shell));
               }
             }
           }
@@ -272,6 +279,26 @@ pub fn cwd() -> Result<String> {
 #[napi]
 pub fn unset(name: String) -> Result<()> {
   var(name, VarOp::Unset).map(|_| ())
+}
+
+// The aliases, functions, enabled built-ins and reserved words of the shell.
+fn shell_names(shell: &Shell) -> Vec<String> {
+  let mut names: Vec<String> = RESERVED.iter().map(|w| w.to_string()).collect();
+  names.extend(shell.aliases().keys().cloned());
+  names.extend(shell.funcs().iter().map(|(name, _)| name.clone()));
+  names.extend(shell.builtins().iter().filter(|(_, b)| b.is_enabled()).map(|(name, _)| name.to_string()));
+  names
+}
+
+/// The names of commands that the shell has of its own, for Tab in
+/// shljs --brush (PLAN 5.54, 12). It waits for the text that runs.
+#[napi]
+pub fn names() -> Result<Vec<String>> {
+  let (reply, answer) = std::sync::mpsc::channel();
+  let tx = jobs().lock().map_err(|_| Error::from_reason("the shell is gone"))?;
+  tx.send(Msg::Names(reply)).map_err(|_| Error::from_reason("the shell is gone"))?;
+  drop(tx);
+  answer.recv().map_err(|_| Error::from_reason("the shell is gone"))
 }
 
 // A name of an environment variable as it is compared: on Windows, the
@@ -695,6 +722,56 @@ pub fn split_forms(text: String) -> BrushForms {
     Some((from, to)) if !wrong => BrushForms { text: format!("{}{}", &text[..from], &text[to..]), forms, wrong },
     _ => BrushForms { text, forms: String::new(), wrong },
   }
+}
+
+// The reserved words of bash.
+const RESERVED: [&str; 21] = [
+  "!", "[[", "]]", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in", "select", "then", "time", "until", "while", "{",
+];
+
+/// The word that text ends with, when it stands where the name of a command
+/// does (PLAN 5.54, 12); None for another word, an empty one, and one with
+/// more than the plain characters of a name.
+#[napi]
+pub fn command_word(text: String) -> Option<String> {
+  use brush_parser::Token;
+  // An open quote or `$(` is an error: no name of a command to complete.
+  let tokens = brush_parser::tokenize_str(&text).ok()?;
+  let (last, before) = tokens.split_last()?;
+  let word = match last {
+    Token::Word(w, span) if span.end.byte_offset == text.len() => w,
+    _ => return None,
+  };
+  if !word.chars().all(|c| c.is_alphanumeric() || "_-.+[]!{:@%^,".contains(c)) {
+    return None;
+  }
+  let mut command = true;
+  // The word after `<` or `>` is a file: what comes after it is as before.
+  let mut file = false;
+  for t in before {
+    match t {
+      Token::Operator(o, _) => match o.as_str() {
+        "|" | "|&" | "||" | "&&" | "&" | ";" | ";;" | ";&" | ";;&" | "(" | ")" | "\n" => {
+          command = true;
+          file = false;
+        }
+        _ => file = true,
+      },
+      Token::Word(_, _) if file => file = false,
+      Token::Word(w, _) if command => {
+        let starts = matches!(w.as_str(), "!" | "{" | "do" | "elif" | "else" | "if" | "then" | "time" | "until" | "while");
+        let assigns = w.split_once('=').is_some_and(|(name, _)| is_bash_name(name.strip_suffix('+').unwrap_or(name)));
+        command = starts || assigns;
+      }
+      Token::Word(_, _) => {}
+    }
+  }
+  (command && !file).then(|| word.clone())
+}
+
+// A name of a variable of bash.
+fn is_bash_name(w: &str) -> bool {
+  w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 // A name of JavaScript, as the transpiler takes one after `>$` of brushroom.

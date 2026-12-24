@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brushIsOld, loadBrush } from "../src/brush.js";
+import { completeBrush } from "../src/repl.js";
+import { brushLine } from "../src/runtime.js";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const brush = loadBrush();
@@ -165,4 +167,47 @@ test("the addon of the clone comes before the package, and --brush says when it 
   const lib = { darwin: "libshljs_brush.dylib", win32: "shljs_brush.dll" }[process.platform] ?? "libshljs_brush.so";
   addon("brush/target/release", lib, "not a library");
   assert.match(loaded().stderr, /ERR_DLOPEN_FAILED/);
+});
+
+const skipTab = skip || (brush.commandWord ? false : "the addon of brush has no commandWord (npm run build-brush)");
+test("--brush: Tab knows where the name of a command is (PLAN 5.54, 12)", { skip: skipTab }, () => {
+  const at = ["gi", "ls | gi", "ls|gi", "a && gi", "a; gi", "a & gi", "if gi", "if x; then gi", "X=1 Y+=2 gi", "> f gi", "(gi", "{ gi", "! gi", "case x in a) gi", "f() { gi", "a\ngi", "日本 | gi"];
+  for (const t of at) assert.equal(brush.commandWord(t), "gi", t);
+  const not = ["", "gi ", "ls gi", "ls > gi", "ls 2>&1 gi", "for x in gi", "./gi", "g$x", "'gi'", 'echo "a; gi', "echo $(gi", "# gi", "cat <<E\ngi"];
+  for (const t of not) assert.equal(brush.commandWord(t), null, t);
+});
+
+test("--brush: Tab completes names of commands, else of files (PLAN 5.54, 12)", { skip: skipTab }, async () => {
+  const win = process.platform === "win32";
+  const dir = join(base, "tab");
+  mkdirSync(join(dir, "tabq-dir"), { recursive: true });
+  writeFileSync(join(dir, "tabq-text"), "", { mode: 0o644 });
+  writeFileSync(join(dir, win ? "TABQ-Run.EXE" : "tabq-run"), "", { mode: 0o755 });
+  const { PATH } = process.env;
+  const cwd = process.cwd();
+  try {
+    process.env.PATH = `${dir}${delimiter}${join(base, "none")}${delimiter}${PATH}`;
+    assert.deepEqual(completeBrush(brush, "ls | tabq"), [["tabq-run"], "tabq"]);
+    await brushLine("tabq_f() { :; }; alias tabq_a=ls");
+    assert.deepEqual(completeBrush(brush, "tabq"), [["tabq-run", "tabq_a", "tabq_f"], "tabq"]);
+    assert.deepEqual(completeBrush(brush, "mapfi"), [["mapfile"], "mapfi"]);
+    process.chdir(base);
+    assert.deepEqual(completeBrush(brush, "ls ta"), [["tab/"], "ta"]);
+    // No command of this name: a file, as before. So with an older addon.
+    process.env.PATH = join(base, "none");
+    assert.deepEqual(completeBrush(brush, "tabq"), [["tabq_a", "tabq_f"], "tabq"]);
+    process.chdir(dir);
+    assert.deepEqual(completeBrush(brush, "tabq-"), [["tabq-dir/", ...(win ? [] : ["tabq-run"]), "tabq-text"], "tabq-"]);
+    assert.deepEqual(completeBrush({}, "tabq-d"), [["tabq-dir/"], "tabq-d"]);
+    // While a text runs, the shell cannot answer, and Tab does not wait.
+    process.env.PATH = `${dir}${delimiter}${PATH}`;
+    const running = brushLine("sleep 0.5");
+    const start = performance.now();
+    assert.deepEqual(completeBrush(brush, "tabq"), [["tabq-run"], "tabq"]);
+    assert.ok(performance.now() - start < 400);
+    await running;
+  } finally {
+    process.env.PATH = PATH;
+    process.chdir(cwd);
+  }
 });
