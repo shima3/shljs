@@ -826,7 +826,14 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   `shljs: message`, and the next input is read. Another exception is shown
   as `Uncaught ...`.
 - In the shell mode, Tab completes file names; in JavaScript, JavaScript;
-  in brush (below), names of commands too.
+  in brush (below), names of commands too. A name goes into the line so
+  that it is one word: after `my`, Tab gives `my\ file.txt`, with `\`
+  before a blank and the other characters that the line would take for its
+  own (`$`, `&`, `(`, `'`, `*` and so on); after `"my` or `'my`, it stays in
+  the quotes (`"my file.txt`), and you close them. What is typed stays as it
+  is, and is read as the line reads it, so `my\ f` and `"my f` are completed
+  too. A word with a value in it (`${dir}/f`) is not completed, and a name
+  with a newline is not offered.
   The history is kept in `~/.local/state/shljs/history`
   (`$XDG_STATE_HOME/shljs/history` when `XDG_STATE_HOME` is an absolute
   path) when the input is a terminal. A `~/.shljs_history` of an older
@@ -887,7 +894,7 @@ shljs --version                # print "shljs 0.3.2", the version of package.jso
   JavaScript without the source map. The inputs of the interactive mode
   and the rc file have none.
 
-**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34, 5.54, 5.56;
+**Why:** PLAN 3.12, 5.6, 5.7, 5.15, 5.17, 5.20 (as of 4c86a93), 5.30, 5.34, 5.54, 5.56, 5.57;
 shima3/shljs#266, shima3/shljs#269.
 
 ## 13. The names of commands, and aliases
