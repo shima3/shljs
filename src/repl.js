@@ -439,10 +439,13 @@ export function completeBrush(brush, line) {
   const word = brush.commandWord?.(line.replace(/\r/g, "\n"));
   if (word) {
     const own = runtime.brushBusy() ? [] : brush.names();
-    const names = new Set([...own.filter((n) => n.startsWith(word)), ...pathCommands(word)]);
+    // Only what comes after the word gets a `\`: `[` of /bin stays `[` (S5's
+    // review of shima3/shljs#276). On Windows the case may differ.
+    const typed = (n) => (n.startsWith(word) ? word + escapeName(n.slice(word.length)) : escapeName(n));
+    const names = new Set([...own.filter((n) => n.startsWith(word)), ...pathCommands(word).map(typed)]);
     if (names.size > 0) return [[...names].sort(), word];
   }
-  return completeFile(line);
+  return completeFile(line, true);
 }
 
 // The commands in PATH whose names start with start. On Windows, those with
@@ -476,26 +479,113 @@ function pathCommands(start) {
   return found;
 }
 
-// The file names that complete the last word of line: [names, word].
-export function completeFile(line) {
-  const word = /[^\s'"]*$/.exec(line)[0];
+// The index of the close that ends what begins before i in s, or -1: a `}`
+// of `${`, or a quote. It is for Tab only, and does not know comments.
+function closeOf(s, i, close) {
+  for (; i < s.length; i++) {
+    const c = s[i];
+    if (c === close) return i;
+    if (c === "\\") { i++; continue; }
+    if (close === "}" && /[{'"`]/.test(c)) i = closeOf(s, i + 1, c === "{" ? "}" : c);
+    else if (close === "`" && c === "$" && s[i + 1] === "{") i = closeOf(s, i + 2, "}");
+    if (i < 0) return -1;
+  }
+  return -1;
+}
+
+// The last word of a line, for Tab (PLAN 5.57): {word, text, quote, value,
+// escape, js}. word is as it is typed and text without its quotes and `\`;
+// quote is the quote that is open at the end ("" if none), escape whether a
+// `\` ends the line, value whether a value whose text is not known is in it,
+// js whether it is in a `${` or a template literal that is not closed.
+function lastWord(line, inBrush) {
+  // In brush, the `$(`, `(` and backquotes that are open, with the word that
+  // each is in (none for a `(`).
+  const open = [];
+  let at, text, quote, value;
+  const begin = (i) => { at = i; text = ""; quote = ""; value = false; };
+  begin(0);
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    const next = line[i + 1];
+    if (quote === "'") {
+      if (c === "'") quote = "";
+      else text += c;
+    } else if (c === "\\") {
+      if (next === undefined) return { word: line.slice(at), text, quote, value, escape: true };
+      if (quote && !'"\\$`\r\n'.includes(next)) { text += c; continue; }
+      i++;
+      if (next !== "\n" && next !== "\r") text += next;
+      else if (!quote && !inBrush) begin(i + 1);
+    } else if (c === quote) quote = "";
+    else if (inBrush && !quote && open.at(-1)?.close === c) {
+      const { outer } = open.pop();
+      if (outer) {
+        ({ at, text, quote } = outer);
+        value = true;
+      } else begin(i + 1);
+    } else if (inBrush && ((c === "$" && next === "(") || c === "`")) {
+      open.push({ close: c === "$" ? ")" : c, outer: { at, text, quote } });
+      if (c === "$") i++;
+      begin(i + 1);
+    } else if (inBrush ? c === "$" : !quote && ((c === "$" && next === "{") || c === "`")) {
+      value = true;
+      if (c === "$" && next !== "{") continue;
+      const end = closeOf(line, i + (c === "$" ? 2 : 1), c === "$" ? "}" : c);
+      if (end < 0) {
+        const word = /[^\s'"]*$/.exec(line)[0];
+        return { word, text: word, quote: "", value: false, escape: false, js: true };
+      }
+      i = end;
+    } else if (quote) text += c;
+    else if (c === "'" || c === '"') quote = c;
+    else if (/[ \t\r\n;|&<>()]/.test(c)) {
+      if (inBrush && c === "(") open.push({ close: ")", outer: null });
+      begin(i + 1);
+    } else text += c;
+  }
+  return { word: line.slice(at), text, quote, value, escape: false };
+}
+
+// The text of a name as it is written on the line, in the quote that is open
+// ("" if none), so that it stays one word. first: it begins the word.
+function escapeName(name, quote = "", first = false) {
+  if (quote === "'") return name.replaceAll("'", "'\\''");
+  if (quote === '"') return name.replace(/["\\$`]/g, "\\$&");
+  const s = name.replace(/[ \t"'\\$`&|;<>()*?[\]{}!]/g, "\\$&");
+  return first ? s.replace(/^[~#]/, "\\$&") : s;
+}
+
+// The file names that complete the last word of line: [names, word]. A name
+// is the word as it is typed with the rest after it, quoted as the word is
+// (PLAN 5.57).
+export function completeFile(line, inBrush = false) {
+  const { word, text, quote, value, escape, js } = lastWord(line, inBrush);
+  if (value) return [[], word];
   // A `~` alone becomes `~/`, as in bash (M1's review, #229).
   if (word === "~") return [["~/"], word];
-  const slash = word.lastIndexOf("/");
-  const dir = slash < 0 ? "" : word.slice(0, slash + 1);
-  const start = word.slice(slash + 1);
+  const slash = text.lastIndexOf("/");
+  const dir = text.slice(0, slash + 1);
+  const start = text.slice(slash + 1);
   // `~/` at the start is the home, as on the command line (PLAN 5.43); the
-  // names keep the `~`, as in bash.
-  const read = dir.startsWith("~/") ? runtime.home() + dir.slice(1) : dir === "" ? "." : dir;
+  // names keep the `~`, as in bash. In quotes it is not.
+  const read = word.startsWith("~/") ? runtime.home() + dir.slice(1) : dir === "" ? "." : dir;
   let entries;
   try {
     entries = readdirSync(read, { withFileTypes: true });
   } catch {
     return [[], word];
   }
-  const names = entries
-    .filter((e) => e.name.startsWith(start) && (start.startsWith(".") || !e.name.startsWith(".")))
-    .map((e) => `${dir}${e.name}${e.isDirectory() ? "/" : ""}`)
-    .sort();
-  return [names, word];
+  const names = [];
+  for (const e of entries) {
+    if (!e.name.startsWith(start) || (e.name.startsWith(".") && !start.startsWith("."))) continue;
+    // A command line of ShlJS cannot write a newline in a word.
+    if (/[\r\n]/.test(e.name)) continue;
+    const rest = e.name.slice(start.length) + (e.isDirectory() ? "/" : "");
+    if (js) names.push(word + rest);
+    else if (!escape) names.push(word + escapeName(rest, quote, word === ""));
+    // The `\` that is typed takes the next character; in "...", only these.
+    else if (rest !== "" && (!quote || '"\\$`'.includes(rest[0]))) names.push(word + rest[0] + escapeName(rest.slice(1), quote));
+  }
+  return [names.sort(), word];
 }
