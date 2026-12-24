@@ -183,6 +183,8 @@ test("--brush: Tab completes names of commands, else of files (PLAN 5.54, 12)", 
   mkdirSync(join(dir, "tabq-dir"), { recursive: true });
   writeFileSync(join(dir, "tabq-text"), "", { mode: 0o644 });
   writeFileSync(join(dir, win ? "TABQ-Run.EXE" : "tabq-run"), "", { mode: 0o755 });
+  writeFileSync(join(dir, win ? "[.exe" : "["), "", { mode: 0o755 });
+  writeFileSync(join(dir, win ? "tabr run.exe" : "tabr run"), "", { mode: 0o755 });
   const { PATH } = process.env;
   const cwd = process.cwd();
   try {
@@ -191,6 +193,9 @@ test("--brush: Tab completes names of commands, else of files (PLAN 5.54, 12)", 
     await brushLine("tabq_f() { :; }; alias tabq_a=ls");
     assert.deepEqual(completeBrush(brush, "tabq"), [["tabq-run", "tabq_a", "tabq_f"], "tabq"]);
     assert.deepEqual(completeBrush(brush, "mapfi"), [["mapfile"], "mapfi"]);
+    // Names with characters that need a \ (PLAN 5.57): not in what is typed.
+    assert.deepEqual(completeBrush(brush, "if ["), [["[", "[["], "["]);
+    assert.deepEqual(completeBrush(brush, "tabr"), [["tabr\\ run"], "tabr"]);
     process.chdir(base);
     assert.deepEqual(completeBrush(brush, "ls ta"), [["tab/"], "ta"]);
     // No command of this name: a file, as before. So with an older addon.

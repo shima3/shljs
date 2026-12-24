@@ -439,7 +439,10 @@ export function completeBrush(brush, line) {
   const word = brush.commandWord?.(line.replace(/\r/g, "\n"));
   if (word) {
     const own = runtime.brushBusy() ? [] : brush.names();
-    const names = new Set([...own.filter((n) => n.startsWith(word)), ...pathCommands(word).map((n) => escapeName(n))]);
+    // Only what comes after the word gets a `\`: `[` of /bin stays `[` (S5's
+    // review of shima3/shljs#276). On Windows the case may differ.
+    const typed = (n) => (n.startsWith(word) ? word + escapeName(n.slice(word.length)) : escapeName(n));
+    const names = new Set([...own.filter((n) => n.startsWith(word)), ...pathCommands(word).map(typed)]);
     if (names.size > 0) return [[...names].sort(), word];
   }
   return completeFile(line, true);
