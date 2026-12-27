@@ -20,8 +20,14 @@ brushroom, job control) and what to do next. Rust's cargo is not needed,
 but with it `setup.sh` builds the helper of job control. The addon of
 brushroom comes from npm; its source is `brush/` of
 [brushjs](https://github.com/shima3/brushjs) (docs/REFERENCE.md, 10, says
-how to try one that you built). On Windows, run it in Git Bash. The rest of this file
-is for when something does not work, or to do the steps by hand.
+how to try one that you built). On Windows, run it in Git Bash. The rest of
+this file is for when something does not work, or to do the steps by hand.
+
+In a clone where you ran `npm run build-brush` before the addon moved to
+brushjs (2026-12-27), run `sh setup.sh` again after `git pull`: the addon
+built there is no longer loaded, and `brushroom` fails with status 127
+until then. Git shows the `brush/` that is left (`brush/target/`) as
+untracked; you can delete it.
 
 ## Install from a clone by hand
 
