@@ -1,5 +1,5 @@
-// Finds and runs Rust's cargo, for `npm run build-helper`, `npm run
-// build-brush` and the install script (docs/PLAN-ja.md 5.54, stage 4).
+// Finds and runs Rust's cargo, for `npm run build-helper` and the install
+// script (docs/PLAN-ja.md 5.54, stage 4).
 // cargo is found in PATH, else in the folder where rustup puts it
 // ($CARGO_HOME/bin, or ~/.cargo/bin): a shell whose startup file does not
 // read ~/.cargo/env has no cargo in PATH even when rustup installed it. When
@@ -7,10 +7,9 @@
 // "cargo: command not found".
 //
 //   node helper/cargo.js helper    cargo build --release in helper/
-//   node helper/cargo.js brush     cargo build --release in brush/
 //
 // cargo runs in the folder itself, so that it reads the folder's
-// .cargo/config.toml (brush/ has one for Windows).
+// .cargo/config.toml, if it has one.
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -45,7 +44,6 @@ export const pathHint = process.platform === "win32"
 
 const builds = {
   helper: { script: "npm run build-helper", what: "the helper of job control" },
-  brush: { script: "npm run build-brush", what: "the addon of brushroom", other: "Without cargo, the addon also comes from npm: npm install --no-save @shima3/shljs-brush (it may be older than brush/ of the clone)." },
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -62,7 +60,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       "  Install it with rustup: https://rustup.rs",
       `  If it is installed but not in PATH: ${pathHint}.`,
     ];
-    if (build.other) lines.push(`  ${build.other}`);
     process.stderr.write(lines.join("\n") + "\n");
     process.exit(1);
   }

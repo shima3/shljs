@@ -32,11 +32,11 @@ if (argv.length === 1 && argv[0] === "--version") {
     const { brushIsOld, loadBrush } = await import("../src/brush.js");
     brush = loadBrush();
     if (!brush) {
-      process.stderr.write("shljs: --brush: the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS\n");
+      process.stderr.write("shljs: --brush: the addon of brush is not there: install @shima3/shljs-brush\n");
       process.exit(127);
     }
     if (brushIsOld(brush)) {
-      process.stderr.write("shljs: --brush: the addon of brush is too old: run npm run build-brush in the clone of ShlJS, or install a newer @shima3/shljs-brush\n");
+      process.stderr.write("shljs: --brush: the addon of brush is too old: install @shima3/shljs-brush 0.1.1 or later\n");
       process.exit(127);
     }
   }

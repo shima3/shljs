@@ -17,8 +17,10 @@ sh setup.sh
 `setup.sh` needs Node.js 22.15 or later; when there is none, it says where
 to get it. It does the rest and says at the end what works (ShlJS,
 brushroom, job control) and what to do next. Rust's cargo is not needed,
-but with it `setup.sh` builds the helper of job control and the latest
-addon of brushroom. On Windows, run it in Git Bash. The rest of this file
+but with it `setup.sh` builds the helper of job control. The addon of
+brushroom comes from npm; its source is `brush/` of
+[brushjs](https://github.com/shima3/brushjs) (docs/REFERENCE.md, 10, says
+how to try one that you built). On Windows, run it in Git Bash. The rest of this file
 is for when something does not work, or to do the steps by hand.
 
 ## Install from a clone by hand

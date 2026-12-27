@@ -1,6 +1,6 @@
 // shljs --brush (PLAN 5.54): the interactive mode with brush in place of the
 // shell mode. The lines are given by a pipe; the tests that need the addon
-// are skipped when it is not built.
+// are skipped when it is not installed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,7 +14,7 @@ import { brushLine } from "../src/runtime.js";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const brush = loadBrush();
-const skip = brush && !brushIsOld(brush) ? false : "the addon of brush is not built, or too old (npm run build-brush)";
+const skip = brush && !brushIsOld(brush) ? false : "the addon of brush is not there, or too old (npm install --no-save @shima3/shljs-brush)";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "shljs-brush-i-")));
 mkdirSync(join(base, "sub"));
@@ -137,9 +137,9 @@ test("--brush: not with --sh, and an error without the addon (PLAN 5.54)", () =>
   assert.match(r.stderr, /^shljs: --brush: the addon of brush is not there: install @shima3\/shljs-brush/);
 });
 
-// A clone in base with addons in JavaScript in place of the native ones:
+// A clone in base with a package in JavaScript in place of the native one:
 // only which one is loaded is tested, so it needs no addon.
-test("the addon of the clone comes before the package, and --brush says when it is old (PLAN 5.54)", () => {
+test("the addon in SHLJS_BRUSH comes before the package, and --brush says when it is old (PLAN 5.54)", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const clone = join(base, "clone");
   for (const f of ["package.json", "bin", "src", "lib", "node_modules/acorn"]) cpSync(join(root, f), join(clone, f), { recursive: true });
@@ -156,20 +156,16 @@ test("the addon of the clone comes before the package, and --brush says when it 
   assert.equal(loaded().stdout.trim(), "npm");
   const r = node("bin/shljs.js", "--brush", "--norc");
   assert.equal(r.status, 127);
-  assert.match(r.stderr, /^shljs: --brush: the addon of brush is too old: run npm run build-brush .*\n$/);
-  addon("brush", "index.cjs", 'exports.from = "clone";');
-  assert.equal(loaded().stdout.trim(), "clone");
+  assert.match(r.stderr, /^shljs: --brush: the addon of brush is too old: install @shima3\/shljs-brush .*\n$/);
 
-  // brush/index.cjs: what cargo built comes before the package of the OS.
-  // The file is not a library, so that loading it is an error of dlopen.
-  cpSync(join(root, "brush/index.cjs"), join(clone, "brush/index.cjs"));
-  assert.equal(loaded().stdout.trim(), "npm");
-  const lib = { darwin: "libshljs_brush.dylib", win32: "shljs_brush.dll" }[process.platform] ?? "libshljs_brush.so";
-  addon("brush/target/release", lib, "not a library");
+  // SHLJS_BRUSH: the file is not a library, so that loading it is an error
+  // of dlopen, though the package is there.
+  addon("other", "addon.node", "not a library");
+  env.SHLJS_BRUSH = join(clone, "other", "addon.node");
   assert.match(loaded().stderr, /ERR_DLOPEN_FAILED/);
 });
 
-const skipTab = skip || (brush.commandWord ? false : "the addon of brush has no commandWord (npm run build-brush)");
+const skipTab = skip || (brush.commandWord ? false : "the addon of brush has no commandWord (npm install --no-save @shima3/shljs-brush)");
 test("--brush: Tab knows where the name of a command is (PLAN 5.54, 12)", { skip: skipTab }, () => {
   const at = ["gi", "ls | gi", "ls|gi", "a && gi", "a; gi", "a & gi", "if gi", "if x; then gi", "X=1 Y+=2 gi", "> f gi", "(gi", "{ gi", "! gi", "case x in a) gi", "f() { gi", "a\ngi", "日本 | gi"];
   for (const t of at) assert.equal(brush.commandWord(t), "gi", t);

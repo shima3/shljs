@@ -1,8 +1,8 @@
-# CI of brushroom on Linux (docs/PLAN-ja.md 5.54, stage 4): builds the addon
-# of brush and runs the tests of brush, for every pull request and every
-# push of main, so that a change of src/ that breaks brushroom shows here.
-# It runs beside test.yml and does not make it slower. macOS and Windows are
-# in brush-os.yml, only when brush/ changes.
+# CI of brushroom on Linux (docs/PLAN-ja.md 5.54, stage 4): runs the tests of
+# brush with the addon from npm, for every pull request and every push of
+# main, so that a change of src/ that breaks brushroom shows here. It runs
+# beside test.yml and does not make it slower. macOS and Windows are in
+# brush-os.yml. The addon itself is built and tested in shima3/brushjs.
 name: brush
 
 on:
@@ -26,18 +26,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
-      # Only GitHub's own actions (PLAN 5.54 stage 4). The key changes when
-      # the crates do.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            brush/target
-          key: brush-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
       - run: npm ci
-      - run: npm run build-brush
-      # With SHLJS_BRUSH_REQUIRED, a build that left no addon fails the tests.
+      - run: npm install --no-save "@shima3/shljs-brush@^0.1.1"
+      # With SHLJS_BRUSH_REQUIRED, a missing addon fails the tests.
       - run: node --test test/brushroom.test.js test/brush-interactive.test.js
         env:
           SHLJS_BRUSH_REQUIRED: "1"

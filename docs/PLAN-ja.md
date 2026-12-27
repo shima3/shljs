@@ -2296,6 +2296,12 @@ console.log(brush.count);                  // "3"
     - `exit` は、アドオンの状態に 256 を足して知らせる。スクリプトの `brushroom` は、256 を引いた状態だけを見る。
     - `cd` を持ち帰るときは、brush の `PWD` でなく、シェルの作業フォルダ（アドオンの `cwd()`、brush-core の `working_dir()`）を読む。Windows で Git Bash が渡す環境変数の `PWD` があると、`PWD` は古いままだった（S9 のレビュー、#268）。
     - アドオンは走らせるたびに、`PWD` と `OLDPWD` を ShlJS の環境のものにする。Windows では `cd` が環境を変えない（5.21）ので、`$PWD` と `cd -` が次の行に残らなかった（S9 のレビュー、#268）。`brushLine` が行の後に brush の `PWD` と `OLDPWD` を覚え、次の行の環境に入れる（`process.env` は変えない）。JS で `cd` して場所が変わったときは入れない。
+- アドオンのソースを brushjs に移す（2026-12-27、ユーザーが選んだ）：
+  - わけ：同じ npm パッケージ `@shima3/shljs-brush` のソースが、ShlJS と shima3/brushjs の両方にあった。brushjs のものは、ShlJS のものに `exported`、`exited`、`stdinBlocking` を足したもの。どちらからも公開できるので、片方の変更が消えるおそれがあった。
+  - 形：ソース（`brush/`）と公開のワークフロー（`brush-release.yml`）は brushjs だけに置く。0.1.1 から brushjs で公開する。パッケージの名前は変えない。ShlJS の `brush/`、`npm run build-brush`、`brush-release.yml` はなくす。この節と 5.55 の、`brush/` とそのビルドについての記述は、それまでのもの。
+  - アドオンを読む順：`SHLJS_BRUSH`（ファイル）、`@shima3/shljs-brush`。自分でビルドしたものは、`SHLJS_BRUSH` で試す。
+  - `setup.sh` と CI（`brush.yml`、`brush-os.yml`）は、npm の `^0.1.1` を入れる。0.1.0 には `--brush` が使う関数がない。
+  - 変わること：Ctrl-C で止めた後の `$?` が、0 でなく bash と同じ 130 になる。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
 

@@ -4,11 +4,11 @@
 #   sh setup.sh
 #
 # It needs Node.js 22.15 or later with npm, and stops only when they are
-# not there. It runs npm ci, then builds the helper of job control and the
-# addon of brushroom with Rust's cargo when cargo is there; without cargo,
-# or when a build fails, brushroom gets the addon from npm and ShlJS goes
-# on without job control. At the end it says what works and what to do
-# next. The output of the builds goes to setup.log.
+# not there. It runs npm ci, installs the addon of brushroom from npm, and
+# builds the helper of job control with Rust's cargo when cargo is there;
+# without cargo, or when the build fails, ShlJS goes on without job
+# control. At the end it says what works and what to do next. The output of
+# npm and of the build goes to setup.log.
 #
 # POSIX sh: macOS (bash 3.2 as sh), Linux (dash) and Git Bash on Windows.
 
@@ -46,7 +46,11 @@ else
   exit 1
 fi
 
-# 3. cargo: in PATH, or where rustup puts it.
+# 3. The addon of brushroom, 0.1.1 or later for shljs --brush.
+step "installing the addon of brushroom from npm"
+if npm install --no-save "@shima3/shljs-brush@^0.1.1" >> "$log" 2>&1; then say ok; else say "failed (see $log)"; fi
+
+# 4. cargo: in PATH, or where rustup puts it.
 cargo_dir=
 if command -v cargo > /dev/null 2>&1; then
   cargo_dir=$(dirname "$(command -v cargo)")
@@ -61,37 +65,25 @@ case $(node -p 'process.platform') in
   *) windows= ;;
 esac
 
-helper=
-brush=
 if [ -n "$cargo_dir" ]; then
   say "cargo $(cargo -V 2> /dev/null | cut -d' ' -f2) ($cargo_dir)"
   if [ -z "$windows" ]; then
     step "building the helper of job control"
-    if npm run build-helper >> "$log" 2>&1; then say ok; helper=built; else say "failed (see $log)"; fi
+    if npm run build-helper >> "$log" 2>&1; then say ok; else say "failed (see $log)"; fi
   fi
-  step "building the addon of brushroom (a few minutes the first time)"
-  if npm run build-brush >> "$log" 2>&1; then say ok; brush=built; else say "failed (see $log)"; fi
-fi
-if [ -z "$brush" ]; then
-  step "installing the addon of brushroom from npm"
-  if npm install --no-save @shima3/shljs-brush >> "$log" 2>&1; then say ok; brush=npm; else say "failed (see $log)"; fi
 fi
 
-# 4. What works.
+# 5. What works.
 tmp=$(mktemp -d 2> /dev/null || mktemp -d -t shljs)
 printf '%s\n' '$ echo ok' > "$tmp/a.shljs"
 printf '%s\n' '$ brushroom echo ok' > "$tmp/b.shljs"
 shljs_ok=$(node bin/shljs.js "$tmp/a.shljs" 2> /dev/null)
 brush_ok=$(node bin/shljs.js "$tmp/b.shljs" 2> /dev/null)
-# The addon that ShlJS loads: "built" or "npm", and " old" when it is too old
-# for shljs --brush.
-addon=$(node -e '
-  process.report.excludeNetwork = true;
+# Whether the addon that ShlJS loads is too old for shljs --brush.
+old=$(node -e '
   import("./src/brush.js").then(({ brushIsOld, loadBrush }) => {
     const brush = loadBrush();
-    if (!brush) return;
-    const built = process.report.getReport().sharedObjects.some((f) => /[\\/]target[\\/]release[\\/](lib)?shljs_brush\./.test(f));
-    console.log((built ? "built" : "npm") + (brushIsOld(brush) ? " old" : ""));
+    if (brush && brushIsOld(brush)) console.log("old");
   })' 2> /dev/null)
 job_ok=$(node -e 'import("./src/helper.js").then((m) => console.log(m.findHelper() ? "yes" : ""))' 2> /dev/null)
 rm -rf "$tmp"
@@ -102,24 +94,12 @@ if [ "$shljs_ok" = ok ]; then
 else
   say "  ShlJS        does not work: node bin/shljs.js failed; see $log, and ask in an issue"
 fi
-if [ -n "$cargo_dir" ]; then
-  latest="see $log for why the build failed"
-else
-  latest="to build the latest, install cargo (https://rustup.rs), then run sh setup.sh again"
-fi
-case $addon in
-  built*) from="the addon built from brush/" ;;
-  *) from="the addon from npm" ;;
-esac
 if [ "$brush_ok" != ok ]; then
   say "  brushroom    does not work (see $log)"
-elif [ "$addon" = built ]; then
-  say "  brushroom    works ($from)"
+elif [ -z "$old" ]; then
+  say "  brushroom    works"
 else
-  say "  brushroom    works ($from; $latest)"
-  case $addon in
-    *old) say "               but shljs --brush does not: this addon is too old for it" ;;
-  esac
+  say "  brushroom    works, but shljs --brush does not: the addon is too old for it"
 fi
 if [ -n "$windows" ]; then
   say "  job control  none on Windows"

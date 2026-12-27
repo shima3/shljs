@@ -1,7 +1,7 @@
 // brushroom (PLAN 5.54), stage 1: `$ brushroom cmd ...` runs the bash text
-// in the shell of brush, which the addon (brush/, `npm run build-brush`)
-// keeps as long as the process. The tests that run it are skipped when the
-// addon is not built; the errors of the transpiler are not.
+// in the shell of brush, which the addon (@shima3/shljs-brush) keeps as
+// long as the process. The tests that run it are skipped when the addon is
+// not installed; the errors of the transpiler are not.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -14,15 +14,15 @@ import { transpile } from "../src/transpile.js";
 
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const windows = process.platform === "win32";
-const skip = loadBrush() ? false : "the addon of brush is not built (npm run build-brush)";
-// For what was fixed after 0.1.0, the addon that npm gives without cargo.
-const skipOld = skip || (brushIsOld(loadBrush()) ? "the addon of brush is too old (npm run build-brush)" : false);
+const skip = loadBrush() ? false : "the addon of brush is not there (npm install --no-save @shima3/shljs-brush)";
+// For what was fixed after 0.1.0.
+const skipOld = skip || (brushIsOld(loadBrush()) ? "the addon of brush is too old (npm install --no-save @shima3/shljs-brush)" : false);
 
 // The workflows of brush (.github/workflows/brush*.yml, PLAN 5.54 stage 4)
-// set SHLJS_BRUSH_REQUIRED=1: there a build that left no addon fails,
+// set SHLJS_BRUSH_REQUIRED=1: there a missing addon fails,
 // instead of skipping the tests that need it.
 test("brushroom: the addon is there when SHLJS_BRUSH_REQUIRED is set (PLAN 5.54, stage 4)", { skip: !process.env.SHLJS_BRUSH_REQUIRED && "SHLJS_BRUSH_REQUIRED is not set" }, () => {
-  assert.ok(loadBrush(), "the addon of brush is not built (npm run build-brush)");
+  assert.ok(loadBrush(), "the addon of brush is not there");
 });
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "shljs-brushroom-")));
