@@ -1,12 +1,9 @@
-// Where the addon of brushroom is (PLAN 5.54): the file in SHLJS_BRUSH; else
-// the one of brush/ in the clone, built by cargo (`npm run build-brush`);
-// else the package @shima3/shljs-brush. The clone comes first because the
-// package may be older than its src/. null when there is none.
+// Where the addon of brushroom is (PLAN 5.54): the file in SHLJS_BRUSH, else
+// the package @shima3/shljs-brush. null when there is none. Its source is
+// brush/ of shima3/brushjs.
 
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
-import { packageDir } from "./helper.js";
 
 const require = createRequire(import.meta.url);
 let loaded;
@@ -26,13 +23,10 @@ export function loadBrush() {
     if (existsSync(process.env.SHLJS_BRUSH)) loaded = dlopen(process.env.SHLJS_BRUSH);
     return loaded;
   }
-  for (const name of [join(packageDir, "brush", "index.cjs"), "@shima3/shljs-brush"]) {
-    try {
-      loaded = require(name);
-      return loaded;
-    } catch (e) {
-      if (e.code !== "MODULE_NOT_FOUND") throw e;
-    }
+  try {
+    loaded = require("@shima3/shljs-brush");
+  } catch (e) {
+    if (e.code !== "MODULE_NOT_FOUND") throw e;
   }
   return loaded;
 }

@@ -12,7 +12,7 @@ import { completeFile } from "../src/repl.js";
 const bin = fileURLToPath(new URL("../bin/shljs.js", import.meta.url));
 const windows = process.platform === "win32";
 const brush = loadBrush();
-const skipBrush = brush && !brushIsOld(brush) ? false : "the addon of brush is not built, or too old (npm run build-brush)";
+const skipBrush = brush && !brushIsOld(brush) ? false : "the addon of brush is not there, or too old (npm install --no-save @shima3/shljs-brush)";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "shljs-complete-")));
 test.after(() => rmSync(base, { recursive: true, force: true }));

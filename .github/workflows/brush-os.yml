@@ -1,19 +1,21 @@
 # CI of brushroom on macOS and Windows (docs/PLAN-ja.md 5.54, stage 4), as
-# brush.yml does on Linux, but only when brush/ or these workflows change:
-# the macOS runners may wait long to start, and Windows builds slowly. When
-# only src/ changes, M1 and S9 check brushroom on these by hand.
+# brush.yml does on Linux, but only when src/brush.js or these workflows
+# change, as the macOS runners may wait long to start. When only the rest of
+# src/ changes, M1 and S9 check brushroom on these by hand. Run it by hand
+# (Run workflow) after a release of the addon.
 name: brush-os
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
-      - "brush/**"
+      - "src/brush.js"
       - ".github/workflows/brush.yml"
       - ".github/workflows/brush-os.yml"
   push:
     branches: [main]
     paths:
-      - "brush/**"
+      - "src/brush.js"
       - ".github/workflows/brush.yml"
       - ".github/workflows/brush-os.yml"
 
@@ -37,15 +39,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            brush/target
-          key: brush-${{ runner.os }}-${{ hashFiles('brush/Cargo.lock') }}
       - run: npm ci
-      - run: npm run build-brush
+      - run: npm install --no-save "@shima3/shljs-brush@^0.1.1"
       # In Git Bash on Windows: the tests use sort, tr, head and yes, which
       # are in its usr/bin (S9's review of #258).
       - run: node --test test/brushroom.test.js test/brush-interactive.test.js

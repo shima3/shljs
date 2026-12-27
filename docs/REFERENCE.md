@@ -747,13 +747,14 @@ between an external command and a Node.js stream given to `<` or `>` (6).
     macOS on arm64, Linux on x64 and arm64 (glibc 2.35 or later), and
     Windows on x64, in one package for each
     (`@shima3/shljs-brush-darwin-arm64`, and so on), of which npm installs
-    the one for the machine. Elsewhere (macOS on x64, Linux with musl,
-    Windows on arm64), and to try the latest `brush/`,
-    `npm run build-brush` in the clone of ShlJS builds it with Rust's
-    cargo (about 10 MB); in the clone, the one built there comes before
-    the package. Without it, `brushroom` fails with status 127, and with
-    one too old for `shljs --brush`, only `shljs --brush` does.
-    `SHLJS_BRUSH` names the file of the addon to load instead.
+    the one for the machine. Without it, `brushroom` fails with status
+    127, and with one too old for `shljs --brush` (before 0.1.1), only
+    `shljs --brush` does. `SHLJS_BRUSH` names the file of the addon to
+    load instead. The source is `brush/` of
+    [brushjs](https://github.com/shima3/brushjs): elsewhere (macOS on x64,
+    Linux with musl, Windows on arm64), and to try the latest, `npm run
+    build-brush` in a clone of brushjs builds it with Rust's cargo, and
+    `SHLJS_BRUSH` names the library in its `brush/target/release/`.
 - A built-in that fails throws a `ShellError`: status 2 for a wrong use, 1
   for the rest.
 

@@ -1852,7 +1852,7 @@ async function roomIO(kind, file, line, text, io, fixed, bg, vars, after = null)
 // The standard input, output and error are those of ShlJS. The shell runs
 // one text at a time: a call waits for the one before. A status other than
 // 0 is a failure. With |$ and <$ >$ 2>$, brushroomPipe and brushroomIO.
-const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush, or run npm run build-brush in the clone of ShlJS";
+const NO_BRUSH = "the addon of brush is not there: install @shima3/shljs-brush";
 // A line of shljs --brush (PLAN 5.54): the text goes to brush as it is,
 // with the input and the outputs of ShlJS. Then the working directory of
 // ShlJS becomes that of brush (cd stays, as in the room of bashroom, 5.44):
