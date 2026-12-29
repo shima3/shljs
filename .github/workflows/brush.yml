@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: "24"
       - run: npm ci
-      - run: npm install --no-save "@shima3/shljs-brush@^0.1.1"
+      - run: npm install --no-save "@shima3/shljs-brush@^0.1.2"
       # With SHLJS_BRUSH_REQUIRED, a missing addon fails the tests.
       - run: node --test test/brushroom.test.js test/brush-interactive.test.js
         env:
