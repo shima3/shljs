@@ -46,10 +46,10 @@ else
   exit 1
 fi
 
-# 3. The addon of brushroom, 0.1.3 or later: read leaves the rest of the
-#    standard input to the next commands, and Ctrl-C ends it.
+# 3. The addon of brushroom, 0.1.4 or later: read leaves the rest of the
+#    standard input to the next commands, and Ctrl-C ends the whole line.
 step "installing the addon of brushroom from npm"
-if npm install --no-save "@shima3/shljs-brush@^0.1.3" >> "$log" 2>&1; then say ok; else say "failed (see $log)"; fi
+if npm install --no-save "@shima3/shljs-brush@^0.1.4" >> "$log" 2>&1; then say ok; else say "failed (see $log)"; fi
 
 # 4. cargo: in PATH, or where rustup puts it.
 cargo_dir=
