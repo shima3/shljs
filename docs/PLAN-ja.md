@@ -2300,7 +2300,7 @@ console.log(brush.count);                  // "3"
   - わけ：同じ npm パッケージ `@shima3/shljs-brush` のソースが、ShlJS と shima3/brushjs の両方にあった。brushjs のものは、ShlJS のものに `exported`、`exited`、`stdinBlocking` を足したもの。どちらからも公開できるので、片方の変更が消えるおそれがあった。
   - 形：ソース（`brush/`）と公開のワークフロー（`brush-release.yml`）は brushjs だけに置く。0.1.1 から brushjs で公開する。パッケージの名前は変えない。ShlJS の `brush/`、`npm run build-brush`、`brush-release.yml` はなくす。この節と 5.55 の、`brush/` とそのビルドについての記述は、それまでのもの。
   - アドオンを読む順：`SHLJS_BRUSH`（ファイル）、`@shima3/shljs-brush`。自分でビルドしたものは、`SHLJS_BRUSH` で試す。
-  - `setup.sh` と CI（`brush.yml`、`brush-os.yml`）は、npm の `^0.1.3` を入れる。0.1.0 には `--brush` が使う関数がない。0.1.1 までは、`read` が標準入力を先まで読み、その後のコマンド（`read v; cat`）に残りが届かなかった（shima3/brushjs#18）。0.1.2 までは、端末で待つ `read` を Ctrl-C で止めても、行の残りが続いた（shima3/brushjs#20）。
+  - `setup.sh` と CI（`brush.yml`、`brush-os.yml`）は、npm の `^0.1.4` を入れる。0.1.0 には `--brush` が使う関数がない。0.1.1 までは、`read` が標準入力を先まで読み、その後のコマンド（`read v; cat`）に残りが届かなかった（shima3/brushjs#18）。0.1.2 までは、端末で待つ `read` を Ctrl-C で止めても、行の残りが続いた（shima3/brushjs#20）。0.1.3 までは、始まる途中のコマンドが Ctrl-C を逃すことがあり、`$(...)` やパイプラインの残りも続いた（shima3/brushjs#22）。
   - 変わること：Ctrl-C で止めた後の `$?` が、0 でなく bash と同じ 130 になる。
 
 ### 5.55 `sh setup.sh`：クローンの後の一つのコマンド（2026-12-20、ユーザーの考えから M1 が案を書き、ユーザーが作ることを選んだ）
